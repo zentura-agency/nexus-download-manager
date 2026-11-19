@@ -4,9 +4,9 @@ import NexusCore
 /// Queues, queue contents (drag to reorder) and schedules.
 struct SchedulerView: View {
     /// Queue summary; notes when the global Settings value caps this queue (U2).
-    nonisolated static func queueLine(waiting: Int, queueLimit: Int, globalLimit: Int, running: Bool) -> String {
+    nonisolated static func queueLine(active: Int, waiting: Int, queueLimit: Int, globalLimit: Int, running: Bool) -> String {
         let cap = queueLimit > globalLimit ? " (Settings allows \(globalLimit) in total)" : ""
-        return "\(waiting) waiting · \(queueLimit) at a time\(cap) · \(running ? "Running" : "Stopped")"
+        return "\(active) downloading · \(waiting) waiting · \(queueLimit) at a time\(cap) · \(running ? "Running" : "Stopped")"
     }
 
     let model: AppModel
@@ -63,7 +63,8 @@ struct QueueListColumn: View {
             } else {
                 List(selection: Binding(get: { vm.effectiveQueueID }, set: { vm.selectedQueueID = $0 })) {
                     ForEach(vm.queues) { queue in
-                        QueueRow(model: model, queue: queue, count: vm.downloads(in: queue.id).count)
+                        QueueRow(model: model, queue: queue, active: vm.downloads(in: queue.id).filter(\.item.status.isActive).count,
+                                 waiting: vm.downloads(in: queue.id).filter { $0.item.status == .queued }.count)
                             .tag(Optional(queue.id))
                     }
                 }
@@ -76,7 +77,8 @@ struct QueueListColumn: View {
 struct QueueRow: View {
     let model: AppModel
     let queue: DownloadQueueInfo
-    let count: Int
+    let active: Int
+    let waiting: Int
 
     var body: some View {
         HStack(spacing: Spacing.s) {
@@ -87,7 +89,7 @@ struct QueueRow: View {
                         Text("Default").font(Typography.caption).foregroundStyle(Palette.secondaryLabel)
                     }
                 }
-                Text(verbatim: SchedulerView.queueLine(waiting: count, queueLimit: queue.maxConcurrent, globalLimit: model.settings.downloads.maxConcurrentDownloads, running: queue.isRunning))
+                Text(verbatim: SchedulerView.queueLine(active: active, waiting: waiting, queueLimit: queue.maxConcurrent, globalLimit: model.settings.downloads.maxConcurrentDownloads, running: queue.isRunning))
                     .font(Typography.caption)
                     .foregroundStyle(queue.isRunning ? StatusTone.success.color : Palette.secondaryLabel)
             }

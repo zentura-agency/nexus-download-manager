@@ -148,6 +148,34 @@ struct QueueProcessingTests {
         #expect(try EngineHarness.sha256(file: doneB.destinationURL) == EngineHarness.sha256(b))
     }
 
+    @Test("B30: lowering a limit takes effect at once; requeued downloads keep progress and finish intact")
+    func loweredLimitApplies() async throws {
+        let server = LocalHTTPServer()
+        try await server.start()
+        let h = try await EngineHarness(server: server, maxConcurrent: 10)
+        defer { server.stop(); h.cleanup() }
+        let m = h.makeManager()
+        try await m.start()
+        var data: [UUID: Data] = [:]
+        for i in 0..<4 {
+            let d = DeterministicData.bytes(count: 1 << 20, seed: UInt64(400 + i))
+            server.register(path: "/l\(i).bin", data: d, options: .init(bytesPerSecond: 128 << 10))
+            let item = try await m.add(NewDownloadRequest(url: server.url(for: "/l\(i).bin"), maxConnections: 1))
+            data[item.id] = d
+        }
+        try await waitUntil("4 active", timeout: 5) { await m.activeCount() == 4 }
+        var main = try #require(try await h.queues.fetchAll().first)
+        main.maxConcurrent = 2
+        _ = try await h.queues.save(main)
+        try await m.queuesChanged()
+        #expect(await m.activeCount() == 2)
+        for (id, d) in data {
+            let done = try await waitForStatus(m, id, [.completed, .failed], timeout: 60)
+            #expect(done.status == .completed)
+            #expect(try EngineHarness.sha256(file: done.destinationURL) == EngineHarness.sha256(d))
+        }
+    }
+
     @Test("Stopped queue holds items until started")
     func stopStartQueue() async throws {
         let server = LocalHTTPServer()

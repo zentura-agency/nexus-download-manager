@@ -455,7 +455,22 @@ public actor DownloadManager: DownloadEngine {
 
     public func queuesChanged() async throws {
         queues = try await deps.queues.fetchAll()
+        await enforceLimits()
         schedule()
+    }
+
+    /// A lowered limit takes effect at once (B30): downloads over it go back to "queued" with
+    /// their progress kept, and resume when a slot frees.
+    func enforceLimits() async {
+        let over = QueueSelector.itemsOverLimit(items: Array(items.values), activeIDs: Set(running.keys),
+                                                queues: queues, globalLimit: settings.downloads.maxConcurrentDownloads)
+        for id in over where running[id] != nil {
+            stopIntents[id] = .requeue
+            await stopRunning(id)
+            _ = try? await transition(id, to: .queued)
+            stopIntents[id] = nil
+        }
+        if !over.isEmpty { NexusLog.download.info("limit lowered: requeued \(over.count) download(s)") }
     }
 
     private func setQueueRunning(_ queueID: Int64, running isRunning: Bool) async throws {

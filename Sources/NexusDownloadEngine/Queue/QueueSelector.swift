@@ -8,6 +8,37 @@ import NexusCore
 /// then queue position, then creation date; the global cap and each queue's `maxConcurrent`
 /// are both respected.
 public enum QueueSelector {
+    /// Running downloads over the current limits after a limit was lowered (B30). The lowest
+    /// priority, then the latest in queue order, go back to "queued" first; their progress is kept.
+    public static func itemsOverLimit(
+        items: [DownloadItem],
+        activeIDs: Set<UUID>,
+        queues: [DownloadQueueInfo],
+        globalLimit: Int
+    ) -> [UUID] {
+        let defaultQueue = queues.first(where: \.isDefault)
+        let queueByID = Dictionary(uniqueKeysWithValues: queues.map { ($0.id, $0) })
+        let running = items.filter { activeIDs.contains($0.id) }.sorted { a, b in
+            if a.priority != b.priority { return a.priority > b.priority }
+            if a.queuePosition != b.queuePosition { return a.queuePosition < b.queuePosition }
+            return a.createdAt < b.createdAt
+        }
+        var kept = 0
+        var perQueue: [Int64: Int] = [:]
+        var over: [UUID] = []
+        for item in running {
+            let q = item.queueID.flatMap { queueByID[$0] } ?? defaultQueue
+            let queueFull = q.map { perQueue[$0.id, default: 0] >= max(1, $0.maxConcurrent) } ?? false
+            if kept >= max(1, globalLimit) || queueFull {
+                over.append(item.id)
+            } else {
+                kept += 1
+                if let q { perQueue[q.id, default: 0] += 1 }
+            }
+        }
+        return over
+    }
+
     public static func itemsToStart(
         items: [DownloadItem],
         activeIDs: Set<UUID>,
