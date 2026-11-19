@@ -53,7 +53,7 @@ final class BatchAddViewModel {
         do {
             let requests = makeRequests()
             let items = try await model.services.downloads.addBatch(requests)
-            for item in items { model.downloads.upsert(item) }
+            for item in items { model.downloads.insertIfAbsent(item) }
             let (title, message, style) = Self.summary(requested: requests.count, added: items.count)
             model.coordinator.inform(title, message, style: style)
             return true
