@@ -9,4 +9,9 @@ Signing: ad-hoc, Hardened Runtime. **Not notarized.**
 | 26 | edb3ea7 / 2024d16 | Baseline installed at the start of real-profile testing | — | B1, B2 found |
 | 27 | b512a8b | B1 (pop-up over full-screen apps), B2 (popup spacing) | build 26 | B1 verified in full-screen Chrome |
 | 28 | 2b15a92 | B3 (direct media size), B4 part 1, B5 (MV3 media list persistence) | build 27 | B3, B5 verified |
-| 30 | b278f75 | B4 follow-up, B6 (Local Network description), B7 (Chromium Save As) | build 28 | see TEST_RESULTS |
+| 30 | b278f75 | B4 follow-up, B6 (Local Network description), B7 (Chromium Save As) | build 28 | B7 verified (Brave) |
+| 32 | 1f34230 | B8, B9 (YouTube) | build 30 | B9 notice verified |
+| 33 | 9f37391 | B10, B11, B12 | build 32 | B11, B12 verified (archive.org) |
+| 34 | 7b6c6a1 | B13, B10 panel, B4 fixed widths | build 33 | B14 regression found |
+| 35 | dce9e09 | B14 | build 34 | DASH, HLS, B7 (Chrome), pause/resume verified |
+| 36 | 2ce5aa2 | B15, B16; **release DMG** (SHA-256 8d0f1d7d…c450), installed from the DMG | build 35 | 458 + 35 tests, 26/26 verify checks; smoke test passed |

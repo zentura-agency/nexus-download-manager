@@ -7,10 +7,20 @@ Severity: Critical · High · Medium · Low. Status: Open · Fixed (build N) · 
 | B1 | High | App / pop-ups | "Download File Info" pop-up opened on another Space when the browser was full-screen — invisible to the user | Verified (build 27) |
 | B2 | Low | Extension popup | "Capture downloads" and "Download button…" rows crammed together, no spacing | Fixed (build 27), visual recheck pending |
 | B3 | Low | Media pop-up | Direct media files showed no size ("—") in the renditions table | Verified (build 28) |
-| B4 | Low | Media pop-up | Renditions table wider than the panel: horizontal scrollbar, first column truncated | Partially fixed (build 28); follow-up committed, not yet installed |
+| B4 | Low | Media pop-up | Renditions table wider than the panel: horizontal scrollbar, first column truncated | Still showed a scroller on build 33 (archive.org MP4); fixed-width columns in commit 7b6c6a1, retest pending |
 | B5 | Medium | Extension (MV3) | Detected-media list lost when Chrome suspended the idle service worker; panel then showed only the video's own source | Verified (build 28) |
 | B6 | Low | App / permissions | macOS Local Network prompt appeared with generic text and no explanation | Fixed (committed, not yet installed) |
-| B7 | Medium | Extension (Chromium) | With "Ask where to save each file" on (Brave, real profile), the browser's own Save As sheet stayed open after Nexus took the download | Verified (build 30) |
+| B7 | Medium | Extension (Chromium) | With "Ask where to save each file" on (Brave, real profile), the browser's own Save As sheet stayed open after Nexus took the download | Verified (Brave build 30; Chrome build 35: archive.zip and image.iso, no Save As, no duplicate; declined `.bin` correctly falls back to Chrome's own dialog) |
+| B8 | Medium | Extension (media) | YouTube: 4 interface sound effects (6–7 KB mp3) listed as "media on this page"; the video was not | Verified (build 32) |
+| B9 | Medium | Extension (media) | YouTube: no explanation why the video can't be downloaded; overlay suggested "play and try again" | Verified (build 32); duplicate hint fixed in build 33 |
+| B10 | Low | Extension (media) | archive.org: one MP4 listed 3× (stable `/serve/` link + mirror hosts) | Popup fixed (build 33); in-page panel fixed (commit 7b6c6a1) |
+| B11 | Low | Extension popup | Long media names pushed the Download button outside the popup | Fixed (build 33) |
+| B12 | Medium | Extension (media) | No in-page download button / element detection for players inside shadow DOM (archive.org) | Verified (build 33) |
+| B13 | High | Extension (media) | MediaSource players: every DASH/HLS segment listed as a separate "video"; the manifest was pushed out of the 50-item list | Verified (build 35, Firefox DASH-IF and Brave hls.js) |
+| B14 | High | Extension (media) | Regression from the B8 fix (builds 32–34): network-only items under 32 KB were dropped before their kind was known, so small HLS/DASH manifests (`bbb_30fps.mpd`, 3.06 KB) were never listed | Verified (build 35) |
+| B15 | Low | Media pop-up | Resolution and bitrate shown with thousands separators ("3,840×2,160", "14,998 kbps") and truncated | Fixed (2ce5aa2), unit tested; in final build |
+| B16 | Medium | Batch add | 8 confirmed links → banner "5 downloads added" (success); the 3 rejected links (404, 403, unresolvable host) were never mentioned | Fixed (2ce5aa2): banner "Some links weren't added: 5 of 8 … 3 links failed"; unit tested; in final build |
+| U1 | Low | Download list | The list scrolls sideways slightly; the last column (Category) clips | Open |
 
 ## Details
 
@@ -53,6 +63,23 @@ Severity: Critical · High · Medium · Low. Status: Open · Fixed (build N) · 
 - **Root cause:** takeover ran in `downloads.onCreated`; Chromium had already started the filename/Save As step, and cancelling the item does not dismiss that sheet.
 - **Fix:** on Chromium the takeover runs in `downloads.onDeterminingFilename`, which Chromium calls *before* its Save As dialog and waits on. `suggest()` is withheld only when Nexus accepted and the browser copy was cancelled; declined, ineligible or failed cases call `suggest()` so the browser continues normally. Firefox (no such API) keeps `onCreated`.
 - **Regression tests:** `BrowserExtensions/tests/background.test.mjs` (4 tests; 3 fail on the old code, all pass on the fix).
+
+### B8/B9: YouTube
+See VIDEO_MEDIA_DETECTION_REPORT.md. YouTube sends video only as `application/vnd.yt-ump` (signed, IP-bound POST requests into a MediaSource player). Nexus does not work around that. B8 drops network-only media under 32 KB (interface sounds); page `<video>/<audio>` elements are always kept. B9 shows an honest notice on YouTube pages. Tests: `policy.test.mjs` B8, B9.
+
+### B10–B12: Internet Archive (Brave)
+- B10: direct files with the same decoded name, the same site and a compatible size are merged (`sameMediaResource`), in the background list and in the in-page panel. Manifests are never merged.
+- B11: `min-width: 0` on the flex/grid row, so long names get an ellipsis.
+- B12: console evidence: `document.querySelectorAll('video')` = 0; the `<video>` is 3 shadow roots deep. Fix: bounded `queryAllDeep` in both content scripts.
+
+### B13: MediaSource segments (Firefox, DASH-IF reference player)
+- **Reproduce:** `reference.dashif.org` player with `dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd` → play → "Download this video".
+- **Observed:** the list was filled with `bbb_30fps_3840x2160_12000k_N.m4v` segments (about 6 MB each), and there was no DASH entry.
+- **Root cause:** the player fetches segments with XHR, labelled `video/mp4`. Each segment was listed as a direct file and added to the front of a 50-item list, so the earlier `.mpd` was pushed out.
+- **Fix:** direct media fetched by XHR/fetch is treated as a stream segment and skipped (`isStreamSegment`). Element-loaded (`media`) files and manifests remain. Trimming drops direct files before manifests (`trimMediaItems`).
+
+### B14: manifest regression from B8
+Evidence: Firefox Network monitor showed `bbb_30fps.mpd`, type `dash`, 3.06 kB (from cache), but the in-page panel said "No downloadable stream found yet". The B8 size filter ran before the media kind was computed, so it applied to manifests too. Fix: the filter applies only to direct audio/video. Regression test: `policy.test.mjs` B14. This failure was introduced by my own B8 change; it is recorded here as found, not hidden.
 
 ## Not app bugs (recorded for transparency)
 - Safari: the extension is hidden again after Safari quits, because Safari turns "Allow unsigned extensions" off on every quit. Persisting needs a Developer ID–signed, notarized build (not available in this environment).
