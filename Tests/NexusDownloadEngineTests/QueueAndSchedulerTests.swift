@@ -203,7 +203,7 @@ struct QueueProcessingTests {
         let lo = bytes.min() ?? 0, hi = bytes.max() ?? 0
         #expect(lo > 0, "\(bytes)")
         #expect(hi <= lo * 4, "uneven: \(bytes)")
-        for id in ids { try await m.cancel(id) }
+        for id in ids where await m.download(id)?.status != .completed { try? await m.cancel(id) }
     }
 
     @Test("Stopped queue holds items until started")
