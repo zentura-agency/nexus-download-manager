@@ -35,13 +35,39 @@ final class MediaSheetViewModel {
     }
 
     /// Runs `MediaInspecting.inspect` for the candidate.
+    nonisolated static func needsSize(_ v: MediaVariant) -> Bool {
+        (v.kind == .directVideo || v.kind == .directAudio) && v.estimatedSizeBytes == nil
+    }
+
+    /// Fills missing sizes of direct-file variants (pure apart from the injected probe).
+    nonisolated static func fillSizes(_ variants: [MediaVariant], knownSize: Int64?, sourceURL: URL,
+                                      probe: @Sendable (URL) async -> Int64?) async -> [MediaVariant] {
+        var result = variants
+        for i in result.indices where needsSize(result[i]) {
+            if result[i].url == sourceURL, let known = knownSize, known > 0 {
+                result[i].estimatedSizeBytes = known
+            } else if let probed = await probe(result[i].url), probed > 0 {
+                result[i].estimatedSizeBytes = probed
+            }
+        }
+        return result
+    }
+
     func load() async {
         state = .loading
         do {
             let found = try await model.services.media.inspect(url: candidate.url, headers: headers)
-            let sorted = found.sorted { ($0.height ?? 0, $0.bandwidth ?? 0) > ($1.height ?? 0, $1.bandwidth ?? 0) }
+            var sorted = found.sorted { ($0.height ?? 0, $0.bandwidth ?? 0) > ($1.height ?? 0, $1.bandwidth ?? 0) }
             state = .loaded(sorted)
             selectedVariantID = sorted.first?.id
+            // B3: direct files carry no size in their manifest-less variant; use the browser-reported
+            // size, else ask the server (HEAD / 1-byte range probe).
+            if sorted.contains(where: { Self.needsSize($0) }) {
+                sorted = await Self.fillSizes(sorted, knownSize: candidate.sizeBytes, sourceURL: candidate.url) { url in
+                    try? await self.model.services.downloads.probe(url: url, headers: self.headers).contentLength
+                }
+                state = .loaded(sorted)
+            }
         } catch let error as NexusError {
             if case .protectedContent = error {
                 state = .protected

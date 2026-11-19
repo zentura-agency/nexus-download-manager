@@ -303,6 +303,30 @@
 
     // ---------------------------------------------------------------- media detection
 
+    // Detected media is mirrored to storage.session: MV3 service workers are suspended after ~30 s
+    // idle and lose in-memory state (B5); storage.session survives that for the browser session.
+    const sessionStore = api.storage && api.storage.session ? api.storage.session : null;
+    const mediaKey = (tabId) => 'nexusMedia:' + tabId;
+
+    async function restoreMedia(tabId) {
+      if (state.media.has(tabId) || !sessionStore || typeof tabId !== 'number' || tabId < 0) return state.media.get(tabId);
+      try {
+        const stored = await sessionStore.get(mediaKey(tabId));
+        const entry = stored && stored[mediaKey(tabId)];
+        if (entry && Array.isArray(entry.items) && !state.media.has(tabId)) state.media.set(tabId, entry);
+      } catch (_) { /* storage unavailable: in-memory only */ }
+      return state.media.get(tabId);
+    }
+
+    function persistMedia(tabId) {
+      if (!sessionStore) return;
+      const entry = state.media.get(tabId);
+      try {
+        const p = entry ? sessionStore.set({ [mediaKey(tabId)]: entry }) : sessionStore.remove(mediaKey(tabId));
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) { /* best effort */ }
+    }
+
     function mediaEntry(tabId) {
       let entry = state.media.get(tabId);
       if (!entry) {
@@ -316,6 +340,7 @@
       if (typeof tabId !== 'number' || tabId < 0) return;
       const config = await getConfig();
       if (!config.detectMedia) return;
+      await restoreMedia(tabId);
       const entry = mediaEntry(tabId);
       if (page) {
         if (page.pageURL) entry.pageURL = page.pageURL;
@@ -336,6 +361,7 @@
         added += 1;
       }
       if (entry.items.length > MEDIA_PER_TAB) entry.items.length = MEDIA_PER_TAB;
+      if (added > 0 || page) persistMedia(tabId);
       if (added > 0) {
         updateMediaBadge(tabId, entry.items.length);
         scheduleMediaReport(tabId);
@@ -367,6 +393,7 @@
 
     function clearTabMedia(tabId) {
       state.media.delete(tabId);
+      persistMedia(tabId);
       clearTimeout(state.mediaTimers.get(tabId));
       state.mediaTimers.delete(tabId);
       updateMediaBadge(tabId, 0);
@@ -442,12 +469,12 @@
           // The in-page overlay asks for its own tab; the popup passes tabId or uses the active tab.
           const tabId = typeof msg.tabId === 'number' ? msg.tabId
             : (sender && sender.tab ? sender.tab.id : ((await activeTab()) || {}).id);
-          const entry = state.media.get(tabId);
+          const entry = await restoreMedia(tabId);
           return entry ? { items: entry.items.slice(), blobStream: entry.blobStream, pageTitle: entry.pageTitle } : { items: [], blobStream: false };
         }
         case 'nexus:downloadMedia': {
           const tabId = typeof msg.tabId === 'number' ? msg.tabId : (sender && sender.tab ? sender.tab.id : -1);
-          const entry = state.media.get(tabId);
+          const entry = await restoreMedia(tabId);
           let item = entry && entry.items.find((m) => m.url === msg.url);
           if (!item && msg.direct === true && sender && sender.tab && Pol.isCapturableURL(msg.url)) {
             // The overlay's video element source, chosen by the user on that page.
@@ -500,8 +527,12 @@
       }
       if (features.webRequest && api.webRequest && api.webRequest.onHeadersReceived) {
         try {
-          api.webRequest.onHeadersReceived.addListener(onHeadersReceived,
-            { urls: ['http://*/*', 'https://*/*'], types: ['media', 'xmlhttprequest', 'other'] }, ['responseHeaders']);
+          const filter = { urls: ['http://*/*', 'https://*/*'], types: ['media', 'xmlhttprequest', 'other'] };
+          api.webRequest.onHeadersReceived.addListener(onHeadersReceived, filter, ['responseHeaders']);
+          // Cache hits never fire onHeadersReceived; onResponseStarted does (duplicates are de-duplicated).
+          if (api.webRequest.onResponseStarted) {
+            api.webRequest.onResponseStarted.addListener(onHeadersReceived, filter, ['responseHeaders']);
+          }
         } catch (_) { /* host permission not granted: network detection stays off */ }
       }
       if (api.alarms) {
