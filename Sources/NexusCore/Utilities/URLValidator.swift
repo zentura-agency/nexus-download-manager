@@ -1,0 +1,116 @@
+import Foundation
+
+/// Validation of user/browser-supplied URLs and redirects.
+public enum URLValidator {
+    public static let downloadSchemes: Set<String> = ["http", "https", "ftp"]
+
+    /// Parses and validates a download URL string. Adds `https://` when the input has no scheme
+    /// but looks like a host name. Rejects non-network schemes (file, javascript, data, …).
+    public static func validateDownloadURL(_ input: String) throws -> URL {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw NexusError.invalidURL("empty") }
+        guard trimmed.count <= 32 * 1024 else { throw NexusError.invalidURL("URL too long") }
+        guard !trimmed.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
+            throw NexusError.invalidURL("control characters in URL")
+        }
+        var candidate = trimmed
+        if !candidate.contains("://") {
+            if candidate.lowercased().hasPrefix("magnet:") { throw NexusError.unsupportedScheme("magnet") }
+            if let colon = candidate.firstIndex(of: ":"), !candidate[..<colon].contains(".") ,
+               candidate[..<colon].allSatisfy({ $0.isLetter }) {
+                throw NexusError.unsupportedScheme(String(candidate[..<colon]).lowercased())
+            }
+            candidate = "https://" + candidate
+        }
+        guard let url = URL(string: candidate) ?? URL(string: candidate.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed.union(.urlQueryAllowed).union(CharacterSet(charactersIn: "#%"))) ?? "") else {
+            throw NexusError.invalidURL(trimmed)
+        }
+        try validate(url)
+        return url
+    }
+
+    /// Validates an already-parsed URL.
+    public static func validate(_ url: URL) throws {
+        guard let scheme = url.scheme?.lowercased() else { throw NexusError.invalidURL(url.absoluteString) }
+        guard downloadSchemes.contains(scheme) else { throw NexusError.unsupportedScheme(scheme) }
+        guard let host = url.host, !host.isEmpty else { throw NexusError.invalidURL("missing host") }
+        guard host.count <= 253 else { throw NexusError.invalidURL("host too long") }
+        if let port = url.port, !(1...65535).contains(port) { throw NexusError.invalidURL("invalid port") }
+    }
+
+    /// Validates a redirect hop. Blocks scheme changes to non-HTTP(S) and HTTPS→HTTP downgrades
+    /// unless explicitly allowed.
+    public static func validateRedirect(from: URL, to: URL, allowInsecure: Bool) throws {
+        guard let toScheme = to.scheme?.lowercased(), toScheme == "http" || toScheme == "https" else {
+            throw NexusError.unsupportedScheme(to.scheme ?? "")
+        }
+        guard to.host?.isEmpty == false else { throw NexusError.invalidURL(to.absoluteString) }
+        if from.scheme?.lowercased() == "https", toScheme == "http", !allowInsecure {
+            throw NexusError.insecureRedirect(from: from.absoluteString, to: to.absoluteString)
+        }
+    }
+
+    /// Returns true if `host` equals or is a subdomain of any domain in `domains`.
+    public static func host(_ host: String, matchesAnyOf domains: [String]) -> Bool {
+        let h = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        for d in domains {
+            let domain = d.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ". *"))
+            guard !domain.isEmpty else { continue }
+            if h == domain || h.hasSuffix("." + domain) { return true }
+        }
+        return false
+    }
+
+    /// Removes user-info and returns (sanitizedURL, username, password).
+    public static func extractCredentials(_ url: URL) -> (URL, String?, String?) {
+        guard var comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              comps.user != nil || comps.password != nil else { return (url, nil, nil) }
+        let user = comps.user
+        let password = comps.password
+        comps.user = nil
+        comps.password = nil
+        return (comps.url ?? url, user, password)
+    }
+
+    /// Redacts query string and credentials for logs.
+    public static func redacted(_ url: URL) -> String {
+        guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return "<url>" }
+        c.user = nil
+        c.password = nil
+        if c.query != nil { c.query = "…" }
+        return c.string ?? "<url>"
+    }
+
+    /// Splits multi-line batch input into validated URLs, expanding simple numeric
+    /// ranges such as `file[01-10].zip`. Invalid lines are returned separately.
+    public static func parseBatch(_ text: String, maxExpansion: Int = 10_000) -> (urls: [URL], invalid: [String]) {
+        var urls: [URL] = []
+        var invalid: [String] = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            let s = line.trimmingCharacters(in: .whitespaces)
+            guard !s.isEmpty, !s.hasPrefix("#") else { continue }
+            for expanded in expandRange(s, limit: maxExpansion) {
+                if let u = try? validateDownloadURL(expanded) { urls.append(u) } else { invalid.append(expanded) }
+            }
+        }
+        return (urls, invalid)
+    }
+
+    /// Expands the first `[a-b]` numeric range in a string, preserving zero padding.
+    public static func expandRange(_ s: String, limit: Int) -> [String] {
+        guard let open = s.firstIndex(of: "["), let close = s[open...].firstIndex(of: "]") else { return [s] }
+        let inner = s[s.index(after: open)..<close]
+        let parts = inner.split(separator: "-")
+        guard parts.count == 2, let a = Int(parts[0]), let b = Int(parts[1]), a <= b, b - a < limit else { return [s] }
+        let width = parts[0].count
+        let prefix = s[..<open]
+        let suffix = s[s.index(after: close)...]
+        return (a...b).map { n in
+            var num = String(n)
+            if parts[0].hasPrefix("0") || width == parts[1].count, num.count < width {
+                num = String(repeating: "0", count: width - num.count) + num
+            }
+            return "\(prefix)\(num)\(suffix)"
+        }
+    }
+}
