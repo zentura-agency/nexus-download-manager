@@ -11,16 +11,16 @@ Status values: DONE · IN PROGRESS · TODO · BLOCKED (with reason).
 | 5 | Embedded players (iframes): `all_frames` | DONE | top frame alone answers "Download all links"; title from top frame only |
 | 6 | Resource-timing discovery (incl. Safari HLS/DASH by URL) | DONE | extensionless manifests stay invisible to Safari (no MIME in resource entries) |
 | 7 | Popup: page title/domain, Download all media with exact summary | DONE | |
-| 8 | U1 download list sideways scroller | DONE (code + test); visual check TODO | |
+| 8 | U1 download list sideways scroller | DONE | all columns fit (seen live, 23:02) |
 | 9 | Extension tests | DONE | 39/39 |
 | 10 | UI tests | DONE | 87/87 |
 | 11 | Candidate build installed | DONE | build 38 (build 36 backed up) |
 | 12 | QA server: expiring URL, bad Content-Length, zero-byte, extensionless media, rate limit | DONE | `detect.html`, `embed.html` test pages |
 | 13 | Live tests | DONE | see BUILD_37_TEST_RESULTS |
-| 14 | Live: YouTube B8 re-check | TODO | YouTube reachable again over IPv4 (curl -4 → 200) |
-| 15 | Live: Vimeo, Dailymotion, Twitch, Reddit, X, Facebook, Instagram | TODO | all reachable (HTTP 200) |
-| 16 | Live: B4 visual, B15 visual, B16 banner | TODO | |
-| 17 | Live: 15 concurrent, 30-min soak, disk full, permission denied, missing folder, timeout, 401/429, bad length, zero-byte, expired URL, crash recovery, interrupted HLS/DASH | TODO | |
+| 14 | Live: YouTube B8 re-check | DONE | 0 items, notice shown |
+| 15 | Live: other platforms | PARTIAL | Reddit PASS, Twitch live refused correctly, Vimeo and Dailymotion BLOCKED, X/Facebook/Instagram NOT TESTED |
+| 16 | Live: B4/B15 visual, B16 banner | DONE | quality window seen with plain numbers and no scroller; B16 banner "9 of 13" |
+| 17 | Live: load and error cases | MOSTLY DONE | crash recovery and interrupted HLS/DASH NOT TESTED live |
 | 18 | Release build, DMG, install from DMG, smoke test | DONE | build 49 |
 | 19 | Reports | DONE | |
 
