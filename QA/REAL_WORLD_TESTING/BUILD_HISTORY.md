@@ -15,3 +15,5 @@ Signing: ad-hoc, Hardened Runtime. **Not notarized.**
 | 34 | 7b6c6a1 | B13, B10 panel, B4 fixed widths | build 33 | B14 regression found |
 | 35 | dce9e09 | B14 | build 34 | DASH, HLS, B7 (Chrome), pause/resume verified |
 | 36 | 2ce5aa2 | B15, B16; **release DMG** (SHA-256 8d0f1d7d…c450), installed from the DMG | build 35 | 458 + 35 tests, 26/26 verify checks; smoke test passed |
+| 38–47 | 5e93012 … 05ec86e | Build 37 work: detection signals, B17–B27, U1–U5 (one install per fix; every previous build backed up) | each previous | see BUILD_37_TEST_RESULTS |
+| 49 | 05ec86e | **Build 37 release DMG** (SHA-256 f02247e7…ef9eb), installed from the DMG | build 47 | 478 Swift + 43 extension tests, 26/26 verify checks, live smoke test passed |

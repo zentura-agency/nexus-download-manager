@@ -20,7 +20,24 @@ Severity: Critical · High · Medium · Low. Status: Open · Fixed (build N) · 
 | B14 | High | Extension (media) | Regression from the B8 fix (builds 32–34): network-only items under 32 KB were dropped before their kind was known, so small HLS/DASH manifests (`bbb_30fps.mpd`, 3.06 KB) were never listed | Verified (build 35) |
 | B15 | Low | Media pop-up | Resolution and bitrate shown with thousands separators ("3,840×2,160", "14,998 kbps") and truncated | Fixed (2ce5aa2), unit tested; in final build |
 | B16 | Medium | Batch add | 8 confirmed links → banner "5 downloads added" (success); the 3 rejected links (404, 403, unresolvable host) were never mentioned | Fixed (2ce5aa2): banner "Some links weren't added: 5 of 8 … 3 links failed"; unit tested; in final build |
-| U1 | Low | Download list | The list scrolls sideways slightly; the last column (Category) clips | Open |
+| U1 | Low | Download list | The list scrolls sideways slightly; the last column (Category) clips | Fixed (build 38): Name is the only flexible column; layout test |
+| B17 | High | Media naming | Streams saved under the playlist's name ("hls [1080p].ts") instead of the page title; the page title never reached the app | Verified (build 42: "hls.js demo.ts") |
+| B18 | Medium | Wording | Technical labels (hls-1080p-8cb25.m3u8, HLS/DASH, Codecs, Est. Size, Retry, "Download File Info", playlist sizes shown as video sizes) | Fixed (build 39), seen live |
+| B19 | Medium | In-page button | Appeared only on hover; could not be moved or closed | Verified (build 40: shows on load, real mouse drag, ×) |
+| B20 | Medium | In-page list | One video listed 3× as identical "Video – choose quality" (single-quality playlists without names) | Verified (build 41: one entry) |
+| B21 | Low | Quality window | Single-quality stream showed "Stream" with empty columns | Fixed (build 42), unit tested; not opened live |
+| B22 | High | Engine | Server that always cuts the body short: download stuck "downloading" forever | Verified (build 43 live; test) |
+| B23 | Medium | Engine | 429/503/500 at the start of a download failed without any retry | Fixed (build 43), test; Retry-After honored mid-transfer only |
+| B24 | Medium | Engine | Raising a queue's limit did not start waiting downloads until restart | Verified (build 44 live: 4 → 15 active) |
+| B25 | High | Engine | New download's size check waited forever while other downloads filled the host's 32 connections | Verified (build 47 live: instant probe with 15 busy; test) |
+| B26 | High | Engine | Mac idle-slept during downloads (everything paused ~22:10–22:51) | Verified (build 45: assertion "Nexus Download Manager is downloading"; pmset "sleep prevented by NexusDownloadManager") |
+| U2 | Low | Settings wording | "Simultaneous downloads" = 15 had no effect while the Main Queue allowed 4; nothing explains the two limits | Open |
+| U3 | Medium | Folder picker | "Choose…" picker opened behind the floating download pop-up | Verified (build 47: sheet attached in front) |
+| T1 | — | Toolchain | `swift build --build-tests` sometimes leaves debug executables unsigned → SIGKILL in native-host tests | Workaround in release script (re-sign test binaries only) |
+| B27 | High | Engine | Downloads added later stayed at 0 % while earlier ones held every connection slot | Fixed (build 47); test fails on old code, passes on new; live: all 15 progressed |
+| U4 | Low | Wording | Disk-space error showed raw byte counts | Fixed (U4 commit), tested |
+| U5 | Low | Wording | Live broadcasts: "Couldn't Inspect Media / Unsupported: live streams" | Fixed (build 49), tested; live refusal seen on Twitch |
+| U6 | Low | Media naming | On feed pages (e.g. reddit.com/r/funny) the file is named after the tab ("funny.mp4"), not the post | Open |
 
 ## Details
 
