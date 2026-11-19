@@ -15,6 +15,7 @@ final class BrowserPromptSink: Sendable {
     struct Handlers: Sendable {
         var download: @Sendable (BrowserDownloadRequest) -> Void
         var media: @Sendable (MediaCandidate) -> Void
+        var batch: @Sendable ([URL]) -> Void
     }
     private let handlers = OSAllocatedUnfairLock<Handlers?>(initialState: nil)
     func attach(_ h: Handlers) { handlers.withLock { $0 = h } }
@@ -38,6 +39,7 @@ final class DependencyContainer: Sendable {
     let services: AppServices
     let reachability: NetworkReachabilityMonitor
     let prompts = BrowserPromptSink()
+    private let autoIntegrateBrowsers: Bool
 
     struct Options: Sendable {
         var secrets: (any SecretStore)?
@@ -45,10 +47,14 @@ final class DependencyContainer: Sendable {
         var updater: (any UpdateChecking)?
         var quitApplication: @Sendable () async -> Void = {}
         var openApplication: @Sendable () async -> Void = {}
+        /// Register native hosts with installed browsers at launch (off for the headless smoke test,
+        /// which must never touch real browser profiles).
+        var autoIntegrateBrowsers = true
     }
 
     init(paths: AppPaths, appVersion: String, bundle: Bundle = .main, options: Options = Options()) throws {
         self.paths = paths
+        self.autoIntegrateBrowsers = options.autoIntegrateBrowsers
         try paths.createDirectories()
         database = try DatabaseManager.open(at: paths.databaseURL)
 
@@ -102,7 +108,17 @@ final class DependencyContainer: Sendable {
                     await BrowserRequestRouter.route(request, engine: engine, prompts: prompts,
                                                      settings: settingsService, detector: detector)
                 },
-                onBatch: { requests in await BrowserRequestRouter.addBatch(requests, engine: engine) },
+                onBatch: { requests in
+                    // Multi-link nexusdm:// requests can come from any page or app: confirm them.
+                    if requests.contains(where: { $0.origin == .urlScheme }) {
+                        guard let handlers = prompts.current else {
+                            return .failure(NexusError.invalidArgument("confirmation required"))
+                        }
+                        handlers.batch(requests.map(\.url))
+                        return .success([])
+                    }
+                    return await BrowserRequestRouter.addBatch(requests, engine: engine)
+                },
                 onOpenApp: openApp))
 
         updater = options.updater ?? DisabledUpdater()
@@ -119,6 +135,11 @@ final class DependencyContainer: Sendable {
         var problems: [String] = []
         do { try await settings.load() } catch {
             problems.append("Settings could not be loaded (defaults in use): \(error.localizedDescription)")
+        }
+        if !autoIntegrateBrowsers {
+            do { try await settings.update { $0.browser.autoIntegrateBrowsers = false } } catch {
+                problems.append("Could not disable browser auto-integration: \(error.localizedDescription)")
+            }
         }
         do { try await downloads.start() } catch {
             problems.append("Download engine failed to start: \(error.localizedDescription)")
