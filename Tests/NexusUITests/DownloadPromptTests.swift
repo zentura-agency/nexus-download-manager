@@ -35,6 +35,17 @@ struct DownloadPromptTests {
         #expect(await eventually { model.promptPresenter.openCount == 0 })
     }
 
+    @Test func noRestoreTargetWithoutAnotherApp() async throws {
+        let env = try TestEnvironment.make()
+        let model = await env.startedModel()
+        model.presentDownloadPrompt(url: try #require(URL(string: "https://x.example/a.zip")), referrer: nil, fileName: "a.zip")
+        // In tests the frontmost app is not another app we took the keyboard from, or it is the
+        // test runner itself; either way closing must clear the target.
+        model.promptPresenter.closeAll()
+        #expect(await eventually { model.promptPresenter.openCount == 0 })
+        #expect(model.promptPresenter.appToRestore == nil)
+    }
+
     @Test("The prefilled form carries browser headers and cookies into the engine request")
     func captureContext() throws {
         let env = try TestEnvironment.make()
@@ -259,9 +270,30 @@ struct MinimumWindowListTests {
             let w = DownloadsScreen.columnWidths(available: available)
             let total = DownloadsScreen.nameMinWidth + w.values.reduce(0, +)
                 + CGFloat(w.count + 1) * DownloadsScreen.columnGap + 16
-            #expect(total <= max(available, 670), "available \(available): \(total)")
+            #expect(total <= max(available, 400), "available \(available): \(total)")
             for (k, v) in w { #expect(v >= DownloadsScreen.minWidths[k]! && v <= DownloadsScreen.idealWidths[k]!) }
         }
         #expect(DownloadsScreen.columnWidths(available: 2000) == DownloadsScreen.idealWidths)
     }
 }
+
+
+@Suite("Details panel at the minimum window (W4)")
+@MainActor
+struct DetailsPanelLayoutTests {
+    @Test func lowPriorityColumnsHideInsteadOfScrolling() {
+        // 900 pt window − 230 pt sidebar − 340 pt Details panel ≈ 330–420 pt for the list.
+        for available: CGFloat in [400, 420, 520] {
+            let w = DownloadsScreen.columnWidths(available: available)
+            for essential in ["Size", "Progress", "Status"] { #expect(w[essential] != nil, "\(essential) at \(available)") }
+            let total = DownloadsScreen.nameMinWidth + w.values.reduce(0, +) + CGFloat(w.count + 1) * DownloadsScreen.columnGap + 16
+            #expect(total <= available, "\(available): \(total)")
+        }
+        #expect(DownloadsScreen.columnWidths(available: 420)["Date Added"] == nil, "least important column goes first")
+        #expect(DownloadsScreen.columnWidths(available: 1010).count == 7, "all columns at the default size")
+        let c = DownloadsTable.customization(visible: ["Size", "Progress", "Status"])
+        #expect(c[visibility: "Date Added"] == .hidden)
+        #expect(c[visibility: "Size"] != .hidden)
+    }
+}
+

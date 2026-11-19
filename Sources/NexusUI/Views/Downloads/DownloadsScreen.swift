@@ -6,28 +6,41 @@ import NexusCore
 struct DownloadsScreen: View {
     /// Column widths (U1). Name is flexible; the others' ideal widths plus Name's minimum must fit
     /// the list area of the default window, so nothing is pushed into a sideways scroller.
-    static let nameMinWidth: CGFloat = 100
-    static let idealWidths: [String: CGFloat] = ["Size": 75, "Progress": 120, "Speed": 75, "ETA": 55,
+    nonisolated static let nameMinWidth: CGFloat = 100
+    nonisolated static let idealWidths: [String: CGFloat] = ["Size": 75, "Progress": 120, "Speed": 75, "ETA": 55,
                                                  "Status": 100, "Category": 85, "Date Added": 115]
     /// W3: smallest widths, chosen so all eight columns fit the list area of the *minimum* window
     /// (900 pt − 230 pt sidebar). Columns shrink towards these before any sideways scroller appears.
-    static let minWidths: [String: CGFloat] = ["Size": 54, "Progress": 62, "Speed": 52, "ETA": 36,
+    nonisolated static let minWidths: [String: CGFloat] = ["Size": 54, "Progress": 62, "Speed": 52, "ETA": 36,
                                                "Status": 80, "Category": 56, "Date Added": 64]
     /// Per-column gap the table adds (cell padding + divider).
-    static let columnGap: CGFloat = 17 // measured live: header separators sit ~17 pt beyond the set widths
+    nonisolated static let columnGap: CGFloat = 17 // measured live: header separators sit ~17 pt beyond the set widths
 
     /// Widths for every fixed column so that Name's minimum, the columns and their gaps fit in
     /// `available`. Between the minimums and the ideals the columns grow proportionally; above
     /// the ideals Name takes the rest.
-    static func columnWidths(available: CGFloat) -> [String: CGFloat] {
-        let gaps = CGFloat(idealWidths.count + 1) * columnGap
+    /// W4: columns dropped (in this order) when even their minimum widths don't fit, e.g. with
+    /// the Details panel open in a small window. Name, Size, Progress and Status always stay.
+    nonisolated static let optionalColumnsByPriority = ["Date Added", "Category", "ETA", "Speed"]
+
+    /// Widths for the columns that fit in `available` (missing key = column hidden). Between the
+    /// minimums and the ideals the columns grow proportionally; above the ideals Name takes the rest.
+    nonisolated static func columnWidths(available: CGFloat) -> [String: CGFloat] {
+        var visible = Array(idealWidths.keys)
+        func needed(_ cols: [String]) -> CGFloat {
+            nameMinWidth + cols.reduce(0) { $0 + (minWidths[$1] ?? 0) } + CGFloat(cols.count + 1) * columnGap + 16
+        }
+        for drop in optionalColumnsByPriority where needed(visible) > available {
+            visible.removeAll { $0 == drop }
+        }
+        let gaps = CGFloat(visible.count + 1) * columnGap
         let room = max(0, available - nameMinWidth - gaps - 16) // 16: vertical scroller
-        let minSum = minWidths.values.reduce(0, +)
-        let idealSum = idealWidths.values.reduce(0, +)
+        let minSum = visible.reduce(0) { $0 + (minWidths[$1] ?? 0) }
+        let idealSum = visible.reduce(0) { $0 + (idealWidths[$1] ?? 0) }
         let t = idealSum > minSum ? min(1, max(0, (room - minSum) / (idealSum - minSum))) : 1
         var out: [String: CGFloat] = [:]
-        for (k, ideal) in idealWidths {
-            let lo = minWidths[k] ?? ideal
+        for k in visible {
+            let ideal = idealWidths[k]!, lo = minWidths[k] ?? ideal
             out[k] = (lo + (ideal - lo) * t).rounded(.down)
         }
         return out
@@ -113,45 +126,64 @@ struct DownloadsTable: View {
     let rows: [DownloadRow]
     var widths: [String: CGFloat] = DownloadsScreen.idealWidths
 
+    static func customization(visible: Set<String>) -> TableColumnCustomization<DownloadRow> {
+        var c = TableColumnCustomization<DownloadRow>()
+        for name in DownloadsScreen.optionalColumnsByPriority {
+            c[visibility: name] = visible.contains(name) ? .visible : .hidden
+        }
+        return c
+    }
+
     var body: some View {
         @Bindable var list = model.downloadList
         @Bindable var coordinator = model.coordinator
         let categories = model.categories
-        Table(of: DownloadRow.self, selection: $coordinator.downloadSelection, sortOrder: $list.sortOrder) {
+        // W4: columns that don't fit (absent from `widths`) are hidden via column customization
+        // (macOS 14.0; conditional columns would need 14.4).
+        Table(of: DownloadRow.self, selection: $coordinator.downloadSelection, sortOrder: $list.sortOrder,
+              columnCustomization: .constant(Self.customization(visible: Set(widths.keys)))) {
             TableColumn("Name", value: \.fileName) { row in
                 DownloadNameCell(row: row, categories: categories)
             }
-            .width(min: DownloadsScreen.nameMinWidth) // flexible: takes the remaining width, so the table fits without a sideways scroller (U1)
+            .width(min: DownloadsScreen.nameMinWidth)
+            .customizationID("Name")
             TableColumn("Size", value: \.sizeSortKey) { row in
                 DownloadSizeCell(row: row)
             }
             .width(widths["Size"] ?? DownloadsScreen.idealWidths["Size"]!)
+            .customizationID("Size")
             TableColumn("Progress", value: \.progressSortKey) { row in
                 DownloadProgressCell(row: row)
             }
             .width(widths["Progress"] ?? DownloadsScreen.idealWidths["Progress"]!)
+            .customizationID("Progress")
             TableColumn("Speed", value: \.speedSortKey) { row in
                 DownloadSpeedCell(row: row)
             }
             .width(widths["Speed"] ?? DownloadsScreen.idealWidths["Speed"]!)
+            .customizationID("Speed")
             TableColumn("ETA", value: \.etaSortKey) { row in
                 DownloadETACell(row: row)
             }
             .width(widths["ETA"] ?? DownloadsScreen.idealWidths["ETA"]!)
+            .customizationID("ETA")
             TableColumn("Status", value: \.statusName) { row in
                 DownloadStatusCell(row: row)
             }
             .width(widths["Status"] ?? DownloadsScreen.idealWidths["Status"]!)
+            .customizationID("Status")
             TableColumn("Category", value: \.categorySortKey) { row in
                 DownloadCategoryCell(row: row, categories: categories)
             }
             .width(widths["Category"] ?? DownloadsScreen.idealWidths["Category"]!)
+            .customizationID("Category")
             TableColumn("Date Added", value: \.createdAt) { row in
                 Text(row.item.createdAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                     .font(Typography.caption)
                     .foregroundStyle(Palette.secondaryLabel)
             }
             .width(widths["Date Added"] ?? DownloadsScreen.idealWidths["Date Added"]!)
+            .customizationID("Date Added")
         } rows: {
             ForEach(rows) { row in
                 TableRow(row)

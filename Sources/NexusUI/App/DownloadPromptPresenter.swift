@@ -13,6 +13,9 @@ final class DownloadPromptPresenter {
     private var panels: [NSPanel] = []
     private var closeObservers: [ObjectIdentifier: any NSObjectProtocol] = [:]
     private var activationObserver: (any NSObjectProtocol)?
+    /// K5: the app (usually the browser) that had the keyboard before a pop-up took it; it gets
+    /// the keyboard back when the last pop-up closes.
+    private var previousApp: NSRunningApplication?
 
     /// K4: the newest prompt should receive the keyboard (Return = Download, Escape = Cancel).
     /// Opening a nexusdm:// link activates Nexus *after* the prompt appears, and activation hands
@@ -71,9 +74,13 @@ final class DownloadPromptPresenter {
             MainActor.assumeIsolated { self?.forget(id) }
         }
         panels.append(panel)
-        // No NSApp.activate: activating would switch to Nexus's Space and hide a full-screen browser.
+        // B1: the panel is ordered onto the *current* Space first (it joins all Spaces), so the
+        // activation below finds a Nexus window here and does not switch to Nexus's main-window
+        // Space. K5: activation is what routes the keyboard to the panel while the browser was in
+        // front. Only the panel comes forward (no other Nexus windows).
         panel.makeKeyAndOrderFront(nil)
         panel.orderFrontRegardless()
+        takeKeyboard(for: panel)
         observeActivation()
         // The app may become active a moment later (URL-scheme launch); re-assert after that.
         DispatchQueue.main.async { [weak self] in self?.focusNewestPrompt() }
@@ -85,7 +92,30 @@ final class DownloadPromptPresenter {
         if let observer = closeObservers.removeValue(forKey: id) {
             NotificationCenter.default.removeObserver(observer)
         }
+        if panels.isEmpty { returnKeyboard() }
     }
+
+    private func takeKeyboard(for panel: NSPanel) {
+        let front = NSWorkspace.shared.frontmostApplication
+        if let front, front.processIdentifier != ProcessInfo.processInfo.processIdentifier, previousApp == nil {
+            previousApp = front
+        }
+        guard !NSApp.isActive else { return }
+        NSRunningApplication.current.activate(options: [])
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    /// Gives the keyboard back to the app that had it, if Nexus still has it and the user hasn't
+    /// moved on to another Nexus window.
+    private func returnKeyboard() {
+        defer { previousApp = nil }
+        guard let previous = previousApp, !previous.isTerminated, NSApp.isActive else { return }
+        if let key = NSApp.keyWindow, !(key is PromptPanel), key.isVisible { return }
+        previous.activate(options: [])
+    }
+
+    /// Test hook: the app that will get the keyboard back.
+    var appToRestore: NSRunningApplication? { previousApp }
 
     /// Shown on every Space, including full-screen apps' Spaces.
     static let collectionBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
