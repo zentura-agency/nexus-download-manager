@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const Policy = require('../shared/policy.js');
@@ -264,4 +265,46 @@ test('B14: small HLS/DASH manifests are never treated as noise (regression from 
   assert.equal(Policy.isMediaNoise({ url: 'https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd', size: 3060, source: 'network' }, 'dash'), false);
   assert.equal(Policy.isMediaNoise({ url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', size: 752, source: 'network' }), false, 'kind inferred from URL');
   assert.equal(Policy.isMediaNoise({ url: 'https://www.gstatic.com/s/search/open.mp3', size: 6349, source: 'network' }), true, 'B8 still holds');
+});
+
+test('Build 37: header-based detection (MIME, Content-Disposition) without file extensions', () => {
+  assert.equal(Policy.mediaKind('http://127.0.0.1:8766/files/play?k=mp4', 'video/mp4'), 'directVideo');
+  assert.equal(Policy.mediaKind('http://127.0.0.1:8766/files/play?k=hls', 'application/vnd.apple.mpegurl'), 'hls');
+  assert.equal(Policy.mediaKind('https://cdn.example/stream', 'application/x-mpegURL'), 'hls');
+  assert.equal(Policy.mediaKind('https://cdn.example/m', 'application/dash+xml; charset=utf-8'), 'dash');
+  assert.equal(Policy.mediaKind('https://x/get?id=7', 'application/octet-stream', 'attachment; filename="talk.flac"'), 'directAudio');
+  assert.equal(Policy.mediaKind('https://x/get?id=7', 'application/octet-stream', "attachment; filename*=UTF-8''My%20Film.mkv"), 'directVideo');
+  assert.equal(Policy.mediaKind('https://x/get?id=7', 'application/octet-stream', 'attachment; filename="notes.txt"'), '');
+  assert.equal(Policy.dispositionFileName('attachment; filename="../../evil.mp4"'), 'evil.mp4', 'path parts dropped');
+  for (const ext of ['avi', 'mpeg', 'mpg', 'm4v', '3gp', 'flv', 'flac', 'aac', 'ogg']) {
+    assert.notEqual(Policy.mediaKind('https://x/file.' + ext, ''), '', ext);
+  }
+});
+
+test('Build 37: stream segments and ad/tracker media are never offered', () => {
+  for (const [url, mime] of [['https://c/seg_12.ts', ''], ['https://c/chunk-3.m4s', ''], ['https://c/x', 'video/mp2t'], ['https://c/y', 'video/iso.segment']]) {
+    assert.equal(Policy.mediaKind(url, mime), 'segment', url + ' ' + mime);
+    assert.equal(Policy.isMediaResponse(url, mime), false);
+    assert.equal(Policy.isStreamSegment({ source: 'element' }, Policy.mediaKind(url, mime)), true);
+  }
+  assert.equal(Policy.isStreamSegment({ source: 'performance', requestType: 'xmlhttprequest' }, 'directVideo'), true, 'resource-timing fetch of a file = segment');
+  assert.equal(Policy.isStreamSegment({ source: 'performance', requestType: 'media' }, 'directVideo'), false);
+  assert.equal(Policy.isAdOrTracking('https://pubads.g.doubleclick.net/ad.mp4'), true);
+  assert.equal(Policy.isAdOrTracking('https://imasdk.googleapis.com/js/x.mp4'), true);
+  assert.equal(Policy.isAdOrTracking('https://archive.org/download/x.mp4'), false);
+});
+
+test('Build 37: "Download all media" summary never overstates', () => {
+  assert.deepEqual(Policy.mediaBatchSummary(3, 3, ''), { ok: true, text: 'Sent 3 items to Nexus.' });
+  const partial = Policy.mediaBatchSummary(2, 5, 'Nexus is not running.');
+  assert.equal(partial.ok, false);
+  assert.match(partial.text, /^Sent 2 of 5 to Nexus; 3 failed/);
+  assert.equal(Policy.mediaBatchSummary(0, 0, '').ok, false);
+});
+
+test('Build 37: content scripts run in embedded frames on every browser', () => {
+  for (const b of ['chrome', 'firefox', 'safari']) {
+    const m = JSON.parse(readFileSync(new URL('../' + b + '/manifest.json', import.meta.url), 'utf8'));
+    assert.equal(m.content_scripts[0].all_frames, true, b);
+  }
 });

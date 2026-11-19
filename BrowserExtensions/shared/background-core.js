@@ -381,8 +381,8 @@
       }
       let added = 0;
       for (const c of candidates || []) {
-        if (!c || !Pol.isCapturableURL(c.url)) continue;
-        const kind = Pol.mediaKind(c.url, c.mime) || (c.source === 'element' ? 'directVideo' : '');
+        if (!c || !Pol.isCapturableURL(c.url) || Pol.isAdOrTracking(c.url)) continue;
+        const kind = c.kind || Pol.mediaKind(c.url, c.mime) || (c.source === 'element' ? 'directVideo' : '');
         if (!kind || Pol.isStreamSegment(c, kind) || Pol.isMediaNoise(c, kind)) continue;
         const candidate = { url: c.url, kind, size: c.size };
         const existing = entry.items.find((m) => m.url === c.url || Pol.sameMediaResource(m, candidate));
@@ -390,7 +390,7 @@
           if (!existing.size && c.size) existing.size = c.size;
           continue;
         }
-        entry.items.unshift({ url: c.url, mime: c.mime || null, size: Number(c.size) > 0 ? Number(c.size) : null, kind, source: c.source || 'network' });
+        entry.items.unshift({ url: c.url, mime: c.mime || null, size: Number(c.size) > 0 ? Number(c.size) : null, kind, source: c.source || 'network', fileName: c.fileName || null });
         added += 1;
       }
       if (entry.items.length > MEDIA_PER_TAB) entry.items = Pol.trimMediaItems(entry.items, MEDIA_PER_TAB);
@@ -436,13 +436,18 @@
       if (!details || details.tabId < 0) return;
       let contentType = '';
       let size = null;
+      let disposition = '';
       for (const h of details.responseHeaders || []) {
         const name = (h.name || '').toLowerCase();
         if (name === 'content-type') contentType = h.value || '';
         if (name === 'content-length') size = Number(h.value) || null;
+        if (name === 'content-disposition') disposition = h.value || '';
       }
-      if (!Pol.isMediaResponse(details.url, contentType)) return;
-      addMediaCandidates(details.tabId, [{ url: details.url, mime: Pol.mimeEssence(contentType) || null, size, source: 'network', requestType: details.type }], null);
+      if (!Pol.isCapturableURL(details.url) || Pol.isAdOrTracking(details.url)) return;
+      const kind = Pol.mediaKind(details.url, contentType, disposition);
+      if (!kind || kind === 'segment') return;
+      addMediaCandidates(details.tabId, [{ url: details.url, mime: Pol.mimeEssence(contentType) || null, size, source: 'network',
+        requestType: details.type, kind, fileName: Pol.dispositionFileName(disposition) || null }], null);
     }
 
     // ---------------------------------------------------------------- runtime messages
@@ -464,9 +469,13 @@
         }
         case 'nexus:mediaFound': {
           const tabId = sender && sender.tab ? sender.tab.id : -1;
-          await addMediaCandidates(tabId, (msg.candidates || []).map((c) => Object.assign({}, c, { source: 'element' })), {
+          // Elements report as 'element'; resource-timing entries keep 'performance' (and their request type).
+          const topFrame = !sender || typeof sender.frameId !== 'number' || sender.frameId === 0;
+          await addMediaCandidates(tabId, (msg.candidates || []).map((c) => Object.assign({}, c, {
+            source: c && c.source === 'performance' ? 'performance' : 'element' })), {
             pageURL: sender && sender.tab ? sender.tab.url : null,
-            pageTitle: typeof msg.pageTitle === 'string' ? msg.pageTitle.slice(0, 300) : null,
+            // An embedded player's frame must not rename the page (title from the top frame only).
+            pageTitle: topFrame && typeof msg.pageTitle === 'string' ? msg.pageTitle.slice(0, 300) : null,
             blobStream: msg.blobStream === true,
           });
           return { ok: true };
@@ -517,7 +526,7 @@
             return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
           }
           if (!item) return { ok: false, reason: 'unknown-media' };
-          const response = await requestDownload({ url: item.url, mime: item.mime, fileSize: item.size, referrer: entry.pageURL, pageURL: entry.pageURL }, true);
+          const response = await requestDownload({ url: item.url, mime: item.mime, fileSize: item.size, filename: item.fileName || undefined, referrer: entry.pageURL, pageURL: entry.pageURL }, true);
           return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
         }
         case 'nexus:sendUrl': {

@@ -29,8 +29,12 @@
   ]);
 
   const MEDIA_EXTENSIONS = Object.freeze([
-    'mp4', 'm4v', 'webm', 'mkv', 'mov', 'ogv', 'mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg', 'oga', 'opus', 'm3u8', 'mpd',
+    'mp4', 'm4v', 'webm', 'mkv', 'mov', 'ogv', 'avi', 'mpeg', 'mpg', '3gp', 'flv',
+    'mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg', 'oga', 'opus', 'm3u8', 'mpd',
   ]);
+  /** Pieces of a stream, never offered on their own (B13 / Build 37). */
+  const SEGMENT_EXTENSIONS = Object.freeze(['ts', 'm4s', 'm4f', 'cmfv', 'cmfa', 'aac_seg']);
+  const SEGMENT_MIMES = Object.freeze(['video/mp2t', 'video/iso.segment', 'audio/iso.segment']);
   const AUDIO_EXTENSIONS = Object.freeze(['mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg', 'oga', 'opus']);
 
   const MAX_LINKS = 1000;
@@ -193,9 +197,15 @@
   }
 
   /** Classifies a media URL: 'hls' | 'dash' | 'directAudio' | 'directVideo' | '' (not media). */
-  function mediaKind(url, mime) {
+  function mediaKind(url, mime, disposition) {
     const m = mimeEssence(mime);
-    const ext = fileExtension('', url);
+    let ext = fileExtension('', url);
+    // A generic type with an attachment file name: trust the file name (Content-Disposition).
+    if ((!m || m === 'application/octet-stream' || m === 'binary/octet-stream') && disposition) {
+      const name = dispositionFileName(disposition);
+      if (name) ext = fileExtension(name, '');
+    }
+    if (SEGMENT_MIMES.includes(m) || SEGMENT_EXTENSIONS.includes(ext)) return 'segment';
     if (m.includes('mpegurl') || ext === 'm3u8') return 'hls';
     if (m === 'application/dash+xml' || ext === 'mpd') return 'dash';
     if (m.startsWith('audio/')) return 'directAudio';
@@ -207,10 +217,31 @@
     return '';
   }
 
+  /** File name from a Content-Disposition header (filename* or filename), or ''. */
+  function dispositionFileName(value) {
+    if (typeof value !== 'string' || value.length > 2048) return '';
+    let m = /filename\*\s*=\s*(?:UTF-8|utf-8)?''([^;]+)/.exec(value);
+    if (m) { try { return basename(decodeURIComponent(m[1].trim())); } catch (_) { /* fall through */ } }
+    m = /filename\s*=\s*"([^"]*)"|filename\s*=\s*([^;\s]+)/.exec(value);
+    return m ? basename((m[1] || m[2] || '').trim()) : '';
+  }
+
+  /** Advertising and ad-measurement hosts: their media is never offered as page media. */
+  const AD_HOSTS = Object.freeze([
+    'doubleclick.net', 'googlesyndication.com', 'googleadservices.com', 'imasdk.googleapis.com',
+    'adnxs.com', 'amazon-adsystem.com', 'moatads.com', 'scorecardresearch.com', 'adsrvr.org',
+    'taboola.com', 'outbrain.com', 'innovid.com', 'serving-sys.com', 'springserve.com', 'spotxchange.com',
+  ]);
+  function isAdOrTracking(url) {
+    const host = hostOf(url);
+    return !!host && hostMatches(host, AD_HOSTS);
+  }
+
   /** True when a network response looks like downloadable media (observational detection). */
   function isMediaResponse(url, contentType) {
     if (!isCapturableURL(url)) return false;
-    return mediaKind(url, contentType) !== '';
+    const kind = mediaKind(url, contentType);
+    return kind !== '' && kind !== 'segment';
   }
 
   /** Match pattern for the optional host permission needed to read cookies of `url`. */
@@ -405,7 +436,8 @@
    * <video>/<audio> element itself (webRequest type "media") and manifests stay eligible.
    */
   function isStreamSegment(candidate, kind) {
-    if (!candidate || candidate.source !== 'network') return false;
+    if (kind === 'segment') return true;
+    if (!candidate || (candidate.source !== 'network' && candidate.source !== 'performance')) return false;
     return (kind === 'directVideo' || kind === 'directAudio') && candidate.requestType === 'xmlhttprequest';
   }
 
@@ -418,6 +450,15 @@
     }
     if (out.length > max) out.length = max;
     return out;
+  }
+
+  /** Result line for "Download all media": never claims more than were accepted (B16 rule). */
+  function mediaBatchSummary(accepted, total, firstReason) {
+    if (total <= 0) return { ok: false, text: 'No media to send.' };
+    if (accepted === total) return { ok: true, text: 'Sent ' + total + ' item' + (total === 1 ? '' : 's') + ' to Nexus.' };
+    const failed = total - accepted;
+    return { ok: false, text: 'Sent ' + accepted + ' of ' + total + ' to Nexus; ' + failed + ' failed'
+      + (firstReason ? ' (' + firstReason + ')' : '') + '.' };
   }
 
   const NexusPolicy = Object.freeze({
@@ -453,6 +494,10 @@
     sameMediaResource,
     isStreamSegment,
     trimMediaItems,
+    dispositionFileName,
+    isAdOrTracking,
+    mediaBatchSummary,
+    SEGMENT_EXTENSIONS,
   });
 
   if (typeof module !== 'undefined' && module.exports) {

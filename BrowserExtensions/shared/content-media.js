@@ -56,9 +56,39 @@
         if (found.length >= MAX_CANDIDATES) break;
       }
     }
+    for (const c of resourceEntries()) {
+      if (found.length >= MAX_CANDIDATES) break;
+      if (reported.has(c.url)) continue;
+      reported.add(c.url);
+      found.push(c);
+    }
     if (found.length > 0 || blobStream) {
       send({ cmd: 'nexus:mediaFound', candidates: found, pageTitle: document.title || null, blobStream });
     }
+  }
+
+  /**
+   * Media the page has already loaded, from the Resource Timing list. This catches manifests
+   * fetched before the extension's network listener woke up, and is Safari's only view of
+   * script-loaded HLS/DASH (Safari has no webRequest). Entries carry no MIME type, so only URLs
+   * with a media/manifest extension qualify; fetch/XHR-loaded files are reported with that
+   * request type so the background treats them as stream segments, not videos.
+   */
+  function resourceEntries() {
+    const Pol = globalThis.NexusPolicy;
+    const out = [];
+    let entries = [];
+    try { entries = performance.getEntriesByType('resource'); } catch (_) { return out; }
+    for (const e of entries.slice(-500)) {
+      const url = e && e.name;
+      if (!url || !/^https?:/i.test(url)) continue;
+      const kind = Pol.mediaKind(url, '');
+      if (!kind || kind === 'segment') continue;
+      const viaScript = e.initiatorType === 'fetch' || e.initiatorType === 'xmlhttprequest';
+      out.push({ url, mime: null, kind, source: 'performance', requestType: viaScript ? 'xmlhttprequest' : 'media',
+        size: Number(e.decodedBodySize) > 0 ? Number(e.decodedBodySize) : null });
+    }
+    return out;
   }
 
   function scheduleScan() {
@@ -77,6 +107,9 @@
     observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
     document.addEventListener('loadedmetadata', scheduleScan, true);
     document.addEventListener('play', scheduleScan, true);
+    try {
+      new PerformanceObserver(() => scheduleScan()).observe({ type: 'resource', buffered: false });
+    } catch (_) { /* Resource Timing observer unavailable */ }
   }
 
   function collectLinks() {
@@ -93,7 +126,8 @@
   }
 
   api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (msg && msg.cmd === 'nexus:collectLinks') {
+    // Every frame runs this script; only the top frame answers so the reply is the page's links.
+    if (msg && msg.cmd === 'nexus:collectLinks' && window === window.top) {
       sendResponse(collectLinks());
       return false;
     }

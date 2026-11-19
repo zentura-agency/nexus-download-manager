@@ -101,6 +101,26 @@
     const list = $('media-list');
     list.textContent = '';
     $('media-count').textContent = String(items.length);
+    const pageLine = $('media-page');
+    const host = Pol.hostOf(currentTab && currentTab.url);
+    const title = (reply && reply.pageTitle) || (currentTab && currentTab.title) || '';
+    pageLine.textContent = [title, host].filter(Boolean).join(' · ');
+    pageLine.title = pageLine.textContent;
+    pageLine.hidden = items.length === 0 || !pageLine.textContent;
+    const all = $('media-all');
+    all.hidden = items.length < 2;
+    all.onclick = async () => {
+      all.disabled = true;
+      let accepted = 0;
+      let firstReason = '';
+      for (const item of items) {
+        const r = await command('nexus:downloadMedia', { tabId: currentTab.id, url: item.url });
+        if (r && r.ok) accepted += 1; else if (!firstReason) firstReason = reasonText(r && r.reason);
+      }
+      const summary = Pol.mediaBatchSummary(accepted, items.length, firstReason);
+      showMessage(summary.text, summary.ok);
+      all.disabled = false;
+    };
     const siteNotice = Pol.protectedStreamNotice(currentTab && currentTab.url);
     // A site notice replaces the generic "start playback" hint, which would contradict it.
     $('media-empty').hidden = items.length > 0 || !!siteNotice;
@@ -112,7 +132,7 @@
       const text = document.createElement('div');
       text.className = 'name';
       text.title = item.url;
-      text.textContent = mediaName(item.url);
+      text.textContent = item.fileName || mediaName(item.url);
       const meta = document.createElement('div');
       meta.className = 'meta';
       meta.textContent = [kindLabel(item.kind), formatSize(item.size)].filter(Boolean).join(' · ');
