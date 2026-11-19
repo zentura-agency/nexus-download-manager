@@ -7,6 +7,15 @@ struct AddDownloadPrefill: Hashable, Sendable {
     var url: String = ""
     var referrer: URL?
     var fileName: String?
+    /// Extra request headers from a browser capture (User-Agent, Accept-Language…).
+    var headers: [HTTPHeader] = []
+    /// Cookie header from a browser capture (handed to the engine, which stores it in the Keychain).
+    var cookies: String?
+    var source: DownloadSource = .manual
+    /// Probe the URL as soon as the form opens (browser captures).
+    var probeOnOpen = false
+    /// A taken-over browser download: never reject it as a duplicate.
+    var allowDuplicate = false
 }
 
 /// Sources pre-filled into the Add Torrent sheet.

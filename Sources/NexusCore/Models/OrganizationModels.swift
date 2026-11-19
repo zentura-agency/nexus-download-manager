@@ -169,3 +169,48 @@ public struct BrowserIntegrationState: Codable, Sendable, Hashable, Identifiable
 
     public var id: String { browser.rawValue }
 }
+
+/// Engine family of a browser (decides which extension and host manifest it uses).
+public enum BrowserFamily: String, Codable, Sendable, CaseIterable, Hashable {
+    /// Chrome, Edge, Brave, Arc, Vivaldi, Opera, Chromium… (Chrome extension + Chromium host manifest).
+    case chromium
+    /// Firefox and its forks (Firefox extension + Mozilla host manifest).
+    case firefox
+    /// Safari (bundled Safari Web Extension, no host manifest).
+    case safari
+
+    /// The extension build / integration record this family uses.
+    public var integrationKind: BrowserKind {
+        switch self {
+        case .chromium: return .chrome
+        case .firefox: return .firefox
+        case .safari: return .safari
+        }
+    }
+}
+
+/// A browser found on this Mac and its integration status.
+public struct DetectedBrowser: Codable, Sendable, Hashable, Identifiable {
+    /// Bundle identifier (e.g. `com.google.Chrome`).
+    public var id: String
+    public var name: String
+    public var family: BrowserFamily
+    /// Location of the application bundle, when installed.
+    public var appPath: String?
+    /// The native messaging host is registered for this browser.
+    public var isHostInstalled: Bool
+    /// The browser's extensions page (e.g. `chrome://extensions`), where the extension is loaded.
+    public var extensionsPageURL: String?
+
+    public init(id: String, name: String, family: BrowserFamily, appPath: String?, isHostInstalled: Bool,
+                extensionsPageURL: String?) {
+        self.id = id
+        self.name = name
+        self.family = family
+        self.appPath = appPath
+        self.isHostInstalled = isHostInstalled
+        self.extensionsPageURL = extensionsPageURL
+    }
+
+    public var isInstalled: Bool { appPath != nil }
+}

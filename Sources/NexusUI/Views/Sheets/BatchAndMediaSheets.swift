@@ -5,7 +5,9 @@ import NexusCore
 struct BatchAddSheet: View {
     let model: AppModel
     @ViewState private var vm: BatchAddViewModel
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     init(model: AppModel, text: String) {
         self.model = model
@@ -90,7 +92,9 @@ struct BatchAddSheet: View {
 struct MediaSheet: View {
     let model: AppModel
     @ViewState private var vm: MediaSheetViewModel
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     init(model: AppModel, candidate: MediaCandidate) {
         self.model = model

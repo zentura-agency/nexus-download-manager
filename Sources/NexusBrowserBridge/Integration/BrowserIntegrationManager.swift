@@ -25,6 +25,9 @@ public actor BrowserIntegrationManager: BrowserIntegrationControlling {
     private let settings: SettingsService
     private let handlers: BrowserIntegrationHandlers
     private let installer: NativeHostManifestInstaller
+    private let launcher: any BrowserLaunching
+    /// Bundle identifier of the bundled Safari Web Extension.
+    public static let safariExtensionBundleID = "com.nexusdm.NexusDownloadManager.SafariExtension"
     private let mediaBroadcaster = EventBroadcaster<[MediaCandidate]>()
     private let serverConfiguration: IPCServer.Configuration
 
@@ -51,6 +54,7 @@ public actor BrowserIntegrationManager: BrowserIntegrationControlling {
                 hostExecutableURL: URL, extensionsRootURL: URL?, appVersion: String,
                 homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
                 socketURL: URL? = nil, mediaCapacity: Int = 200, allowedPeerUID: uid_t = getuid(),
+                launcher: any BrowserLaunching = SystemBrowserLauncher(),
                 handlers: BrowserIntegrationHandlers) {
         self.repository = repository
         self.settings = settings
@@ -60,7 +64,9 @@ public actor BrowserIntegrationManager: BrowserIntegrationControlling {
         self.handlers = handlers
         let socket = socketURL ?? paths.ipcSocketURL
         self.socketURL = socket
-        self.installer = NativeHostManifestInstaller(homeDirectory: homeDirectory, hostExecutableURL: hostExecutableURL)
+        self.launcher = launcher
+        self.installer = NativeHostManifestInstaller(homeDirectory: homeDirectory, hostExecutableURL: hostExecutableURL,
+                                                     locateApplication: { launcher.applicationURL(bundleID: $0) })
         self.serverConfiguration = IPCServer.Configuration(socketURL: socket, allowedUID: allowedPeerUID)
         self.media = DetectedMediaStore(capacity: mediaCapacity)
     }
@@ -80,6 +86,80 @@ public actor BrowserIntegrationManager: BrowserIntegrationControlling {
         }
         try await server.start()
         self.server = server
+        await autoIntegrateIfEnabled()
+    }
+
+    /// Registers the native host with every detected Chromium-family browser and Firefox edition
+    /// when `settings.browser.autoIntegrateBrowsers` is on and the host executable exists (i.e. the
+    /// app runs from its bundle). Re-run at every launch so manifests follow the app if it moves.
+    /// Browsers the user disabled in Nexus are skipped.
+    @discardableResult
+    public func autoIntegrateIfEnabled() async -> [URL] {
+        guard await settings.current.browser.autoIntegrateBrowsers else { return [] }
+        guard FileManager.default.isExecutableFile(atPath: hostExecutableURL.path) else {
+            NexusLog.browser.info("Auto-integration skipped: native host not found (not running from the app bundle)")
+            return []
+        }
+        await loadStatesIfNeeded()
+        var written: [URL] = []
+        for browser in [BrowserKind.chrome, .firefox] where currentState(browser).isEnabled {
+            do {
+                written += try installer.install(for: browser)
+                var state = currentState(browser)
+                if !state.isHostInstalled {
+                    state.isHostInstalled = true
+                    await store(state)
+                }
+            } catch {
+                NexusLog.browser.error("Auto-integration for \(browser.rawValue, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        NexusLog.browser.info("Auto-integration registered the native host in \(written.count, privacy: .public) location(s)")
+        return written
+    }
+
+    // MARK: - Detected browsers
+
+    public func detectedBrowsers() async -> [DetectedBrowser] {
+        let fm = FileManager.default
+        return BrowserCatalog.entries.compactMap { entry in
+            let app = launcher.applicationURL(bundleID: entry.bundleID)
+            let dataExists = entry.dataDirectory.map {
+                fm.fileExists(atPath: installer.applicationSupport.appendingPathComponent($0).path)
+            } ?? false
+            // List installed browsers; also list ones whose data remains (the app may live elsewhere).
+            guard app != nil || (dataExists && entry.family != .safari) else { return nil }
+            let hostInstalled = entry.family == .safari ? true : installer.isInstalled(entry: entry)
+            return DetectedBrowser(id: entry.bundleID, name: entry.name, family: entry.family, appPath: app?.path,
+                                   isHostInstalled: hostInstalled, extensionsPageURL: entry.extensionsPageURL)
+        } + installer.discoveredChromiumBrowsers().map { found in
+            // Unlisted Chromium-based browser found by its profile folder; "appPath" is that folder.
+            DetectedBrowser(id: ChromiumProfileScanner.identifier(for: found.relativePath),
+                            name: "\(found.displayName) (Chromium-based)", family: .chromium,
+                            appPath: installer.applicationSupport.appendingPathComponent(found.relativePath).path,
+                            isHostInstalled: installer.isDiscoveredInstalled(relativePath: found.relativePath),
+                            extensionsPageURL: nil)
+        }
+    }
+
+    public func setUpBrowser(id: String) async throws {
+        if let relativePath = ChromiumProfileScanner.relativePath(fromIdentifier: id) {
+            try installer.installDiscovered(relativePath: relativePath)
+            return
+        }
+        guard let entry = BrowserCatalog.entry(bundleID: id) else { throw NexusError.notFound("browser \(id)") }
+        switch entry.family {
+        case .safari:
+            try await launcher.showSafariExtensionSettings(extensionBundleID: Self.safariExtensionBundleID)
+        case .chromium, .firefox:
+            try await installHost(for: entry.family.integrationKind)
+            guard let appURL = launcher.applicationURL(bundleID: entry.bundleID) else {
+                throw NexusError.notFound("\(entry.name) is not installed")
+            }
+            if let page = entry.extensionsPageURL.flatMap(URL.init(string:)) {
+                try await launcher.open(pageURL: page, inBrowserAt: appURL)
+            }
+        }
     }
 
     /// Stops the IPC listener and removes the socket.

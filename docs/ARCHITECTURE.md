@@ -66,7 +66,7 @@ Dependency rule: **every module depends on `NexusCore`; nothing depends on `Nexu
 2. The queue manager starts it when the queue, the global limit and the connection budget allow.
 3. The coordinator plans segments (`SegmentPlanner`), preallocates a sparse `.nexuspart` file and starts workers. Each worker streams one byte range with `Range` + `If-Range`; responses are validated (`206`, exact `Content-Range`, unchanged validators).
 4. Chunks are clamped to the segment's authoritative bounds and written with `pwrite` at exact offsets, so dynamic splitting can never cause overlapping writes.
-5. Progress is persisted in batched transactions every 2 s (and on pause/quit) only after the bytes are written; recovery after a crash therefore never claims bytes that aren't on disk.
+5. Progress is persisted in batched transactions every 2 s (and on pause/quit) only after the bytes are written, so recovery after an app crash never claims bytes that weren't written. After a power loss, data written but not yet flushed by macOS can be lost; partial files are only fsynced when a transfer stops, and the restart size check cannot detect that case (the file is preallocated). The final SHA-256 (on by default) catches it at completion.
 6. On completion: fsync, size check, optional SHA-256, atomic rename honoring the conflict policy (rename by default, never overwrite silently).
 
 ### Torrent
@@ -75,7 +75,7 @@ Dependency rule: **every module depends on `NexusCore`; nothing depends on `Nexu
 
 ### Browser capture
 
-Extension → native messaging (stdio, length-prefixed JSON) → `nexus-native-host` → Unix socket (`~/Library/Application Support/NexusDownloadManager/IPC/nexus.sock`, mode 0600, peer UID checked) → `BrowserIntegrationManager` policy (enabled, filters, size) → `DownloadEngine.add`. When Nexus declines or is unreachable, the extension leaves the browser's own download untouched.
+Extension → native messaging (stdio, length-prefixed JSON) → `nexus-native-host` → Unix socket (`~/Library/Application Support/NexusDownloadManager/IPC/nexus.sock`, mode 0600, peer UID checked) → `BrowserIntegrationManager` policy (enabled, filters, size) → `BrowserRequestRouting`: streams and media picked with the in-page button open the media pop-up (quality list), other captures open the IDM-style "Download File Info" pop-up (or are added directly when that's turned off), and `nexusdm://` requests always need confirmation. When Nexus declines or is unreachable, the extension leaves the browser's own download untouched. At launch Nexus registers its host with every detected Chromium-family browser and Firefox edition.
 
 ## Architecture decisions
 
@@ -87,8 +87,8 @@ Extension → native messaging (stdio, length-prefixed JSON) → `nexus-native-h
 | ADR-4 | **Large torrent blobs on disk**, references in SQLite. | BLOBs in SQLite. | Keeps the database small and fast to back up; resume files are written atomically with 0600 permissions. |
 | ADR-5 | **URLSession data tasks with a delegate** for HTTP. | `URLSession.bytes`, SwiftNIO, raw sockets. | Native TLS, proxies, HTTP/2, no extra dependency. The delegate gives chunked delivery and task suspension for backpressure. |
 | ADR-6 | **Custom minimal FTP client on Network.framework.** | URLSession FTP (deprecated or removed), libcurl. | Passive mode and REST resume, single connection per file. No extra dependency. |
-| ADR-7 | **Native messaging host plus Unix domain socket** for Chrome and Firefox; **app extension plus `nexusdm://` URL** for Safari. | Loopback HTTP server; WebSocket. | No TCP listener at all (no network exposure). The socket is user-only (directory 0700, socket 0600, `getpeereid` check). Safari's sandboxed extension can't reach the socket, so it hands requests to the app through the URL scheme; cookies are never passed that way. |
-| ADR-8 | **In-process engine, menu bar residency.** | Separate launchd daemon. | Simpler and safer (no privileged helper). Downloads keep running with the window closed. Quitting pauses transfers, which resume at the next launch (optionally at login). |
+| ADR-7 | **Native messaging host plus Unix domain socket** for Chromium-family browsers and Firefox; **app extension plus `nexusdm://` URL** for Safari. | Loopback HTTP server; WebSocket. | The browser bridge opens no TCP listener (the BitTorrent session does listen for peers, as any torrent client must). The socket is user-only (directory 0700, socket 0600, `getpeereid` check). Safari's sandboxed extension can't reach the socket, so it hands requests to the app through the URL scheme; cookies are never passed that way. |
+| ADR-8 | **In-process engine, menu bar residency.** | Separate launchd daemon. | Simpler and safer (no privileged helper). Downloads keep running with the window closed. Quitting stops transfers; they're stored as queued (auto-resume, the default) or paused and continue at the next launch (optionally at login). |
 | ADR-9 | **Sparkle 2 optional and off by default.** | No updater; mandatory updater. | The app is fully functional without an update server. Sparkle activates only when a feed URL and EdDSA key are configured at build time *and* the user enables update checks. |
 | ADR-10 | **Media: refuse anything encrypted.** | Clear-key AES-128 support. | Any HLS `EXT-X-KEY` other than `NONE`, or any DASH `ContentProtection`, is rejected. This guarantees the app never bypasses access controls, at the cost of not supporting some technically unprotected AES-128 streams. DASH audio and video are muxed natively with AVFoundation (no ffmpeg). |
 

@@ -43,7 +43,9 @@
         "https://*/*"
       ],
       "js": [
-        "content-media.js"
+        "policy.js",
+        "content-media.js",
+        "content-overlay.js"
       ],
       "run_at": "document_idle"
     }

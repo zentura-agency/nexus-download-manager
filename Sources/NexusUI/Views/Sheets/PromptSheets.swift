@@ -6,7 +6,9 @@ struct RenameSheet: View {
     let model: AppModel
     let downloadID: UUID
     @ViewState private var name: String
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     init(model: AppModel, downloadID: UUID) {
         self.model = model
@@ -42,7 +44,9 @@ struct SpeedLimitSheet: View {
     let ids: [UUID]
     @ViewState private var unlimited: Bool
     @ViewState private var text: String
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     init(model: AppModel, ids: [UUID]) {
         self.model = model
@@ -89,7 +93,9 @@ struct TorrentLimitsSheet: View {
     @ViewState private var downText: String
     @ViewState private var upText: String
     @ViewState private var maxConnections: Int
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     init(model: AppModel, torrentID: UUID) {
         self.model = model
@@ -160,7 +166,9 @@ struct SeedingPolicySheet: View {
     @ViewState private var ratio: Double
     @ViewState private var useMinutes: Bool
     @ViewState private var minutes: Int
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     init(model: AppModel, torrentID: UUID) {
         self.model = model
@@ -230,7 +238,9 @@ struct AddTrackersSheet: View {
     let model: AppModel
     let torrentID: UUID
     @ViewState private var text = ""
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     var body: some View {
         let urls = SettingsViewModel.parseList(text)

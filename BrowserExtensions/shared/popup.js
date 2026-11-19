@@ -70,6 +70,9 @@
     const supportsCapture = !!(status && status.features && status.features.downloads);
     toggle.checked = !!(status && status.prefs && status.prefs.nexusEnabled);
     toggle.disabled = !supportsCapture;
+    const overlay = $('overlay-toggle');
+    overlay.checked = !(status && status.prefs && status.prefs.nexusShowOverlay === false);
+    overlay.disabled = !(status && status.config && status.config.detectMedia);
     if (!supportsCapture) {
       $('capture-hint').textContent = 'This browser cannot hand over downloads. Use the context menu or the buttons below.';
     } else if (status && status.config && status.connected && !status.config.captureEnabled) {
@@ -142,6 +145,10 @@
     renderCookieState();
     renderMedia();
   }
+
+  $('overlay-toggle').addEventListener('change', async (event) => {
+    await command('nexus:setShowOverlay', { enabled: event.target.checked });
+  });
 
   $('capture-toggle').addEventListener('change', async (event) => {
     await command('nexus:setEnabled', { enabled: event.target.checked });

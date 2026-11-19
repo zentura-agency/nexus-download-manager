@@ -12,7 +12,11 @@ import NexusTorrent
 /// check never contacts the internet or modifies the user's browsers or Keychain.
 enum SmokeTest {
     static func run(appVersion: String) async -> Int32 {
-        let paths = AppPaths.current()
+        // Isolated by default: without NEXUS_DATA_DIR, use a throwaway folder (never the user's data).
+        let env = ProcessInfo.processInfo.environment
+        let paths = env["NEXUS_DATA_DIR"].map { _ in AppPaths.current() }
+            ?? AppPaths(root: URL(fileURLWithPath: "/tmp/nexus-smoke-\(UUID().uuidString.prefix(8))", isDirectory: true))
+        defer { if env["NEXUS_DATA_DIR"] == nil { try? FileManager.default.removeItem(at: paths.root) } }
         func check(_ ok: Bool, _ label: String) -> Bool {
             print("[smoke] \(ok ? "ok  " : "FAIL") \(label)")
             return ok

@@ -6,7 +6,9 @@ struct AddDownloadSheet: View {
     let model: AppModel
     @ViewState private var vm: AddDownloadViewModel
     @ViewState private var showAdvanced = false
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     init(model: AppModel, prefill: AddDownloadPrefill) {
         self.model = model
@@ -87,6 +89,7 @@ struct AddDownloadSheet: View {
             }
         }
         .onAppear { vm.detectClipboard() }
+        .task { if vm.probeOnOpen { await vm.probe() } }
     }
 
     private var automaticDestination: String {

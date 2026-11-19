@@ -12,7 +12,8 @@ A native macOS download manager for Apple silicon. It combines IDM-style multi-c
 | HTTP/HTTPS | Up to 32 connections per file (default 8). HTTP Range with `If-Range` validation and dynamic segment splitting. Adaptive connection count, pause/resume, retries with backoff and `Retry-After`, restart recovery, SHA-256 verification, duplicate detection, safe file names. |
 | FTP | Passive mode with `REST` resume, one connection per file. |
 | BitTorrent | Magnet links and .torrent files. v1, v2 and hybrid torrents. DHT, PEX, LSD, HTTP/HTTPS/UDP trackers. File selection, sequential mode, priorities, global and per-torrent rate limits, seeding by ratio or time, private-torrent rules, piece verification, fast-resume. |
-| Browser | Chrome, Firefox and Safari extensions. User-controlled capture with domain, extension and size filters. Context menus, "download all links", optional cookie forwarding, and fallback to the browser's own download. |
+| Browser | Extensions for Chrome, Edge, Brave, Arc, Vivaldi, Opera, Chromium, Firefox and Safari. Nexus connects to every installed browser automatically and offers one-click setup. IDM-style "Download File Info" pop-up for captured downloads. User-controlled capture with domain, extension and size filters, context menus, "download all links", optional cookie forwarding, and fallback to the browser's own download. |
+| Media pop-up | A "Download this video" / "Download this audio" button appears over players on web pages (and docks to the corner for audio without a visible player). It lists the streams found and opens a quality picker in Nexus. |
 | Media | Detects direct audio/video, HLS and DASH. Downloads segmented streams and muxes DASH audio and video with AVFoundation. DRM-protected and encrypted media is always refused. |
 | Queues | Multiple queues, concurrency limits, priorities, reordering, start/stop schedules, bandwidth schedules, and post-completion quit/sleep/shutdown with confirmation. |
 | Files | Automatic categories, conflict policy (rename by default), move, rename, ZIP extraction with traversal and zip-bomb protection, reveal in Finder. |
@@ -53,7 +54,7 @@ Xcode isn't required; the Command Line Tools are enough. See [docs/DEVELOPMENT.m
 
 ## Privacy
 
-Nexus connects to the network only for things you ask it to do: the files you download, BitTorrent peers and trackers (plus DHT when enabled), and update checks if you turn them on (they're off by default). It has no telemetry and uploads nothing about your downloads or browsing.
+Nexus connects to the network only for its download features: the files you download, BitTorrent peers and trackers, the BitTorrent DHT (on by default, so the torrent engine contacts public DHT routers at launch; turn it off in Settings → BitTorrent), and update checks if you turn them on (off by default). It has no telemetry and uploads nothing about your downloads or browsing. Downloaded files get the standard macOS quarantine flag, so Gatekeeper checks downloaded apps before they first open.
 
 ## Licenses of bundled components
 

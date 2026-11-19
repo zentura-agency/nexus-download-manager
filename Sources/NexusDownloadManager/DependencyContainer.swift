@@ -7,6 +7,19 @@ import NexusDownloadEngine
 import NexusTorrent
 import NexusMedia
 import NexusBrowserBridge
+import os
+
+/// Late-bound hand-off from browser requests (actor/background context) to the UI pop-ups.
+/// The UI attaches its handlers after the model exists; until then (or headless) nothing is attached.
+final class BrowserPromptSink: Sendable {
+    struct Handlers: Sendable {
+        var download: @Sendable (BrowserDownloadRequest) -> Void
+        var media: @Sendable (MediaCandidate) -> Void
+    }
+    private let handlers = OSAllocatedUnfairLock<Handlers?>(initialState: nil)
+    func attach(_ h: Handlers) { handlers.withLock { $0 = h } }
+    var current: Handlers? { handlers.withLock { $0 } }
+}
 
 /// Composition root: builds every concrete service once and exposes them to the UI only
 /// through ``NexusCore/AppServices`` (protocols). Construction is synchronous and side-effect
@@ -24,6 +37,7 @@ final class DependencyContainer: Sendable {
     let updater: any UpdateChecking
     let services: AppServices
     let reachability: NetworkReachabilityMonitor
+    let prompts = BrowserPromptSink()
 
     struct Options: Sendable {
         var secrets: (any SecretStore)?
@@ -69,19 +83,25 @@ final class DependencyContainer: Sendable {
         torrents = TorrentManager(repository: torrentRepository, settings: settings, paths: paths,
                                   history: history, overrides: torrentOverrides)
 
-        scheduler = DownloadScheduler(repository: schedules, engine: engine, queues: queues,
+        scheduler = DownloadScheduler(repository: schedules, engine: engine, torrents: torrents, queues: queues,
                                       quitApplication: options.quitApplication)
 
         let hostURL = bundle.bundleURL.appendingPathComponent("Contents/MacOS/nexus-native-host")
         let extensionsURL = bundle.resourceURL?.appendingPathComponent("BrowserExtensions", isDirectory: true)
         let openApp = options.openApplication
+        let prompts = self.prompts
+        let settingsService = settings
+        let detector = MediaDetector(fetcher: mediaClient)
         browser = BrowserIntegrationManager(
             repository: GRDBBrowserIntegrationRepository(database: database), settings: settings, paths: paths,
             hostExecutableURL: hostURL,
             extensionsRootURL: extensionsURL.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil },
             appVersion: appVersion,
             handlers: BrowserIntegrationHandlers(
-                onDownload: { request in await BrowserRequestRouter.add(request, engine: engine) },
+                onDownload: { request in
+                    await BrowserRequestRouter.route(request, engine: engine, prompts: prompts,
+                                                     settings: settingsService, detector: detector)
+                },
                 onBatch: { requests in await BrowserRequestRouter.addBatch(requests, engine: engine) },
                 onOpenApp: openApp))
 
@@ -126,6 +146,30 @@ final class DependencyContainer: Sendable {
 
 /// Maps validated browser requests to engine requests.
 enum BrowserRequestRouter {
+    /// Applies ``BrowserRequestRouting``: pop-ups for media and (optionally) captured downloads,
+    /// direct add otherwise. A prompted request is accepted (the browser's own download is cancelled)
+    /// and the returned id is a placeholder; the real download is created when the user confirms.
+    static func route(_ r: BrowserDownloadRequest, engine: DownloadManager, prompts: BrowserPromptSink,
+                      settings: SettingsService, detector: MediaDetector) async -> Result<UUID, NexusError> {
+        let handlers = prompts.current
+        let decision = BrowserRequestRouting.decide(
+            r, mediaKind: detector.classify(url: r.url, mimeType: r.mimeType),
+            showDownloadPrompt: await settings.current.browser.showDownloadPrompt,
+            uiAvailable: handlers != nil)
+        switch decision {
+        case .mediaPrompt(let candidate):
+            handlers?.media(candidate)
+            return .success(UUID())
+        case .downloadPrompt:
+            handlers?.download(r)
+            return .success(UUID())
+        case .addImmediately:
+            return await add(r, engine: engine)
+        case .reject(let reason):
+            return .failure(NexusError.invalidArgument(reason))
+        }
+    }
+
     static func request(from r: BrowserDownloadRequest) -> NewDownloadRequest {
         let userAgent = r.headers.first { $0.name.lowercased() == "user-agent" }?.value
         return NewDownloadRequest(

@@ -38,9 +38,20 @@ final class AddDownloadViewModel {
     var isSubmitting = false
     /// URL found on the clipboard when the sheet opened empty.
     var clipboardURL: String?
+    /// Browser-capture context carried into the request.
+    let capturedHeaders: [HTTPHeader]
+    let capturedCookies: String?
+    let source: DownloadSource
+    let probeOnOpen: Bool
+    let forceAllowDuplicate: Bool
 
     init(model: AppModel, prefill: AddDownloadPrefill) {
         self.model = model
+        self.capturedHeaders = prefill.headers
+        self.capturedCookies = prefill.cookies
+        self.source = prefill.source
+        self.probeOnOpen = prefill.probeOnOpen
+        self.forceAllowDuplicate = prefill.allowDuplicate
         self.urlText = prefill.url
         self.referrer = prefill.referrer
         self.fileName = prefill.fileName ?? ""
@@ -138,7 +149,14 @@ final class AddDownloadViewModel {
     }
 
     private var requestHeaders: [HTTPHeader] {
-        referrer.map { [HTTPHeader(name: "Referer", value: $0.absoluteString)] } ?? []
+        var headers = capturedHeaders.filter { $0.name.lowercased() != "referer" }
+        if let referrer { headers.append(HTTPHeader(name: "Referer", value: referrer.absoluteString)) }
+        return headers
+    }
+
+    /// User-Agent forwarded by the browser (servers sometimes require the browser's own).
+    private var capturedUserAgent: String? {
+        capturedHeaders.first { $0.name.lowercased() == "user-agent" }?.value
     }
 
     /// Builds the engine request from the form.
@@ -150,15 +168,17 @@ final class AddDownloadViewModel {
         let sha = expectedSHA256.trimmingCharacters(in: .whitespaces).lowercased()
         let kind: DownloadKind = clean.scheme?.lowercased() == "ftp" ? .ftp : .http
         return NewDownloadRequest(
-            url: clean, kind: kind, source: .manual,
+            url: clean, kind: kind, source: source,
             fileName: name.isEmpty ? nil : FilenameSanitizer.sanitize(name),
             destinationDirectory: destinationEdited ? destination : nil,
             categoryID: categoryID, queueID: queueID, priority: priority,
             maxConnections: min(32, max(1, connections)),
             headers: requestHeaders,
+            cookies: capturedCookies,
             username: username.isEmpty ? nil : username,
             password: password.isEmpty ? nil : password,
             referrer: referrer,
+            userAgent: capturedUserAgent,
             expectedSHA256: sha.isEmpty ? nil : sha,
             speedLimit: limit.isEmpty ? nil : Formatting.parseByteCount(limit).flatMap { $0 > 0 ? $0 : nil },
             startImmediately: startNow,
@@ -172,7 +192,8 @@ final class AddDownloadViewModel {
         defer { isSubmitting = false }
         submitError = nil
         do {
-            let request = try makeRequest(allowDuplicate: allowDuplicate || !model.settings.downloads.detectDuplicates)
+            let request = try makeRequest(allowDuplicate: allowDuplicate || forceAllowDuplicate
+                                          || !model.settings.downloads.detectDuplicates)
             let item = try await model.services.downloads.add(request)
             model.downloads.upsert(item)
             duplicateMessage = nil

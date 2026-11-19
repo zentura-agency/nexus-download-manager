@@ -6,7 +6,9 @@ import NexusCore
 struct AddTorrentSheet: View {
     let model: AppModel
     @ViewState private var vm: AddTorrentViewModel
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     init(model: AppModel, prefill: AddTorrentPrefill) {
         self.model = model
@@ -187,7 +189,9 @@ struct TorrentFileSelectionSheet: View {
     let metadata: TorrentMetadataInfo
     @ViewState private var priorities: [Int: TorrentFilePriority]
     @ViewState private var isSaving = false
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     init(model: AppModel, torrentID: UUID, metadata: TorrentMetadataInfo) {
         self.model = model

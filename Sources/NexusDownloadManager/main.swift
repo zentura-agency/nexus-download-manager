@@ -3,6 +3,7 @@ import SwiftUI
 import NexusCore
 import NexusUI
 import NexusNetworking
+import NexusBrowserBridge
 
 // Entry point.
 //   NexusDownloadManager                 normal GUI launch
@@ -35,6 +36,17 @@ enum AppBootstrap {
             model.savePassword = { password in
                 try AuthenticationManager(store: secrets).setProxyPassword(password)
             }
+            container.prompts.attach(.init(
+                download: { request in
+                    Task { @MainActor in
+                        model.presentDownloadPrompt(url: request.url, referrer: request.referrer ?? request.pageURL,
+                                                    fileName: request.fileName, headers: request.headers,
+                                                    cookies: request.cookies)
+                    }
+                },
+                media: { candidate in
+                    Task { @MainActor in model.presentMediaPrompt(candidate) }
+                }))
             Self.container = container
             Self.model = model
             ApplicationLifecycleManager.observeSystemPower()

@@ -18,6 +18,7 @@ struct BrowserIntegrationView: View {
                 if !vm.isLoaded {
                     LoadingStateView(message: "Checking browsers…").frame(height: 160)
                 } else {
+                    DetectedBrowsersSection(model: model, vm: vm)
                     ForEach(BrowserKind.allCases, id: \.self) { browser in
                         BrowserCard(vm: vm, browser: browser)
                     }
@@ -171,6 +172,58 @@ struct DetectedMediaSection: View {
                     }
                 }
                 .background(Palette.controlBackground, in: RoundedRectangle(cornerRadius: Radius.m))
+            }
+        }
+    }
+}
+
+/// Every supported browser found on this Mac with one-click setup.
+struct DetectedBrowsersSection: View {
+    let model: AppModel
+    let vm: BrowserIntegrationViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            SectionHeader("Browsers on This Mac",
+                          subtitle: model.settings.browser.autoIntegrateBrowsers
+                            ? "Nexus registers its connector with these browsers automatically at launch"
+                            : "Automatic registration is off (Settings → Browser)")
+            if vm.detected.isEmpty {
+                Text("No supported browser was found.")
+                    .foregroundStyle(Palette.secondaryLabel)
+            } else {
+                ForEach(vm.detected) { browser in
+                    HStack(alignment: .top, spacing: Spacing.m) {
+                        Image(systemName: browser.family == .safari ? "safari" : "globe")
+                            .font(.title2)
+                            .foregroundStyle(Palette.accent)
+                            .frame(width: 28)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: Spacing.xs) {
+                            HStack(spacing: Spacing.s) {
+                                Text(browser.name).font(Typography.body.weight(.semibold))
+                                StatusBadge(title: browser.isHostInstalled ? "Connected" : "Not connected",
+                                            symbolName: browser.isHostInstalled ? "checkmark.circle.fill" : "exclamationmark.circle",
+                                            tone: browser.isHostInstalled ? .success : .warning)
+                            }
+                            Text(BrowserIntegrationViewModel.setupHint(for: browser))
+                                .font(Typography.caption)
+                                .foregroundStyle(Palette.secondaryLabel)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        if vm.settingUp.contains(browser.id) {
+                            ProgressView().controlSize(.small)
+                        }
+                        Button("Set Up") { Task { await vm.setUp(browser) } }
+                            .disabled(!browser.isInstalled || vm.settingUp.contains(browser.id))
+                            .help(browser.isInstalled ? "Connect \(browser.name) to Nexus" : "\(browser.name) is not installed")
+                    }
+                    .padding(Spacing.m)
+                    .background(Palette.controlBackground, in: RoundedRectangle(cornerRadius: Radius.m))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(Palette.separator))
+                    .accessibilityElement(children: .combine)
+                }
             }
         }
     }
