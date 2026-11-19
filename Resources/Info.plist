@@ -38,6 +38,8 @@
 	<false/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Nexus Download Manager contributors.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Nexus uses your local network only for BitTorrent: finding peers on your LAN (Local Peer Discovery) and, if you turn it on, router port mapping (UPnP/NAT-PMP). Downloads work without it.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Nexus asks System Events to sleep or shut down your Mac only when you schedule that action after downloads finish.</string>
 	<key>CFBundleURLTypes</key>
