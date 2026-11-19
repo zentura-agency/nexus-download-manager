@@ -384,7 +384,8 @@
         if (!c || !Pol.isCapturableURL(c.url) || Pol.isMediaNoise(c)) continue;
         const kind = Pol.mediaKind(c.url, c.mime) || (c.source === 'element' ? 'directVideo' : '');
         if (!kind) continue;
-        const existing = entry.items.find((m) => m.url === c.url);
+        const candidate = { url: c.url, kind, size: c.size };
+        const existing = entry.items.find((m) => m.url === c.url || Pol.sameMediaResource(m, candidate));
         if (existing) {
           if (!existing.size && c.size) existing.size = c.size;
           continue;

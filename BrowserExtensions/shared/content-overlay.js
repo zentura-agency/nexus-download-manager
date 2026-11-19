@@ -105,9 +105,13 @@
     return el instanceof HTMLAudioElement ? 'audio' : 'video';
   }
 
+  let deepCache = { at: 0, els: [] };
   function mediaElements() {
     const list = [];
-    for (const el of document.querySelectorAll('video, audio')) {
+    // Includes players inside open shadow roots; re-scanned at most once a second.
+    if (Date.now() - deepCache.at > 1000) deepCache = { at: Date.now(), els: Pol.queryAllDeep(document, 'video, audio', 100) };
+    for (const el of deepCache.els) {
+      if (!el.isConnected) continue;
       const r = el.getBoundingClientRect();
       if (Pol.overlayEligible(r, window.innerWidth, window.innerHeight, kindOf(el))) list.push({ el, rect: r });
     }

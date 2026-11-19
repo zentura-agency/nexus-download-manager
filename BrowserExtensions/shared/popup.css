@@ -87,8 +87,9 @@ input[type="checkbox"] { width: 34px; height: 18px; accent-color: var(--accent);
 }
 
 .media { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
-.media li { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
-.media .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.media li { display: flex; align-items: center; gap: 8px; justify-content: space-between; min-width: 0; }
+.media .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; } /* min-width lets long names shrink (B11) */
+.media li > button { flex-shrink: 0; }
 .media .meta { color: var(--muted); font-size: 11px; }
 
 .message { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: var(--secondary); }

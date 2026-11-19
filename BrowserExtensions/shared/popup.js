@@ -101,8 +101,9 @@
     const list = $('media-list');
     list.textContent = '';
     $('media-count').textContent = String(items.length);
-    $('media-empty').hidden = items.length > 0;
     const siteNotice = Pol.protectedStreamNotice(currentTab && currentTab.url);
+    // A site notice replaces the generic "start playback" hint, which would contradict it.
+    $('media-empty').hidden = items.length > 0 || !!siteNotice;
     const streamNote = $('media-stream-note');
     if (siteNotice) streamNote.textContent = siteNotice;
     streamNote.hidden = !(siteNotice || (reply && reply.blobStream && items.length === 0));
