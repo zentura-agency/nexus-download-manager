@@ -133,6 +133,9 @@ struct MediaSheet: View {
         return names.joined(separator: " / ")
     }
 
+    /// Wide enough for "14998 kbps" in the numeric font (U9).
+    nonisolated static let bitrateColumnWidth: CGFloat = 92
+
     nonisolated static let singleQualityNote =
         "This link is one quality of the video, so its resolution isn't known. To choose a quality, "
         + "open the entry “Video – choose quality” in the Nexus button on the page."
@@ -231,7 +234,7 @@ struct MediaSheet: View {
                 TableColumn("Bitrate") { v in
                     Text(verbatim: Self.bitrateText(v.bandwidth)).font(Typography.numeric)
                 }
-                .width(70)
+                .width(Self.bitrateColumnWidth)
                 TableColumn("Format") { v in Text(verbatim: Self.formatText(v.codecs)).lineLimit(1).help(v.codecs ?? "") }
                     .width(85)
                 TableColumn("Approx. Size") { v in Text(Formatting.bytes(v.estimatedSizeBytes)).font(Typography.numeric) }
