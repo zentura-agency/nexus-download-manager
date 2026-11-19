@@ -17,16 +17,19 @@ final class DownloadPromptPresenter {
     var openCount: Int { panels.count }
 
     func present(_ sheet: ActiveSheet, model: AppModel, title: String) {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 520),
-                            styleMask: [.titled, .closable, .fullSizeContentView, .utilityWindow],
-                            backing: .buffered, defer: false)
+        // Non-activating, all-Spaces panel (like Spotlight): it appears on top of whatever the user
+        // is doing — including a full-screen browser — and takes keyboard focus without switching
+        // Spaces to wherever Nexus's main window lives.
+        let panel = PromptPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 520),
+                                styleMask: [.titled, .closable, .fullSizeContentView, .utilityWindow, .nonactivatingPanel],
+                                backing: .buffered, defer: false)
         panel.title = title
         panel.titlebarAppearsTransparent = true
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        panel.collectionBehavior = Self.collectionBehavior
         panel.becomesKeyOnlyIfNeeded = false
 
         let close = PromptCloseAction { [weak panel] in panel?.close() }
@@ -49,7 +52,7 @@ final class DownloadPromptPresenter {
             MainActor.assumeIsolated { self?.forget(id) }
         }
         panels.append(panel)
-        NSApp.activate(ignoringOtherApps: true)
+        // No NSApp.activate: activating would switch to Nexus's Space and hide a full-screen browser.
         panel.makeKeyAndOrderFront(nil)
         panel.orderFrontRegardless()
         NexusLog.ui.info("Presented download prompt: \(title, privacy: .public)")
@@ -62,9 +65,18 @@ final class DownloadPromptPresenter {
         }
     }
 
+    /// Shown on every Space, including full-screen apps' Spaces.
+    static let collectionBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+
     func closeAll() {
         for panel in panels { panel.close() }
     }
+}
+
+/// A panel that can become key (receive typing) without activating the app.
+final class PromptPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
 }
 
 extension AppModel {
