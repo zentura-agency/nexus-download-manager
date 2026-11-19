@@ -403,3 +403,12 @@ test('U11: a playing MediaSource player gets an honest message, not "play the vi
   assert.doesNotMatch(Policy.emptyMediaMessage('video', { blobStream: true, playing: true }), /try again/);
   assert.match(Policy.emptyMediaMessage('video', {}), /Play the video, then try again/);
 });
+
+test('U12: small stream-piece MP4s on the stream\'s own host are folded into the stream', () => {
+  const hls = { url: 'https://video.twimg.com/amplify_video/2123/pl/8MTS.m3u8', kind: 'hls' };
+  const piece = { url: 'https://video.twimg.com/amplify_video/2123/vid/avc1/0/0/480x270/HXgGmNkXQAAA0sx.mp4', kind: 'directVideo', size: 169000, source: 'network' };
+  const other = { url: 'https://cdn.example.com/full.mp4', kind: 'directVideo', size: 169000, source: 'network' };
+  const big = Object.assign({}, piece, { url: piece.url + '?x', size: 50 << 20 });
+  assert.deepEqual(Policy.collapseStreamVariants([hls, piece, other, big]).map((i) => i.url), [hls.url, other.url, big.url]);
+  assert.equal(Policy.collapseStreamVariants([piece]).length, 1, 'no stream: kept');
+});
