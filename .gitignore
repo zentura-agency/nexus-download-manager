@@ -7,3 +7,4 @@ dist/
 *.xcodeproj/xcuserdata
 .DS_Store
 Vendor/libtorrent/
+.worktrees/

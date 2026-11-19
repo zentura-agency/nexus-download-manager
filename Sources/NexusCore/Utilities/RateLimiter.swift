@@ -27,7 +27,7 @@ public actor RateLimiter {
         guard l != bytesPerSecond else { return }
         refill()
         bytesPerSecond = l
-        tokens = min(tokens, capacity)
+        tokens = l > 0 ? capacity : 0
     }
 
     private var capacity: Double { max(Double(bytesPerSecond) * burstSeconds, 16 * 1024) }
@@ -36,29 +36,32 @@ public actor RateLimiter {
         let now = MonotonicClock.now()
         let elapsed = max(0, now - lastRefill)
         lastRefill = now
-        guard bytesPerSecond > 0 else { return }
+        guard bytesPerSecond > 0 else {
+            tokens = 0
+            return
+        }
         tokens = min(capacity, tokens + elapsed * Double(bytesPerSecond))
     }
 
     /// Waits until `bytes` may be transferred. Throws `CancellationError` if the task is cancelled.
+    ///
+    /// Uses reservation semantics: the bytes are deducted immediately (the bucket may go into
+    /// debt) and the caller sleeps exactly long enough for the debt to be repaid. Concurrent
+    /// callers therefore queue fairly and the long-run rate is precise regardless of sleep jitter.
     public func consume(_ bytes: Int) async throws {
         guard bytes > 0 else { return }
-        var needed = Double(bytes)
-        while true {
-            try Task.checkCancellation()
-            guard bytesPerSecond > 0 else { return }
-            refill()
-            if tokens >= needed {
-                tokens -= needed
-                return
-            }
-            // Take what is available and wait for the rest (allows chunks > capacity).
-            if tokens > 0 {
-                needed -= tokens
-                tokens = 0
-            }
-            let waitSeconds = min(1.0, needed / Double(bytesPerSecond))
-            try await Task.sleep(nanoseconds: UInt64(max(0.001, waitSeconds) * 1_000_000_000))
+        try Task.checkCancellation()
+        guard bytesPerSecond > 0 else { return }
+        refill()
+        tokens -= Double(bytes)
+        guard tokens < 0 else { return }
+        let waitSeconds = -tokens / Double(bytesPerSecond)
+        do {
+            try await Task.sleep(nanoseconds: UInt64(waitSeconds * 1_000_000_000))
+        } catch {
+            // Refund the reservation so cancelled transfers do not penalize others.
+            tokens = min(capacity, tokens + Double(bytes))
+            throw error
         }
     }
 }

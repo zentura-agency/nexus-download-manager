@@ -97,7 +97,7 @@ public struct ContentRange: Sendable, Hashable {
         if totalPart != "*" && total == nil { return nil }
         let rangePart = parts[0].trimmingCharacters(in: .whitespaces)
         if rangePart == "*" { return ContentRange(start: nil, end: nil, total: total) }
-        let se = rangePart.split(separator: "-", maxSplits: 1)
+        let se = rangePart.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
         guard se.count == 2, let a = Int64(se[0]), let b = Int64(se[1]), a >= 0, b >= a else { return nil }
         if let t = total, b >= t { return nil }
         return ContentRange(start: a, end: b, total: total)

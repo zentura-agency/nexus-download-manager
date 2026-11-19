@@ -260,6 +260,44 @@ extension TorrentSettings {
     }
 }
 
+extension TorrentSettings {
+    enum CodingKeys: String, CodingKey {
+        case listenPort, enableDHT, enablePEX, enableLSD, enableUPnP, enableNATPMP, encryption
+        case globalDownloadLimit, globalUploadLimit, maxConnections, maxConnectionsPerTorrent
+        case maxUploadSlotsPerTorrent, maxActiveDownloads, maxActiveSeeds, maxActiveTorrents
+        case seedRatioLimit, seedTimeLimitMinutes, seedIndefinitely, defaultSavePath
+        case preallocateFiles, anonymousMode, askForFileSelection
+    }
+
+    /// Encodes optional limits as explicit `null` so "no limit" survives a round trip
+    /// (a missing key would otherwise decode to the default limit).
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(listenPort, forKey: .listenPort)
+        try c.encode(enableDHT, forKey: .enableDHT)
+        try c.encode(enablePEX, forKey: .enablePEX)
+        try c.encode(enableLSD, forKey: .enableLSD)
+        try c.encode(enableUPnP, forKey: .enableUPnP)
+        try c.encode(enableNATPMP, forKey: .enableNATPMP)
+        try c.encode(encryption, forKey: .encryption)
+        try c.encode(globalDownloadLimit, forKey: .globalDownloadLimit)
+        try c.encode(globalUploadLimit, forKey: .globalUploadLimit)
+        try c.encode(maxConnections, forKey: .maxConnections)
+        try c.encode(maxConnectionsPerTorrent, forKey: .maxConnectionsPerTorrent)
+        try c.encode(maxUploadSlotsPerTorrent, forKey: .maxUploadSlotsPerTorrent)
+        try c.encode(maxActiveDownloads, forKey: .maxActiveDownloads)
+        try c.encode(maxActiveSeeds, forKey: .maxActiveSeeds)
+        try c.encode(maxActiveTorrents, forKey: .maxActiveTorrents)
+        try c.encode(seedRatioLimit, forKey: .seedRatioLimit)
+        try c.encode(seedTimeLimitMinutes, forKey: .seedTimeLimitMinutes)
+        try c.encode(seedIndefinitely, forKey: .seedIndefinitely)
+        try c.encode(defaultSavePath, forKey: .defaultSavePath)
+        try c.encode(preallocateFiles, forKey: .preallocateFiles)
+        try c.encode(anonymousMode, forKey: .anonymousMode)
+        try c.encode(askForFileSelection, forKey: .askForFileSelection)
+    }
+}
+
 extension BrowserSettings {
     public init(from decoder: any Decoder) throws {
         self.init()
