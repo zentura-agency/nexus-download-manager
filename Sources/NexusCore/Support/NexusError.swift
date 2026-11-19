@@ -53,7 +53,12 @@ public enum NexusError: Error, Sendable, Hashable, LocalizedError {
         case .fileSystem(let s): return "File system error: \(s)"
         case .fileExists(let s): return "A file already exists at \(s)."
         case .pathTraversal(let s): return "Unsafe path rejected: \(s)"
-        case .insufficientDiskSpace(let r, let a): return "Not enough disk space: need \(r) bytes, \(a) available."
+        case .insufficientDiskSpace(let r, let a):
+            // U4: readable sizes ("needs 100.7 MB, 20.3 MB free"), not raw byte counts.
+            guard r > 0 else { return "Not enough disk space on the destination drive." }
+            let f = ByteCountFormatter()
+            f.countStyle = .file
+            return "Not enough disk space: this file needs \(f.string(fromByteCount: r)), but only \(f.string(fromByteCount: max(0, a))) is free. Choose another folder or free up space."
         case .invalidStateTransition(let f, let t): return "Invalid state transition from \(f) to \(t)."
         case .notFound(let s): return "Not found: \(s)"
         case .duplicate(let s): return "Already exists: \(s)"

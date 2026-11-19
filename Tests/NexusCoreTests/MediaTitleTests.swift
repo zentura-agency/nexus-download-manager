@@ -20,3 +20,14 @@ struct MediaTitleTests {
         #expect(MediaTitle.clean(nil, pageURL: nil) == nil)
     }
 }
+
+@Suite("Readable error messages (U4)")
+struct ReadableErrorTests {
+    @Test func diskSpaceUsesReadableSizes() {
+        let text = NexusError.insufficientDiskSpace(required: 100_663_296, available: 20_262_912).errorDescription ?? ""
+        #expect(text.contains("MB"))
+        #expect(!text.contains("100663296"))
+        #expect(text.contains("Choose another folder"))
+        #expect(NexusError.insufficientDiskSpace(required: 0, available: 0).errorDescription == "Not enough disk space on the destination drive.")
+    }
+}
