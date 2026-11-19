@@ -15,7 +15,7 @@ struct DownloadPromptTests {
         model.presentDownloadPrompt(url: url, referrer: nil, fileName: "setup.dmg",
                                     headers: [HTTPHeader(name: "User-Agent", value: "Test")], cookies: "a=b")
         #expect(model.promptPresenter.openCount == 1)
-        let panel = try #require(NSApp.windows.compactMap { $0 as? NSPanel }.first { $0.title == "Download File Info" })
+        let panel = try #require(NSApp.windows.compactMap { $0 as? NSPanel }.first { $0.title == "Download File" })
         #expect(panel.isFloatingPanel)
         #expect(panel.level == .floating)
         // Regression (B1): the pop-up must appear over full-screen browsers without switching Spaces.
@@ -86,5 +86,16 @@ struct DownloadListLayoutTests {
         let needed = DownloadsScreen.nameMinWidth + DownloadsScreen.idealWidths.values.reduce(0, +) + columns * 17
         #expect(needed <= 1010)
         #expect(DownloadsScreen.idealWidths.keys.contains("Category"))
+    }
+}
+
+@Suite("Plain-language media pop-up (B18)")
+struct MediaWordingTests {
+    @Test func titlesAndFormats() {
+        #expect(MediaSheet.sheetTitle(.hls) == "Download Video")
+        #expect(MediaSheet.sheetTitle(.directAudio) == "Download Audio")
+        #expect(MediaSheet.formatText("avc1.64001f,mp4a.40.2") == "H.264 / AAC")
+        #expect(MediaSheet.formatText("hvc1.1.6.L93,ec-3") == "HEVC / Dolby Digital Plus")
+        #expect(MediaSheet.formatText(nil) == "—")
     }
 }

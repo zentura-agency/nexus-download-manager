@@ -300,8 +300,8 @@
     const rank = targetKind === 'audio'
       ? { directAudio: 0, hls: 1, dash: 2, directVideo: 3 }
       : { hls: 0, dash: 1, directVideo: 2, directAudio: 3 };
-    return list
-      .map((i) => Object.assign({}, i, { kind: i.kind || mediaKind(i.url, i.mime) || 'directVideo' }))
+    return collapseStreamVariants(list
+      .map((i) => Object.assign({}, i, { kind: i.kind || mediaKind(i.url, i.mime) || 'directVideo' })))
       .sort((a, b) => (rank[a.kind] ?? 9) - (rank[b.kind] ?? 9) || (b.size || 0) - (a.size || 0))
       .slice(0, 20);
   }
@@ -461,6 +461,61 @@
       + (firstReason ? ' (' + firstReason + ')' : '') + '.' };
   }
 
+  // ---------------------------------------------------------------- user-facing media labels (B18)
+
+  /** "1080p" from names such as hls-1080p-8cb25.m3u8, 1920x1080/index.m3u8, bbb_720p.mp4; else ''. */
+  function qualityHint(url) {
+    const u = parseURL(url);
+    const path = u ? decodeSafe(u.pathname) : String(url || '');
+    let m = /(?:^|[^0-9a-z])(\d{3,4})p(?=[^a-z0-9]|$)/i.exec(path);
+    if (m) return m[1] + 'p';
+    m = /(?:^|[^0-9])\d{3,4}x(\d{3,4})(?=[^0-9]|$)/i.exec(path);
+    return m ? m[1] + 'p' : '';
+  }
+  function decodeSafe(s) { try { return decodeURIComponent(s); } catch (_) { return s; } }
+
+  const GENERIC_MEDIA_NAMES = /^(hls|master|index|playlist|manifest|stream|chunklist|media|video|audio|play|videoplayback|main|output|file|download|source|mp4|default|prog_index)$/i;
+
+  /** True for URL file names that say nothing about the content (hls.m3u8, master, 8f3a…e1.mp4). */
+  function isGenericMediaName(name) {
+    const stem = String(name || '').replace(/\.[a-z0-9]{2,5}$/i, '');
+    if (!stem || GENERIC_MEDIA_NAMES.test(stem)) return true;
+    if (/^[a-f0-9_-]{16,}$/i.test(stem)) return true; // hashes and ids
+    if (/^[A-Za-z0-9_=-]{24,}$/.test(stem) && /\d/.test(stem) && !/[_ -]/.test(stem)) return true; // opaque tokens
+    // "hls-1080p-8cb25": generic word + quality + short hash
+    return /^(hls|master|index|playlist|stream|chunklist|video|audio|media)[-_]?\d{3,4}p?([-_][a-z0-9]{3,12})?$/i.test(stem);
+  }
+
+  /**
+   * What the user sees for a detected media item: a badge (VIDEO / AUDIO), a title in plain words
+   * and a detail line. Streams never show their playlist's size (a few KB), which is not the video's.
+   */
+  function mediaItemLabel(item) {
+    const kind = (item && item.kind) || 'directVideo';
+    const audio = kind === 'directAudio';
+    const badge = audio ? 'AUDIO' : 'VIDEO';
+    const quality = qualityHint(item && item.url);
+    if (kind === 'hls' || kind === 'dash') {
+      return { badge, title: quality ? quality + ' video' : 'Video – choose quality',
+        detail: quality ? 'Streaming video, this quality only' : 'Streaming video · all qualities' };
+    }
+    const fileName = (item && item.fileName) || overlayItemName(item);
+    const name = isGenericMediaName(fileName) ? (audio ? 'Audio file' : 'Video file') + (quality ? ' (' + quality + ')' : '') : fileName;
+    const ext = (fileExtension(fileName, item && item.url) || '').toUpperCase();
+    return { badge, title: name, detail: [ext && ext.length <= 5 ? ext + ' file' : (audio ? 'Audio file' : 'Video file'), formatBytes(item && item.size)].filter(Boolean).join(' · ') };
+  }
+
+  /**
+   * Folds per-quality HLS playlists into their master: when a stream without a quality in its
+   * name (the master) is listed, the "-1080p" / "-360p" playlists next to it are the same video.
+   */
+  function collapseStreamVariants(items) {
+    const list = Array.isArray(items) ? items : [];
+    const dir = (url) => { const u = parseURL(url); return u ? u.host + u.pathname.replace(/[^/]*$/, '') : ''; };
+    const masters = new Set(list.filter((i) => i && i.kind === 'hls' && !qualityHint(i.url)).map((i) => dir(i.url)));
+    return list.filter((i) => !(i && i.kind === 'hls' && qualityHint(i.url) && masters.has(dir(i.url))));
+  }
+
   const NexusPolicy = Object.freeze({
     DEFAULT_CONFIG,
     DEFAULT_LINK_EXTENSIONS,
@@ -497,6 +552,10 @@
     dispositionFileName,
     isAdOrTracking,
     mediaBatchSummary,
+    qualityHint,
+    isGenericMediaName,
+    mediaItemLabel,
+    collapseStreamVariants,
     SEGMENT_EXTENSIONS,
   });
 

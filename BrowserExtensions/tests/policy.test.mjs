@@ -308,3 +308,36 @@ test('Build 37: content scripts run in embedded frames on every browser', () => 
     assert.equal(m.content_scripts[0].all_frames, true, b);
   }
 });
+
+test('B18: plain-language labels; per-quality playlists fold into the master; no playlist size', () => {
+  const master = { url: 'https://cdn.example/v/9ec84/0/hls.m3u8', kind: 'hls', size: 3700 };
+  const v1080 = { url: 'https://cdn.example/v/9ec84/0/hls-1080p-8cb25.m3u8', kind: 'hls', size: 3600 };
+  const v360 = { url: 'https://cdn.example/v/9ec84/0/hls-360p-f99a1.m3u8', kind: 'hls' };
+  assert.equal(Policy.qualityHint(v1080.url), '1080p');
+  assert.equal(Policy.qualityHint('https://x/1920x1080/index.m3u8'), '1080p');
+  assert.equal(Policy.qualityHint(master.url), '');
+  const folded = Policy.collapseStreamVariants([v1080, v360, master]);
+  assert.deepEqual(folded.map((i) => i.url), [master.url]);
+  assert.equal(Policy.collapseStreamVariants([v1080, v360]).length, 2, 'without a master both stay');
+  const label = Policy.mediaItemLabel(master);
+  assert.deepEqual(label, { badge: 'VIDEO', title: 'Video – choose quality', detail: 'Streaming video · all qualities' });
+  assert.ok(!/KB|B$/.test(label.detail), 'playlist size not shown');
+  assert.equal(Policy.mediaItemLabel(v1080).title, '1080p video');
+  for (const generic of ['hls.m3u8', 'master.mp4', 'videoplayback', 'hls-1080p-8cb25.m3u8', '8f3a9c0d1e2b4f5a6b7c8d9e.mp4', 'play']) {
+    assert.equal(Policy.isGenericMediaName(generic), true, generic);
+  }
+  for (const real of ['big_buck_bunny_720p_surround.mp4', 'Lecture 3 - Thermodynamics.mp3', 'song.m4a']) {
+    assert.equal(Policy.isGenericMediaName(real), false, real);
+  }
+  assert.equal(Policy.mediaItemLabel({ url: 'http://127.0.0.1:8766/files/play?k=mp4', kind: 'directVideo', size: 444338 }).title, 'Video file');
+  const real = Policy.mediaItemLabel({ url: 'https://ia800300.us.archive.org/x/big_buck_bunny_720p_surround.mp4', kind: 'directVideo', size: 61878609 });
+  assert.equal(real.title, 'big_buck_bunny_720p_surround.mp4');
+  assert.equal(real.detail, 'MP4 file · 59 MB');
+  assert.equal(Policy.mediaItemLabel({ url: 'https://x/t.mp3', kind: 'directAudio' }).badge, 'AUDIO');
+});
+
+test('B17: download messages carry the page title for naming media files', () => {
+  const P = require('../shared/protocol.js');
+  const msg = P.download({ browser: 'chrome', extensionVersion: '1.0.0' }, { url: 'https://cdn.example/hls.m3u8', pageTitle: '(3) My Talk - Example' });
+  assert.equal(msg.pageTitle, '(3) My Talk - Example');
+});

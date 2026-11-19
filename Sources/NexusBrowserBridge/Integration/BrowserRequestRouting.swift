@@ -27,7 +27,8 @@ public enum BrowserRequestRouting {
         if uiAvailable, let kind = mediaKind, isStream || pickedMedia {
             return .mediaPrompt(MediaCandidate(url: request.url, kind: kind, mimeType: request.mimeType,
                                                pageURL: request.pageURL ?? request.referrer,
-                                               pageTitle: nil, sizeBytes: request.fileSize))
+                                               pageTitle: MediaTitle.clean(request.pageTitle, pageURL: request.pageURL ?? request.referrer),
+                                               sizeBytes: request.fileSize))
         }
         if request.origin == .urlScheme {
             return uiAvailable ? .downloadPrompt : .reject("confirmation required")

@@ -36,7 +36,8 @@ public enum MediaDownloadRequestBuilder {
         } catch {
             throw NexusError.invalidArgument("cannot encode media variant: \(error.localizedDescription)")
         }
-        let name = fileName(title: candidate.pageTitle, variant: variant, candidateURL: candidate.url)
+        let name = fileName(title: MediaTitle.clean(candidate.pageTitle, pageURL: candidate.pageURL),
+                            variant: variant, candidateURL: candidate.url)
         return NewDownloadRequest(
             url: variant.url, kind: kind, source: .media, fileName: name,
             destinationDirectory: destinationDirectory,

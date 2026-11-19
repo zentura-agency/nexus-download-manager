@@ -119,6 +119,7 @@
       url,
       referrer: cleanURL(d.referrer),
       pageURL: cleanURL(d.pageURL),
+      pageTitle: cleanString(d.pageTitle, 300),
       filename: cleanString(d.filename, 255),
       mimeType: cleanMime(d.mimeType),
       fileSize: cleanSize(d.fileSize),

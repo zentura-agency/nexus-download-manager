@@ -211,7 +211,7 @@
       return;
     }
     for (const item of items) panel.append(itemButton(item));
-    panel.append(note('Nexus shows the available qualities before downloading.'));
+    panel.append(note('Next, you choose the quality and where to save it.'));
   }
 
   function header(text) {
@@ -242,14 +242,16 @@
     b.type = 'button';
     const kind = document.createElement('span');
     kind.className = 'kind';
-    kind.textContent = Pol.mediaKindLabel(item.kind);
+    const label = Pol.mediaItemLabel(item);
+    kind.textContent = label.badge;
     const name = document.createElement('span');
     name.className = 'name';
-    name.textContent = Pol.overlayItemName(item);
-    name.title = item.url;
+    name.textContent = label.title;
+    name.title = label.detail + '\n' + item.url;
     const size = document.createElement('span');
     size.className = 'size';
-    size.textContent = Pol.formatBytes(item.size);
+    // Streams: the playlist's own size is not the video's, so none is shown.
+    size.textContent = item.kind === 'hls' || item.kind === 'dash' ? '' : Pol.formatBytes(item.size);
     b.append(kind, name, size);
     b.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -260,7 +262,7 @@
       const reply = await send({ cmd: 'nexus:downloadMedia', url: item.url, direct: item.source === 'element' });
       if (reply && reply.ok) {
         status.className = 'status ok';
-        status.textContent = 'Sent — choose the quality in Nexus.';
+        status.textContent = 'Opened in Nexus \u2013 choose the quality there.';
         setTimeout(hide, 1500);
       } else {
         status.className = 'status err';

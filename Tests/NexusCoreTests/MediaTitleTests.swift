@@ -1,0 +1,22 @@
+import Testing
+import Foundation
+@testable import NexusCore
+
+@Suite("Media titles for file names (B17)")
+struct MediaTitleTests {
+    @Test func stripsCountersAndSiteNames() {
+        let yt = URL(string: "https://www.youtube.com/watch?v=x")
+        #expect(MediaTitle.clean("(23) Big Buck Bunny 60fps 4K - YouTube", pageURL: yt) == "Big Buck Bunny 60fps 4K")
+        #expect(MediaTitle.clean("Clip of the day | Vimeo", pageURL: URL(string: "https://vimeo.com/1")) == "Clip of the day")
+        #expect(MediaTitle.clean("Big Buck Bunny : Free Download — Internet Archive", pageURL: URL(string: "https://archive.org/details/x"))
+                == "Big Buck Bunny : Free Download")
+        #expect(MediaTitle.clean("Talk - Speaker Name", pageURL: URL(string: "https://example.org/")) == "Talk - Speaker Name",
+                "a dash that is part of the title stays")
+    }
+
+    @Test func neverInventsATitle() {
+        #expect(MediaTitle.clean("YouTube", pageURL: URL(string: "https://www.youtube.com/")) == nil)
+        #expect(MediaTitle.clean("   ", pageURL: nil) == nil)
+        #expect(MediaTitle.clean(nil, pageURL: nil) == nil)
+    }
+}

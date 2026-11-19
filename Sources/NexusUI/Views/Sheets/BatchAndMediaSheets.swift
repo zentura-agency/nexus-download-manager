@@ -16,9 +16,9 @@ struct BatchAddSheet: View {
 
     var body: some View {
         let preview = vm.preview
-        SheetScaffold(title: "Batch Download", width: 640) {
+        SheetScaffold(title: "Download Several Links", width: 640) {
             VStack(alignment: .leading, spacing: Spacing.m) {
-                Text("One URL per line. Ranges such as file[01-20].zip are expanded.")
+                Text("Paste one web address per line. A range such as file[01-20].zip becomes 20 links.")
                     .font(Typography.caption)
                     .foregroundStyle(Palette.secondaryLabel)
                 TextEditor(text: $vm.text)
@@ -102,6 +102,37 @@ struct MediaSheet: View {
         return String(bandwidth / 1000) + " kbps"
     }
 
+    /// Window title in plain words (B18).
+    nonisolated static func sheetTitle(_ kind: MediaKind) -> String {
+        kind == .directAudio ? "Download Audio" : "Download Video"
+    }
+
+    /// "H.264 / AAC" from RFC 6381 codec strings ("avc1.64001f,mp4a.40.2"); "—" when unknown.
+    nonisolated static func formatText(_ codecs: String?) -> String {
+        guard let codecs, !codecs.isEmpty else { return "—" }
+        var names: [String] = []
+        for raw in codecs.split(separator: ",") {
+            let c = raw.trimmingCharacters(in: .whitespaces).lowercased()
+            let name: String
+            switch true {
+            case c.hasPrefix("avc"): name = "H.264"
+            case c.hasPrefix("hvc"), c.hasPrefix("hev"): name = "HEVC"
+            case c.hasPrefix("av01"): name = "AV1"
+            case c.hasPrefix("vp09"), c == "vp9": name = "VP9"
+            case c.hasPrefix("vp8"): name = "VP8"
+            case c.hasPrefix("mp4a"): name = "AAC"
+            case c.hasPrefix("opus"): name = "Opus"
+            case c.hasPrefix("ac-3"): name = "Dolby Digital"
+            case c.hasPrefix("ec-3"): name = "Dolby Digital Plus"
+            case c.hasPrefix("flac"): name = "FLAC"
+            case c.hasPrefix("mp3"), c == "mp4a.40.34": name = "MP3"
+            default: name = String(raw).trimmingCharacters(in: .whitespaces)
+            }
+            if !names.contains(name) { names.append(name) }
+        }
+        return names.joined(separator: " / ")
+    }
+
     static func kindLabel(_ kind: MediaKind) -> String {
         switch kind {
         case .hls: return "HLS"
@@ -123,7 +154,7 @@ struct MediaSheet: View {
     }
 
     var body: some View {
-        SheetScaffold(title: "Download Media", width: 600) {
+        SheetScaffold(title: Self.sheetTitle(vm.candidate.kind), width: 600) {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 Text(vm.title).font(Typography.sectionTitle).lineLimit(2)
                 Text(URLValidator.redacted(vm.candidate.url))
@@ -134,7 +165,7 @@ struct MediaSheet: View {
                     .frame(height: 240)
             }
         } footer: {
-            Button("Retry") { Task { await vm.load() } }
+            Button("Reload Qualities") { Task { await vm.load() } }
                 .disabled(vm.state == .loading)
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
@@ -162,7 +193,7 @@ struct MediaSheet: View {
         case .loaded(let variants):
             Table(variants, selection: $vm.selectedVariantID) {
                 TableColumn("Quality") { v in
-                    Text(v.resolutionLabel.map { "\($0) · \(Self.kindLabel(v.kind))" } ?? v.label).lineLimit(1).help(v.label)
+                    Text(v.resolutionLabel ?? v.label).lineLimit(1).help(v.label)
                 }
                 .width(min: 110) // the only flexible column: absorbs spare width, so no horizontal scroller (B4)
                 TableColumn("Resolution") { v in
@@ -173,9 +204,9 @@ struct MediaSheet: View {
                     Text(verbatim: Self.bitrateText(v.bandwidth)).font(Typography.numeric)
                 }
                 .width(70)
-                TableColumn("Codecs") { v in Text(v.codecs ?? "—").lineLimit(1).help(v.codecs ?? "") }
+                TableColumn("Format") { v in Text(verbatim: Self.formatText(v.codecs)).lineLimit(1).help(v.codecs ?? "") }
                     .width(85)
-                TableColumn("Est. Size") { v in Text(Formatting.bytes(v.estimatedSizeBytes)).font(Typography.numeric) }
+                TableColumn("Approx. Size") { v in Text(Formatting.bytes(v.estimatedSizeBytes)).font(Typography.numeric) }
                     .width(70)
 
             }
