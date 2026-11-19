@@ -7,6 +7,9 @@ struct StatusBadge: View {
     var title: String
     var symbolName: String
     var tone: StatusTone
+    /// L1: on a selected (accent-colored) row the tone color nearly vanishes; use the
+    /// system's selected-text color there instead.
+    @Environment(\.backgroundProminence) private var prominence
 
     init(title: String, symbolName: String, tone: StatusTone) {
         self.title = title
@@ -29,9 +32,15 @@ struct StatusBadge: View {
             Image(systemName: symbolName)
         }
         .font(Typography.caption.weight(.medium))
-        .foregroundStyle(tone.color)
+        .foregroundStyle(Self.foreground(tone: tone, prominence: prominence))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Status: \(title)")
+    }
+}
+
+extension StatusBadge {
+    static func foreground(tone: StatusTone, prominence: BackgroundProminence) -> Color {
+        prominence == .increased ? Color(nsColor: .alternateSelectedControlTextColor) : tone.color
     }
 }
 

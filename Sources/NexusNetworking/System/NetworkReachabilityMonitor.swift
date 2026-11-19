@@ -25,6 +25,8 @@ public final class NetworkReachabilityMonitor: Sendable {
         var status = Status(isSatisfied: true, isExpensive: false, isConstrained: false)
         var hasPath = false
         var stopped = false
+        /// Set by ``simulate(satisfied:)``: real path updates are ignored from then on (tests).
+        var simulated = false
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -51,6 +53,18 @@ public final class NetworkReachabilityMonitor: Sendable {
             self?.apply(path)
         }
         monitor.start(queue: queue)
+    }
+
+    /// Test hook: reports `satisfied` as if the system path changed (no NWPathMonitor involved).
+    public func simulate(satisfied: Bool) {
+        let changed = state.withLock { s -> Bool in
+            let was = s.hasPath ? s.status.isSatisfied : nil
+            s.hasPath = true
+            s.simulated = true
+            s.status.isSatisfied = satisfied
+            return was != satisfied
+        }
+        if changed { broadcaster.send(satisfied) }
     }
 
     /// Stops monitoring and finishes all ``updates()`` streams.
@@ -93,6 +107,7 @@ public final class NetworkReachabilityMonitor: Sendable {
         let next = Status(isSatisfied: path.status == .satisfied, isExpensive: path.isExpensive,
                           isConstrained: path.isConstrained)
         let changed = state.withLock { s -> Bool in
+            if s.simulated { return false }
             let changed = !s.hasPath || s.status.isSatisfied != next.isSatisfied
             s.status = next
             s.hasPath = true

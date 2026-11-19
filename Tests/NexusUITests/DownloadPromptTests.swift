@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import AppKit
+import SwiftUI
 import NexusCore
 @testable import NexusUI
 
@@ -222,5 +223,19 @@ struct BitrateColumnTests {
         let text = MediaSheet.bitrateText(14_998_000) as NSString
         let width = text.size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)]).width
         #expect(width + 14 <= MediaSheet.bitrateColumnWidth, "\(width)")
+    }
+}
+
+@Suite("Outstanding QA fixes (K1, L1)")
+@MainActor
+struct OutstandingQAFixTests {
+    @Test func selectedRowsUseSelectedTextColor() {
+        #expect(StatusBadge.foreground(tone: .info, prominence: .increased) == Color(nsColor: .alternateSelectedControlTextColor))
+        #expect(StatusBadge.foreground(tone: .info, prominence: .standard) == StatusTone.info.color)
+    }
+    @Test func recentActivityListHeightIsBounded() {
+        #expect(RecentActivityList.listHeight(rows: 0) == 52)
+        #expect(RecentActivityList.listHeight(rows: 3) == 140)
+        #expect(RecentActivityList.listHeight(rows: 25) == RecentActivityList.listHeight(rows: 8))
     }
 }

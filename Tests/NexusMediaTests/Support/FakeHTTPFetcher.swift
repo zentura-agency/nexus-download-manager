@@ -45,6 +45,9 @@ final class FakeHTTPFetcher: HTTPFetching {
         }
     }
 
+    /// Injected failures still pending for `url` (tests model "offline" as "failures remain").
+    func failuresRemaining(_ url: String) -> Int { state.withLock { $0.routes[url]?.failuresRemaining ?? 0 } }
+
     func setDelay(_ url: String, _ delay: Duration) {
         state.withLock { $0.routes[url]?.delay = delay }
     }

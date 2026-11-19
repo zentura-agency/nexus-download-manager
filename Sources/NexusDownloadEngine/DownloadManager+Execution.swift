@@ -8,7 +8,7 @@ extension DownloadManager {
     func execute(_ id: UUID) async {
         defer { finishExecution(id) }
         do {
-            try await transition(id, to: .connecting)
+            try await transition(id, to: .connecting) { $0.errorMessage = nil }
             guard let kind = items[id]?.kind else { return }
             switch kind {
             case .http: try await runHTTP(id)
@@ -35,6 +35,14 @@ extension DownloadManager {
         if stopIntents[id] != nil { return }
         let wrapped = NexusError.wrap(error)
         if case .cancelled = wrapped, Task.isCancelled { return }
+        // N2: a network error while the Mac is offline is not a failure: wait in the queue and
+        // continue (keeping progress) when the network returns (networkRestored → schedule).
+        if wrapped.isRetryable, deps.reachability?.isSatisfied == false,
+           let status = items[id]?.status, DownloadStateMachine.canTransition(from: status, to: .queued) {
+            NexusLog.download.info("offline: download waits for the network")
+            _ = try? await transition(id, to: .queued) { $0.errorMessage = "Waiting for the network…" }
+            return
+        }
         NexusLog.download.error("download failed: \(wrapped.localizedDescription, privacy: .public)")
         guard let status = items[id]?.status, DownloadStateMachine.canTransition(from: status, to: .failed) else { return }
         do {
@@ -87,6 +95,11 @@ extension DownloadManager {
             } catch {
                 let wrapped = NexusError.wrap(error)
                 if case .cancelled = wrapped { throw CancellationError() }
+                // N3: don't spend start retries while offline.
+                if wrapped.isRetryable, deps.reachability?.isSatisfied == false {
+                    while deps.reachability?.isSatisfied == false { try await Task.sleep(nanoseconds: 1_000_000_000) }
+                    continue
+                }
                 attempt += 1
                 guard policy.shouldRetry(attempt: attempt, error: wrapped) else { throw wrapped }
                 let hint: TimeInterval? = nil // the probe error carries no Retry-After; plain backoff
@@ -270,10 +283,13 @@ extension DownloadManager {
         try await transition(id, to: .downloading) { $0.startedAt = $0.startedAt ?? Date() }
         let headers = (try? await deps.repository.fetchHeaders(for: id)) ?? []
         let chain = RateLimiterChain([limiter(for: id), globalLimiter])
+        let reachability = deps.reachability
+        try await MediaThrottle.$isOnline.withValue({ reachability?.isSatisfied ?? true }) {
         try await MediaThrottle.$consume.withValue({ bytes in try await chain.consume(bytes) }) {
             try await handler.download(item: item, headers: headers, workingDirectory: work, outputURL: partial) { done, total in
                 box.set(done: done, total: total)
             }
+        }
         }
         let size = (try? FileManager.default.attributesOfItem(atPath: partial.path)[.size] as? Int64) ?? box.value.done
         items[id]?.totalBytes = size

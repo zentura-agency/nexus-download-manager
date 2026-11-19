@@ -121,6 +121,9 @@ struct RecentActivityList: View {
         _anchor = ViewState(initialValue: nil)
     }
 
+    /// Visible height: up to 8 rows; longer lists scroll inside.
+    nonisolated static func listHeight(rows: Int) -> CGFloat { CGFloat(min(max(rows, 1), 8)) * 44 + 8 }
+
     /// Click selects one row, ⌘-click adds or removes a row, ⇧-click selects a range.
     static func select(_ id: Int64, in ids: [Int64], current: Set<Int64>, anchor: Int64?,
                        command: Bool, shift: Bool) -> Set<Int64> {
@@ -139,29 +142,25 @@ struct RecentActivityList: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Spacing.m)
         } else {
-            VStack(spacing: 0) {
-                ForEach(entries) { entry in
-                    HistoryRow(entry: entry)
-                        .padding(.horizontal, Spacing.xxs)
-                        .background(selection.contains(entry.id) ? Palette.accent.opacity(0.22) : Color.clear)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            let flags = NSEvent.modifierFlags
-                            selection = Self.select(entry.id, in: entries.map(\.id), current: selection, anchor: anchor,
-                                                    command: flags.contains(.command), shift: flags.contains(.shift))
-                            anchor = entry.id
-                        }
-                        .contextMenu {
-                            let targets = selection.contains(entry.id) ? selection : [entry.id]
-                            Button(targets.count > 1 ? "Remove \(targets.count) Entries" : "Remove from Recent Activity",
-                                   role: .destructive) { onRemove(targets) }
-                        }
-                        .accessibilityAddTraits(selection.contains(entry.id) ? .isSelected : [])
-                        .accessibilityAction(named: "Remove from Recent Activity") { onRemove([entry.id]) }
-                    if entry.id != entries.last?.id { Divider() }
+            // K1: a real List, so the rows are reachable with Tab (even with Full Keyboard Access
+            // off), arrows / ⇧ / ⌘ select, Delete removes the selection and Escape clears it.
+            List(entries, selection: $selection) { entry in
+                HistoryRow(entry: entry)
+                    .tag(entry.id)
+                    .accessibilityAction(named: "Remove from Recent Activity") { onRemove([entry.id]) }
+            }
+            .listStyle(.inset)
+            .frame(height: Self.listHeight(rows: entries.count))
+            .contextMenu(forSelectionType: Int64.self) { ids in
+                if !ids.isEmpty {
+                    Button(ids.count > 1 ? "Remove \(ids.count) Entries" : "Remove from Recent Activity",
+                           role: .destructive) { onRemove(ids) }
                 }
             }
+            .onDeleteCommand { if !selection.isEmpty { onRemove(selection) } }
+            .onExitCommand { selection = [] }
             .background(Palette.controlBackground, in: RoundedRectangle(cornerRadius: Radius.m))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.m))
             .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(Palette.separator))
         }
     }

@@ -37,7 +37,7 @@ struct StatisticsView: View {
     private var totals: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             SectionHeader("All Time")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: Spacing.m)], spacing: Spacing.m) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: Spacing.m) /* W2: 3 columns at min width */], spacing: Spacing.m) {
                 StatCard(title: "Completed Downloads", value: vm.completedCount.map(String.init) ?? "—",
                          systemImage: "checkmark.circle", tone: .success)
                 StatCard(title: "Data Downloaded", value: Formatting.bytes(vm.completedBytes),

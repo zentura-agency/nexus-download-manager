@@ -43,10 +43,10 @@ final class EngineHarness: Sendable {
         _ = try await settings.load()
     }
 
-    func makeManager() -> DownloadManager {
+    func makeManager(reachability: NetworkReachabilityMonitor? = nil) -> DownloadManager {
         DownloadManager(dependencies: DownloadEngineDependencies(
             repository: repository, queues: queues, history: history, categories: StaticCategoryRepository(),
-            settings: settings, paths: paths, secretStore: secrets))
+            settings: settings, paths: paths, secretStore: secrets, reachability: reachability))
     }
 
     func cleanup() { TestPaths.remove(root) }
