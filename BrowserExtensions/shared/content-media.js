@@ -43,7 +43,7 @@
     scanTimer = null;
     const found = [];
     let blobStream = false;
-    const elements = document.querySelectorAll('video, audio, video source, audio source');
+    const elements = globalThis.NexusPolicy.queryAllDeep(document, 'video, audio, video source, audio source', 400);
     for (const el of elements) {
       const sources = [el.currentSrc, el.src, el.getAttribute && el.getAttribute('src')];
       for (const raw of sources) {

@@ -333,6 +333,66 @@
       + 'Use ' + site.name + '\u2019s own Download button where your account offers it.';
   }
 
+  /**
+   * querySelectorAll that also searches open shadow roots (web-component players such as the
+   * Internet Archive's keep their <video> inside one). Bounded so huge pages stay cheap.
+   */
+  const MAX_SHADOW_ROOTS = 500;
+  function queryAllDeep(root, selector, limit) {
+    const max = Number(limit) > 0 ? Number(limit) : 200;
+    const out = [];
+    const roots = [root];
+    let visited = 0;
+    while (roots.length > 0 && out.length < max && visited < MAX_SHADOW_ROOTS) {
+      const r = roots.shift();
+      visited += 1;
+      if (!r || typeof r.querySelectorAll !== 'function') continue;
+      for (const el of r.querySelectorAll(selector)) {
+        out.push(el);
+        if (out.length >= max) break;
+      }
+      for (const el of r.querySelectorAll('*')) {
+        if (el.shadowRoot) roots.push(el.shadowRoot);
+      }
+    }
+    return out;
+  }
+
+  /** Last two host labels ("ia800300.us.archive.org" → "archive.org"); good enough to group mirrors. */
+  function siteOf(url) {
+    const host = hostOf(url);
+    if (!host) return '';
+    if (/^[0-9.]+$/.test(host) || host.includes(':')) return host;
+    return host.split('.').slice(-2).join('.');
+  }
+
+  /** Decoded last path segment, lower-cased ("Content%2Fclip.mp4" → "clip.mp4"). */
+  function mediaFileName(url) {
+    const u = parseURL(url);
+    if (!u) return '';
+    let path = u.pathname;
+    try { path = decodeURIComponent(path); } catch (_) { /* keep raw */ }
+    const parts = path.split('/').filter(Boolean);
+    return parts.length ? parts[parts.length - 1].toLowerCase() : '';
+  }
+
+  /**
+   * True when two direct media candidates are the same file reached through different URLs
+   * (a site's stable link and the mirror it redirects to). Streaming manifests never merge:
+   * different qualities often share names such as index.m3u8.
+   */
+  function sameMediaResource(a, b) {
+    if (!a || !b || a.url === b.url) return !!a && !!b;
+    const direct = (k) => k === 'directVideo' || k === 'directAudio';
+    if (!direct(a.kind) || a.kind !== b.kind) return false;
+    const name = mediaFileName(a.url);
+    if (!name || !/\.[a-z0-9]{2,5}$/.test(name) || name !== mediaFileName(b.url)) return false;
+    if (siteOf(a.url) !== siteOf(b.url)) return false;
+    const sa = Number(a.size) || 0;
+    const sb = Number(b.size) || 0;
+    return sa === 0 || sb === 0 || sa === sb;
+  }
+
   const NexusPolicy = Object.freeze({
     DEFAULT_CONFIG,
     DEFAULT_LINK_EXTENSIONS,
@@ -361,6 +421,9 @@
     MIN_NETWORK_MEDIA_BYTES,
     isMediaNoise,
     protectedStreamNotice,
+    queryAllDeep,
+    mediaFileName,
+    sameMediaResource,
   });
 
   if (typeof module !== 'undefined' && module.exports) {

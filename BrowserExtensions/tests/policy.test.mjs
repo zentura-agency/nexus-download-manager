@@ -198,3 +198,42 @@ test('B9: YouTube pages get an honest explanation; other sites do not', () => {
     assert.equal(Policy.protectedStreamNotice(url), '', String(url));
   }
 });
+
+test('B10: one file reached through a stable link and its mirrors is listed once', () => {
+  const serve = { url: 'https://archive.org/serve/BigBuckBunny_124/Content%2Fbig_buck_bunny_720p_surround.mp4', kind: 'directVideo', size: null };
+  const mirror = { url: 'https://ia800300.us.archive.org/17/items/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4', kind: 'directVideo', size: 61878609 };
+  const mirror2 = { url: 'https://ia600300.us.archive.org/17/items/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4', kind: 'directVideo', size: 61878609 };
+  assert.equal(Policy.mediaFileName(serve.url), 'big_buck_bunny_720p_surround.mp4');
+  assert.equal(Policy.sameMediaResource(serve, mirror), true);
+  assert.equal(Policy.sameMediaResource(mirror, mirror2), true);
+  // Different size, different site, or a manifest: never merged.
+  assert.equal(Policy.sameMediaResource(mirror, Object.assign({}, mirror2, { size: 1000 })), false);
+  assert.equal(Policy.sameMediaResource(mirror, Object.assign({}, mirror2, { url: 'https://other.example/x/big_buck_bunny_720p_surround.mp4' })), false);
+  assert.equal(Policy.sameMediaResource(
+    { url: 'https://cdn.example.com/720/index.m3u8', kind: 'hls' },
+    { url: 'https://cdn.example.com/360/index.m3u8', kind: 'hls' }), false);
+  assert.equal(Policy.sameMediaResource(
+    { url: 'https://cdn.example.com/a/videoplayback', kind: 'directVideo' },
+    { url: 'https://cdn.example.com/b/videoplayback', kind: 'directVideo' }), false, 'names without an extension are not trusted');
+});
+
+test('B12: media inside open shadow roots is found (web-component players)', () => {
+  // Minimal fake DOM: document > player(shadow) > inner(shadow) > video
+  const node = (tag, children = [], shadowRoot = null) => ({ tag, children, shadowRoot });
+  const all = (n) => n.children.flatMap((c) => [c, ...all(c)]);
+  const root = (children) => ({
+    children,
+    querySelectorAll(sel) {
+      const tags = sel.split(',').map((s) => s.trim());
+      return all(this).filter((n) => tags.includes('*') || tags.includes(n.tag));
+    },
+  });
+  const video = node('video');
+  const inner = node('ia-video', [], root([video]));
+  const player = node('play-av', [], root([inner]));
+  const doc = root([node('div', [player]), node('audio')]);
+  const found = Policy.queryAllDeep(doc, 'video, audio');
+  assert.equal(found.length, 2);
+  assert.ok(found.includes(video), 'video three shadow levels deep');
+  assert.equal(Policy.queryAllDeep(doc, 'video, audio', 1).length, 1, 'limit respected');
+});
