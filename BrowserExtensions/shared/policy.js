@@ -1,0 +1,249 @@
+/*
+ * Nexus Download Manager — capture policy (pure functions, no browser APIs).
+ *
+ * Used by the background script to pre-filter downloads before asking the app, and by
+ * the Node tests in BrowserExtensions/tests. The app re-checks every request with the
+ * same rules (NexusBrowserBridge.CapturePolicy); this copy only avoids needless round
+ * trips and keeps the browser in charge of everything Nexus would not take.
+ */
+(function (root) {
+  'use strict';
+
+  /** Config used until the app answers getConfig (capture stays off until then). */
+  const DEFAULT_CONFIG = Object.freeze({
+    enabled: false,
+    captureEnabled: false,
+    capturedExtensions: [],
+    excludedDomains: [],
+    excludedExtensions: [],
+    minimumCaptureSize: 0,
+    detectMedia: false,
+    acceptCookies: false,
+  });
+
+  /** Extensions offered by "Download all links" when the app captures any type. */
+  const DEFAULT_LINK_EXTENSIONS = Object.freeze([
+    'zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'dmg', 'pkg', 'iso', 'exe', 'msi', 'apk',
+    'mp4', 'mkv', 'avi', 'mov', 'webm', 'mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg',
+    'pdf', 'epub', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'torrent',
+  ]);
+
+  const MEDIA_EXTENSIONS = Object.freeze([
+    'mp4', 'm4v', 'webm', 'mkv', 'mov', 'ogv', 'mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg', 'oga', 'opus', 'm3u8', 'mpd',
+  ]);
+  const AUDIO_EXTENSIONS = Object.freeze(['mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg', 'oga', 'opus']);
+
+  const MAX_LINKS = 1000;
+
+  function normalizeExtension(ext) {
+    if (typeof ext !== 'string') return '';
+    return ext.trim().toLowerCase().replace(/^[.\s]+|[.\s]+$/g, '');
+  }
+
+  function normalizeList(list, normalizer) {
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    for (const item of list) {
+      const value = normalizer(item);
+      if (value && !out.includes(value)) out.push(value);
+    }
+    return out;
+  }
+
+  function normalizeDomain(domain) {
+    if (typeof domain !== 'string') return '';
+    return domain.trim().toLowerCase().replace(/^[.*\s]+|[.\s]+$/g, '');
+  }
+
+  /** Validates and normalizes a config object received from the app. */
+  function normalizeConfig(raw) {
+    if (!raw || typeof raw !== 'object') return Object.assign({}, DEFAULT_CONFIG);
+    const size = Number(raw.minimumCaptureSize);
+    return {
+      enabled: raw.enabled === true,
+      captureEnabled: raw.captureEnabled === true,
+      capturedExtensions: normalizeList(raw.capturedExtensions, normalizeExtension),
+      excludedDomains: normalizeList(raw.excludedDomains, normalizeDomain),
+      excludedExtensions: normalizeList(raw.excludedExtensions, normalizeExtension),
+      minimumCaptureSize: Number.isFinite(size) && size > 0 ? Math.floor(size) : 0,
+      detectMedia: raw.detectMedia === true,
+      acceptCookies: raw.acceptCookies === true,
+    };
+  }
+
+  function parseURL(value) {
+    if (typeof value !== 'string' || value.length === 0 || value.length > 16384) return null;
+    try {
+      return new URL(value);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /** True for http(s) URLs (blob:, data:, file:, about: and friends are never captured). */
+  function isCapturableURL(value) {
+    const u = parseURL(value);
+    return !!u && (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname.length > 0;
+  }
+
+  function hostOf(value) {
+    const u = parseURL(value);
+    return u ? u.hostname.toLowerCase() : '';
+  }
+
+  /** True if `host` equals or is a subdomain of any entry in `domains`. */
+  function hostMatches(host, domains) {
+    const h = String(host || '').toLowerCase().replace(/^\.+|\.+$/g, '');
+    if (!h || !Array.isArray(domains)) return false;
+    return domains.some((d) => {
+      const domain = normalizeDomain(d);
+      return domain.length > 0 && (h === domain || h.endsWith('.' + domain));
+    });
+  }
+
+  function basename(path) {
+    if (typeof path !== 'string') return '';
+    const parts = path.split(/[\\/]/);
+    return parts[parts.length - 1] || '';
+  }
+
+  function extensionOfName(name) {
+    const base = basename(name).toLowerCase();
+    const dot = base.lastIndexOf('.');
+    if (dot <= 0 || dot === base.length - 1) return '';
+    const ext = base.slice(dot + 1);
+    return ext.length <= 16 && /^[a-z0-9]+$/.test(ext) ? ext : '';
+  }
+
+  /** File extension from a file name (preferred) or the URL path. */
+  function fileExtension(filename, url) {
+    const fromName = extensionOfName(filename);
+    if (fromName) return fromName;
+    const u = parseURL(url);
+    if (!u) return '';
+    let path = u.pathname;
+    try { path = decodeURIComponent(path); } catch (_) { /* keep encoded path */ }
+    return extensionOfName(path);
+  }
+
+  /**
+   * Decides whether an automatically started browser download should be offered to Nexus.
+   * @param {{url:string, finalUrl?:string, filename?:string, mime?:string, fileSize?:number,
+   *          referrer?:string, pageURL?:string, incognito?:boolean}} item
+   * @param {object} config normalized app config
+   * @param {{enabled?:boolean}} prefs extension preferences (popup toggle)
+   * @returns {{eligible:boolean, reason:string}}
+   */
+  function evaluateDownload(item, config, prefs) {
+    if (!item || typeof item !== 'object') return { eligible: false, reason: 'invalid' };
+    if (prefs && prefs.enabled === false) return { eligible: false, reason: 'paused' };
+    const cfg = config || DEFAULT_CONFIG;
+    if (!cfg.enabled) return { eligible: false, reason: 'disabled' };
+    if (!cfg.captureEnabled) return { eligible: false, reason: 'capture-off' };
+    if (item.incognito) return { eligible: false, reason: 'incognito' };
+    const url = item.finalUrl || item.url;
+    if (!isCapturableURL(url)) return { eligible: false, reason: 'scheme' };
+    const hosts = [hostOf(url), hostOf(item.pageURL), hostOf(item.referrer)].filter(Boolean);
+    if (hosts.some((h) => hostMatches(h, cfg.excludedDomains))) return { eligible: false, reason: 'excluded-domain' };
+    const ext = fileExtension(item.filename, url);
+    if (ext && cfg.excludedExtensions.includes(ext)) return { eligible: false, reason: 'excluded-extension' };
+    if (cfg.capturedExtensions.length > 0 && !(ext && cfg.capturedExtensions.includes(ext))) {
+      return { eligible: false, reason: 'extension-not-captured' };
+    }
+    // null/undefined/negative sizes are unknown (Chrome reports -1) and never filtered out.
+    const size = item.fileSize === null || item.fileSize === undefined || item.fileSize === '' ? NaN : Number(item.fileSize);
+    if (cfg.minimumCaptureSize > 0 && Number.isFinite(size) && size >= 0 && size < cfg.minimumCaptureSize) {
+      return { eligible: false, reason: 'too-small' };
+    }
+    return { eligible: true, reason: 'ok' };
+  }
+
+  function isEligibleDownload(item, config, prefs) {
+    return evaluateDownload(item, config, prefs).eligible;
+  }
+
+  /**
+   * Filters links collected from a page for "Download all links": http(s) only,
+   * de-duplicated (fragment ignored), downloadable-looking extension, not excluded.
+   */
+  function filterBatchLinks(links, config, limit) {
+    const cfg = config || DEFAULT_CONFIG;
+    const max = Math.min(Number(limit) > 0 ? Number(limit) : MAX_LINKS, MAX_LINKS);
+    const wanted = cfg.capturedExtensions && cfg.capturedExtensions.length > 0 ? cfg.capturedExtensions : DEFAULT_LINK_EXTENSIONS;
+    const seen = new Set();
+    const out = [];
+    for (const link of Array.isArray(links) ? links : []) {
+      if (out.length >= max) break;
+      if (!isCapturableURL(link)) continue;
+      const u = new URL(link);
+      u.hash = '';
+      const key = u.href;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const ext = fileExtension('', key);
+      if (!ext || !wanted.includes(ext) || (cfg.excludedExtensions || []).includes(ext)) continue;
+      out.push(key);
+    }
+    return out;
+  }
+
+  function mimeEssence(mime) {
+    if (typeof mime !== 'string') return '';
+    return mime.split(';')[0].trim().toLowerCase();
+  }
+
+  /** Classifies a media URL: 'hls' | 'dash' | 'directAudio' | 'directVideo' | '' (not media). */
+  function mediaKind(url, mime) {
+    const m = mimeEssence(mime);
+    const ext = fileExtension('', url);
+    if (m.includes('mpegurl') || ext === 'm3u8') return 'hls';
+    if (m === 'application/dash+xml' || ext === 'mpd') return 'dash';
+    if (m.startsWith('audio/')) return 'directAudio';
+    if (m.startsWith('video/')) return 'directVideo';
+    if (!m || m === 'application/octet-stream' || m === 'binary/octet-stream') {
+      if (AUDIO_EXTENSIONS.includes(ext)) return 'directAudio';
+      if (MEDIA_EXTENSIONS.includes(ext)) return 'directVideo';
+    }
+    return '';
+  }
+
+  /** True when a network response looks like downloadable media (observational detection). */
+  function isMediaResponse(url, contentType) {
+    if (!isCapturableURL(url)) return false;
+    return mediaKind(url, contentType) !== '';
+  }
+
+  /** Match pattern for the optional host permission needed to read cookies of `url`. */
+  function originPattern(url) {
+    const u = parseURL(url);
+    if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) return '';
+    return u.protocol + '//' + u.hostname + '/*';
+  }
+
+  const NexusPolicy = Object.freeze({
+    DEFAULT_CONFIG,
+    DEFAULT_LINK_EXTENSIONS,
+    MAX_LINKS,
+    normalizeExtension,
+    normalizeDomain,
+    normalizeConfig,
+    isCapturableURL,
+    hostOf,
+    hostMatches,
+    basename,
+    fileExtension,
+    evaluateDownload,
+    isEligibleDownload,
+    filterBatchLinks,
+    mimeEssence,
+    mediaKind,
+    isMediaResponse,
+    originPattern,
+  });
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = NexusPolicy;
+  } else {
+    root.NexusPolicy = NexusPolicy;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,0 +1,495 @@
+/*
+ * Nexus Download Manager — background logic shared by Chrome, Firefox and Safari.
+ *
+ * createBackground(options).start() registers every listener synchronously (required for
+ * MV3 service workers / event pages). Feature flags select what each browser supports:
+ *   downloads  — downloads.onCreated takeover (Chrome, Firefox)
+ *   cookies    — optional cookie forwarding (Chrome, Firefox)
+ *   webRequest — observational media detection from response headers (Chrome, Firefox)
+ * Options: reportMediaToApp (default true), pollConfig (default true; refresh every 60 s).
+ *
+ * Takeover rules: only when the user's toggle is on, the app's config enables capture for
+ * this browser, the download is http(s) (never blob:/data:), not incognito and passes the
+ * extension/domain/size filters. The browser download is cancelled and erased only after
+ * the app answers "accepted"; on rejection, error or a 5 s timeout it keeps running.
+ */
+(function (root) {
+  'use strict';
+
+  const P = root.NexusProtocol;
+  const Pol = root.NexusPolicy;
+
+  const CONFIG_KEY = 'nexusConfig';
+  const PREFS_DEFAULTS = Object.freeze({ nexusEnabled: true, nexusShowBadge: true });
+  const CONFIG_MAX_AGE_MS = 60 * 1000;
+  const AUTO_TIMEOUT_MS = 5000;
+  const EXPLICIT_TIMEOUT_MS = 20000;
+  const MEDIA_PER_TAB = 50;
+  const MEDIA_REPORT_DELAY_MS = 2000;
+  const ALARM_NAME = 'nexus-config-refresh';
+  const MENU_DOWNLOAD = 'nexus-download';
+  const MENU_DOWNLOAD_ALL = 'nexus-download-all';
+
+  function createBackground(options) {
+    const api = options.api;
+    const features = Object.assign({ downloads: false, cookies: false, webRequest: false }, options.features || {});
+    const nativeTarget = options.nativeAppId || P.HOST_NAME;
+    const ctx = { browser: options.browserKind, extensionVersion: safeManifestVersion() };
+    const action = api.action || api.browserAction;
+    const menus = api.contextMenus || api.menus;
+
+    const state = {
+      config: null,
+      configFetchedAt: 0,
+      configPromise: null,
+      appVersion: null,
+      lastContactOk: false,
+      media: new Map(), // tabId -> { pageURL, pageTitle, blobStream, items: [{url, mime, size, kind, source}] }
+      mediaTimers: new Map(),
+    };
+
+    function safeManifestVersion() {
+      try { return api.runtime.getManifest().version; } catch (_) { return undefined; }
+    }
+
+    // ---------------------------------------------------------------- native messaging
+
+    function withTimeout(promise, ms) {
+      let timer;
+      const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms); });
+      return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+    }
+
+    /** Sends one message to the app; resolves to a protocol response or null (unreachable/timeout). */
+    async function sendNative(message, timeoutMs) {
+      if (!message) return null;
+      try {
+        const response = await withTimeout(Promise.resolve(api.runtime.sendNativeMessage(nativeTarget, message)), timeoutMs);
+        const ok = P.isResponse(response) && (!response.requestId || response.requestId === message.requestId);
+        state.lastContactOk = ok && response.reason !== 'app-unavailable';
+        return ok ? response : null;
+      } catch (_) {
+        state.lastContactOk = false;
+        return null;
+      }
+    }
+
+    // ---------------------------------------------------------------- config & prefs
+
+    async function getPrefs() {
+      try {
+        return await api.storage.local.get(PREFS_DEFAULTS);
+      } catch (_) {
+        return Object.assign({}, PREFS_DEFAULTS);
+      }
+    }
+
+    async function refreshConfig() {
+      if (state.configPromise) return state.configPromise;
+      state.configPromise = (async () => {
+        const response = await sendNative(P.getConfig(ctx), AUTO_TIMEOUT_MS);
+        if (response && response.type === 'config') {
+          state.config = Pol.normalizeConfig(response.config);
+          state.configFetchedAt = Date.now();
+          try { await api.storage.local.set({ [CONFIG_KEY]: { config: state.config, fetchedAt: state.configFetchedAt } }); } catch (_) { /* storage optional */ }
+        } else if (!state.config) {
+          state.config = Pol.normalizeConfig(null);
+        }
+        return state.config;
+      })().finally(() => { state.configPromise = null; });
+      return state.configPromise;
+    }
+
+    /** Cached config; restored from storage after a service-worker restart, refreshed when stale. */
+    async function getConfig() {
+      if (!state.config) {
+        try {
+          const stored = (await api.storage.local.get(CONFIG_KEY))[CONFIG_KEY];
+          if (stored && stored.config) {
+            state.config = Pol.normalizeConfig(stored.config);
+            state.configFetchedAt = Number(stored.fetchedAt) || 0;
+          }
+        } catch (_) { /* storage optional */ }
+      }
+      if (!state.config || Date.now() - state.configFetchedAt > CONFIG_MAX_AGE_MS) {
+        if (state.config) {
+          refreshConfig();
+        } else {
+          await refreshConfig();
+        }
+      }
+      return state.config || Pol.normalizeConfig(null);
+    }
+
+    // ---------------------------------------------------------------- badge
+
+    async function flashBadge(text, color) {
+      if (!action || !action.setBadgeText) return;
+      const prefs = await getPrefs();
+      if (!prefs.nexusShowBadge) return;
+      try {
+        if (action.setBadgeBackgroundColor) await action.setBadgeBackgroundColor({ color: color || '#2563eb' });
+        await action.setBadgeText({ text });
+        setTimeout(() => { Promise.resolve(action.setBadgeText({ text: '' })).catch(() => {}); }, 2500);
+      } catch (_) { /* badge is cosmetic */ }
+    }
+
+    // ---------------------------------------------------------------- cookies
+
+    async function hasCookieAccess(url) {
+      if (!features.cookies || !api.permissions || !api.cookies) return false;
+      const origin = Pol.originPattern(url);
+      if (!origin) return false;
+      try {
+        return await api.permissions.contains({ permissions: ['cookies'], origins: [origin] });
+      } catch (_) {
+        return false;
+      }
+    }
+
+    async function cookiesFor(url, config) {
+      if (!config.acceptCookies || !(await hasCookieAccess(url))) return null;
+      try {
+        return P.cookieHeader(await api.cookies.getAll({ url }));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    // ---------------------------------------------------------------- requests to the app
+
+    function userAgentHeaders() {
+      const headers = {};
+      if (root.navigator && typeof root.navigator.userAgent === 'string') headers['User-Agent'] = root.navigator.userAgent;
+      if (root.navigator && typeof root.navigator.language === 'string') headers['Accept-Language'] = root.navigator.language;
+      return headers;
+    }
+
+    async function requestDownload(info, explicit) {
+      const config = await getConfig();
+      const headers = userAgentHeaders();
+      if (info.referrer) headers.Referer = info.referrer;
+      const message = P.download(ctx, {
+        url: info.url,
+        referrer: info.referrer,
+        pageURL: info.pageURL,
+        filename: info.filename ? Pol.basename(info.filename) : null,
+        mimeType: info.mime,
+        fileSize: info.fileSize,
+        headers,
+        cookies: await cookiesFor(info.url, config),
+        incognito: info.incognito === true,
+        explicit,
+      });
+      return sendNative(message, explicit ? EXPLICIT_TIMEOUT_MS : AUTO_TIMEOUT_MS);
+    }
+
+    async function requestBatch(urls, tab) {
+      const message = P.downloadBatch(ctx, {
+        urls,
+        referrer: tab && tab.url,
+        pageURL: tab && tab.url,
+        incognito: !!(tab && tab.incognito),
+      });
+      return sendNative(message, EXPLICIT_TIMEOUT_MS);
+    }
+
+    // ---------------------------------------------------------------- download takeover
+
+    async function onDownloadCreated(item) {
+      try {
+        if (!item || item.state !== 'in_progress' || item.byExtensionId) return;
+        const prefs = await getPrefs();
+        if (!prefs.nexusEnabled) return;
+        const config = await getConfig();
+        const info = {
+          url: item.finalUrl || item.url,
+          filename: item.filename,
+          mime: item.mime,
+          fileSize: Number(item.fileSize) > 0 ? item.fileSize : (Number(item.totalBytes) > 0 ? item.totalBytes : null),
+          referrer: item.referrer,
+          pageURL: item.referrer,
+          incognito: item.incognito === true,
+        };
+        if (!Pol.isEligibleDownload(info, config, { enabled: prefs.nexusEnabled })) return;
+        const response = await requestDownload(info, false);
+        if (!P.isAccepted(response)) return; // rejected / error / timeout: the browser keeps the download
+        try { await api.downloads.cancel(item.id); } catch (_) { /* may already be finished */ }
+        try { await api.downloads.erase({ id: item.id }); } catch (_) { /* best effort */ }
+        flashBadge('✓', '#16a34a');
+      } catch (_) {
+        // Never break the browser's own download on unexpected errors.
+      }
+    }
+
+    // ---------------------------------------------------------------- context menus
+
+    function registerContextMenus() {
+      if (!menus) return;
+      // The callback consumes runtime.lastError (e.g. a duplicate id after a restart).
+      const ignoreError = () => { void (api.runtime && api.runtime.lastError); };
+      const create = () => {
+        try {
+          menus.create({ id: MENU_DOWNLOAD, title: 'Download with Nexus', contexts: ['link', 'image', 'video', 'audio', 'page'] }, ignoreError);
+          menus.create({ id: MENU_DOWNLOAD_ALL, title: 'Download all links with Nexus', contexts: ['page', 'selection'] }, ignoreError);
+        } catch (_) { /* menus unavailable */ }
+      };
+      try {
+        const removed = menus.removeAll();
+        if (removed && typeof removed.then === 'function') removed.then(create, create); else create();
+      } catch (_) {
+        create();
+      }
+    }
+
+    async function collectLinks(tab) {
+      if (!tab || typeof tab.id !== 'number') return [];
+      try {
+        const reply = await api.tabs.sendMessage(tab.id, { cmd: 'nexus:collectLinks' });
+        return reply && Array.isArray(reply.links) ? reply.links : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    async function downloadAllLinks(tab) {
+      const config = await getConfig();
+      const urls = Pol.filterBatchLinks(await collectLinks(tab), config);
+      if (urls.length === 0) {
+        flashBadge('0', '#6b7280');
+        return { ok: false, count: 0, reason: 'no-links' };
+      }
+      const response = await requestBatch(urls, tab);
+      const ok = P.isAccepted(response);
+      flashBadge(ok ? String(urls.length) : '!', ok ? '#16a34a' : '#dc2626');
+      return { ok, count: urls.length, reason: response ? response.reason || response.type : 'app-unavailable' };
+    }
+
+    async function onContextMenuClicked(info, tab) {
+      if (info.menuItemId === MENU_DOWNLOAD_ALL) {
+        await downloadAllLinks(tab);
+        return;
+      }
+      if (info.menuItemId !== MENU_DOWNLOAD) return;
+      const url = info.linkUrl || info.srcUrl || info.pageUrl;
+      if (!Pol.isCapturableURL(url)) {
+        flashBadge('!', '#dc2626');
+        return;
+      }
+      const response = await requestDownload({
+        url,
+        referrer: info.pageUrl,
+        pageURL: info.pageUrl,
+        incognito: !!(tab && tab.incognito),
+      }, true);
+      const ok = P.isAccepted(response);
+      flashBadge(ok ? '✓' : '!', ok ? '#16a34a' : '#dc2626');
+    }
+
+    // ---------------------------------------------------------------- media detection
+
+    function mediaEntry(tabId) {
+      let entry = state.media.get(tabId);
+      if (!entry) {
+        entry = { pageURL: null, pageTitle: null, blobStream: false, items: [] };
+        state.media.set(tabId, entry);
+      }
+      return entry;
+    }
+
+    async function addMediaCandidates(tabId, candidates, page) {
+      if (typeof tabId !== 'number' || tabId < 0) return;
+      const config = await getConfig();
+      if (!config.detectMedia) return;
+      const entry = mediaEntry(tabId);
+      if (page) {
+        if (page.pageURL) entry.pageURL = page.pageURL;
+        if (page.pageTitle) entry.pageTitle = page.pageTitle;
+        if (page.blobStream) entry.blobStream = true;
+      }
+      let added = 0;
+      for (const c of candidates || []) {
+        if (!c || !Pol.isCapturableURL(c.url)) continue;
+        const kind = Pol.mediaKind(c.url, c.mime) || (c.source === 'element' ? 'directVideo' : '');
+        if (!kind) continue;
+        const existing = entry.items.find((m) => m.url === c.url);
+        if (existing) {
+          if (!existing.size && c.size) existing.size = c.size;
+          continue;
+        }
+        entry.items.unshift({ url: c.url, mime: c.mime || null, size: Number(c.size) > 0 ? Number(c.size) : null, kind, source: c.source || 'network' });
+        added += 1;
+      }
+      if (entry.items.length > MEDIA_PER_TAB) entry.items.length = MEDIA_PER_TAB;
+      if (added > 0) {
+        updateMediaBadge(tabId, entry.items.length);
+        scheduleMediaReport(tabId);
+      }
+    }
+
+    function updateMediaBadge(tabId, count) {
+      if (!action || !action.setBadgeText) return;
+      try {
+        Promise.resolve(action.setBadgeText({ tabId, text: count > 0 ? String(count) : '' })).catch(() => {});
+      } catch (_) { /* cosmetic */ }
+    }
+
+    /** Reports a tab's candidates to the app (debounced) so they appear in its media list. */
+    function scheduleMediaReport(tabId) {
+      if (options.reportMediaToApp === false) return;
+      clearTimeout(state.mediaTimers.get(tabId));
+      state.mediaTimers.set(tabId, setTimeout(async () => {
+        state.mediaTimers.delete(tabId);
+        const entry = state.media.get(tabId);
+        if (!entry || entry.items.length === 0) return;
+        await sendNative(P.media(ctx, {
+          pageURL: entry.pageURL,
+          pageTitle: entry.pageTitle,
+          candidates: entry.items.map((m) => ({ url: m.url, mime: m.mime, size: m.size })),
+        }), AUTO_TIMEOUT_MS);
+      }, MEDIA_REPORT_DELAY_MS));
+    }
+
+    function clearTabMedia(tabId) {
+      state.media.delete(tabId);
+      clearTimeout(state.mediaTimers.get(tabId));
+      state.mediaTimers.delete(tabId);
+      updateMediaBadge(tabId, 0);
+    }
+
+    function onHeadersReceived(details) {
+      if (!details || details.tabId < 0) return;
+      let contentType = '';
+      let size = null;
+      for (const h of details.responseHeaders || []) {
+        const name = (h.name || '').toLowerCase();
+        if (name === 'content-type') contentType = h.value || '';
+        if (name === 'content-length') size = Number(h.value) || null;
+      }
+      if (!Pol.isMediaResponse(details.url, contentType)) return;
+      addMediaCandidates(details.tabId, [{ url: details.url, mime: Pol.mimeEssence(contentType) || null, size, source: 'network' }], null);
+    }
+
+    // ---------------------------------------------------------------- runtime messages
+
+    async function activeTab() {
+      try {
+        const tabs = await api.tabs.query({ active: true, currentWindow: true });
+        return tabs && tabs[0];
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function handleCommand(msg, sender) {
+      switch (msg.cmd) {
+        case 'nexus:contentHello': {
+          const config = await getConfig();
+          return { detectMedia: config.detectMedia === true };
+        }
+        case 'nexus:mediaFound': {
+          const tabId = sender && sender.tab ? sender.tab.id : -1;
+          await addMediaCandidates(tabId, (msg.candidates || []).map((c) => Object.assign({}, c, { source: 'element' })), {
+            pageURL: sender && sender.tab ? sender.tab.url : null,
+            pageTitle: typeof msg.pageTitle === 'string' ? msg.pageTitle.slice(0, 300) : null,
+            blobStream: msg.blobStream === true,
+          });
+          return { ok: true };
+        }
+        case 'nexus:status': {
+          const prefs = await getPrefs();
+          const pong = await sendNative(P.ping(ctx), AUTO_TIMEOUT_MS);
+          const connected = !!pong && pong.type === 'pong';
+          if (connected) state.appVersion = pong.appVersion;
+          const config = connected ? await refreshConfig() : await getConfig();
+          return {
+            connected,
+            appVersion: connected ? pong.appVersion : null,
+            config,
+            prefs,
+            browser: ctx.browser,
+            features,
+          };
+        }
+        case 'nexus:setEnabled': {
+          await api.storage.local.set({ nexusEnabled: msg.enabled === true });
+          return { ok: true };
+        }
+        case 'nexus:setShowBadge': {
+          await api.storage.local.set({ nexusShowBadge: msg.enabled === true });
+          return { ok: true };
+        }
+        case 'nexus:getMedia': {
+          const tabId = typeof msg.tabId === 'number' ? msg.tabId : ((await activeTab()) || {}).id;
+          const entry = state.media.get(tabId);
+          return entry ? { items: entry.items.slice(), blobStream: entry.blobStream, pageTitle: entry.pageTitle } : { items: [], blobStream: false };
+        }
+        case 'nexus:downloadMedia': {
+          const tabId = typeof msg.tabId === 'number' ? msg.tabId : -1;
+          const entry = state.media.get(tabId);
+          const item = entry && entry.items.find((m) => m.url === msg.url);
+          if (!item) return { ok: false, reason: 'unknown-media' };
+          const response = await requestDownload({ url: item.url, mime: item.mime, fileSize: item.size, referrer: entry.pageURL, pageURL: entry.pageURL }, true);
+          return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
+        }
+        case 'nexus:sendUrl': {
+          if (!Pol.isCapturableURL(msg.url)) return { ok: false, reason: 'invalid' };
+          const response = await requestDownload({ url: msg.url, referrer: msg.referrer, pageURL: msg.pageURL, incognito: msg.incognito === true }, true);
+          return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
+        }
+        case 'nexus:downloadAllLinks': {
+          const tab = typeof msg.tabId === 'number' ? await api.tabs.get(msg.tabId) : await activeTab();
+          return downloadAllLinks(tab);
+        }
+        case 'nexus:openApp': {
+          const response = await sendNative(P.openApp(ctx), EXPLICIT_TIMEOUT_MS);
+          return { ok: P.isAccepted(response) };
+        }
+        default:
+          return { ok: false, reason: 'unknown-command' };
+      }
+    }
+
+    function onRuntimeMessage(msg, sender, sendResponse) {
+      if (!msg || typeof msg.cmd !== 'string' || !msg.cmd.startsWith('nexus:')) return false;
+      if (sender && sender.id && api.runtime.id && sender.id !== api.runtime.id) return false;
+      handleCommand(msg, sender).then(sendResponse, () => sendResponse({ ok: false, reason: 'error' }));
+      return true; // keep the channel open for the async response
+    }
+
+    // ---------------------------------------------------------------- start
+
+    function start() {
+      if (features.downloads && api.downloads && api.downloads.onCreated) {
+        api.downloads.onCreated.addListener(onDownloadCreated);
+      }
+      if (menus && menus.onClicked) menus.onClicked.addListener((info, tab) => { onContextMenuClicked(info, tab); });
+      api.runtime.onMessage.addListener(onRuntimeMessage);
+      if (api.runtime.onStartup) api.runtime.onStartup.addListener(() => { refreshConfig(); });
+      if (api.tabs && api.tabs.onRemoved) api.tabs.onRemoved.addListener((tabId) => clearTabMedia(tabId));
+      if (api.tabs && api.tabs.onUpdated) {
+        api.tabs.onUpdated.addListener((tabId, change) => { if (change && change.status === 'loading' && change.url) clearTabMedia(tabId); });
+      }
+      if (features.webRequest && api.webRequest && api.webRequest.onHeadersReceived) {
+        try {
+          api.webRequest.onHeadersReceived.addListener(onHeadersReceived,
+            { urls: ['http://*/*', 'https://*/*'], types: ['media', 'xmlhttprequest', 'other'] }, ['responseHeaders']);
+        } catch (_) { /* host permission not granted: network detection stays off */ }
+      }
+      if (api.alarms) {
+        api.alarms.onAlarm.addListener((alarm) => { if (alarm && alarm.name === ALARM_NAME) refreshConfig(); });
+        try { api.alarms.create(ALARM_NAME, { periodInMinutes: 1 }); } catch (_) { /* alarms optional */ }
+      } else if (options.pollConfig !== false) {
+        setInterval(refreshConfig, CONFIG_MAX_AGE_MS);
+      }
+      // Runs on install, browser startup and every service-worker/event-page wake-up;
+      // removeAll() + create() keeps exactly one copy of each menu item.
+      registerContextMenus();
+      getConfig(); // cached across wake-ups; refreshed when older than 60 s
+    }
+
+    return { start, handleCommand, onDownloadCreated, getConfig, refreshConfig, sendNative };
+  }
+
+  root.NexusBackground = Object.freeze({ createBackground });
+})(typeof globalThis !== 'undefined' ? globalThis : this);
