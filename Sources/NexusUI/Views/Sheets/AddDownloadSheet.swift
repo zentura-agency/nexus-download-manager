@@ -27,7 +27,7 @@ struct AddDownloadSheet: View {
                             Text(vm.destinationEdited ? vm.destination : automaticDestination)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
-                                .foregroundStyle(Palette.secondaryLabel)
+                                .foregroundStyle(Palette.dialogSecondaryText)
                         }
                         Button("Choose…") { Task { await vm.chooseDestination() } }
                     }
@@ -59,7 +59,7 @@ struct AddDownloadSheet: View {
                             .textContentType(.password)
                         Text("Credentials are stored in the Keychain only.")
                             .font(Typography.caption)
-                            .foregroundStyle(Palette.secondaryLabel)
+                            .foregroundStyle(Palette.dialogSecondaryText)
                     }
                 }
             }
@@ -118,7 +118,7 @@ struct AddDownloadSheet: View {
                     Label("Clipboard contains a link", systemImage: "doc.on.clipboard")
                         .font(Typography.caption)
                     Text(clip).font(Typography.caption).lineLimit(1).truncationMode(.middle)
-                        .foregroundStyle(Palette.secondaryLabel)
+                        .foregroundStyle(Palette.dialogSecondaryText)
                     Spacer()
                     Button("Use") { vm.useClipboardURL() }
                 }
@@ -162,7 +162,7 @@ struct AddDownloadSheet: View {
                 Label(info.acceptsRanges ? "Resumable" : "Not resumable",
                       systemImage: info.acceptsRanges ? "checkmark.circle" : "xmark.circle")
                     .foregroundStyle(info.acceptsRanges ? StatusTone.success.color : StatusTone.warning.color)
-                if let mime = info.mimeType { Text(mime).foregroundStyle(Palette.secondaryLabel) }
+                if let mime = info.mimeType { Text(mime).foregroundStyle(Palette.dialogSecondaryText) }
             }
             .font(Typography.caption)
         }

@@ -54,6 +54,22 @@ struct DesignSystemTests {
         #expect(Self.luminance(darkColor) > Self.luminance(lightColor), "dark-mode tones are lighter for contrast")
     }
 
+    @Test("Dialog secondary text meets WCAG AA on light and dark backgrounds (L3)")
+    func dialogSecondaryText() {
+        let (light, dark) = Palette.dialogSecondaryTextHex
+        for bg: UInt32 in [0xFFFFFF, 0xFBFBFB, 0xF5F5F5, 0xECECEC] {
+            let ratio = Self.contrast(NSColor.fromHex(light), NSColor.fromHex(bg))
+            #expect(ratio >= 4.5, "light on #\(String(bg, radix: 16)): \(ratio)")
+        }
+        for bg: UInt32 in [0x1E1E1E, 0x282828, 0x2A2A2A, 0x323232] {
+            let ratio = Self.contrast(NSColor.fromHex(dark), NSColor.fromHex(bg))
+            #expect(ratio >= 4.5, "dark on #\(String(bg, radix: 16)): \(ratio)")
+        }
+        let l = Self.resolve(Palette.dialogSecondaryTextNS, dark: false), d = Self.resolve(Palette.dialogSecondaryTextNS, dark: true)
+        #expect(abs(Self.luminance(l) - Self.luminance(NSColor.fromHex(light))) < 0.001)
+        #expect(abs(Self.luminance(d) - Self.luminance(NSColor.fromHex(dark))) < 0.001)
+    }
+
     @Test("Every download and torrent state has a tone and symbol")
     func stateTones() {
         for s in NexusCoreStatuses.download { #expect(!s.symbolName.isEmpty) }

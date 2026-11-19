@@ -30,13 +30,13 @@ struct CategoryEditorSheet: View {
                 if !draft.extensions.isEmpty {
                     Text(draft.extensions.map { ".\($0)" }.joined(separator: " "))
                         .font(Typography.monoCaption)
-                        .foregroundStyle(Palette.secondaryLabel)
+                        .foregroundStyle(Palette.dialogSecondaryText)
                 }
                 HStack {
                     LabeledContent("Folder") {
                         Text(draft.directory ?? "Default folder / \(draft.name.isEmpty ? "Name" : draft.name)")
                             .lineLimit(1).truncationMode(.middle)
-                            .foregroundStyle(Palette.secondaryLabel)
+                            .foregroundStyle(Palette.dialogSecondaryText)
                     }
                     Button("Choose…") {
                         Task {

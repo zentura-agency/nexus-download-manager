@@ -47,4 +47,16 @@ enum Palette {
     static let separator = Color(nsColor: .separatorColor)
     static let track = Color(nsColor: .quaternaryLabelColor)
     static let selectedContent = Color(nsColor: .selectedContentBackgroundColor)
+
+    /// L3: secondary text in dialogs (paths, hints, notes). The system
+    /// secondaryLabelColor is 50 % black/white, measured live at ~3.1:1 on a light form row;
+    /// these values stay at or above 4.5:1 (WCAG AA) on every window and control background
+    /// (verified in `DesignSystemTests`). Not for selectable rows: unlike the system color it does
+    /// not invert on the selection highlight.
+    static let dialogSecondaryTextHex: (light: UInt32, dark: UInt32) = (0x666666, 0x9E9E9E)
+    static let dialogSecondaryTextNS = NSColor(name: NSColor.Name("nexus.dialogSecondaryText")) { appearance in
+        let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return NSColor.fromHex(dark ? dialogSecondaryTextHex.dark : dialogSecondaryTextHex.light)
+    }
+    static let dialogSecondaryText = Color(nsColor: dialogSecondaryTextNS)
 }
