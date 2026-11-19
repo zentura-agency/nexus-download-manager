@@ -105,7 +105,13 @@ struct AddDownloadSheet: View {
     private var urlSection: some View {
         Section {
             TextField("URL", text: $vm.urlText, prompt: Text("https://example.com/file.zip"))
-                .onSubmit { vm.applyURLDerivedDefaults() }
+                .onSubmit {
+                    vm.applyURLDerivedDefaults()
+                    // K5: in the browser pop-up the URL is already filled in, so Return means
+                    // "Download" (the field would otherwise swallow it). Typing a new URL by
+                    // hand (⌘N) keeps Return as "fill in the name".
+                    if vm.returnSubmitsFromURLField { submit(allowDuplicate: vm.duplicateMessage != nil) }
+                }
                 .accessibilityHint("The address of the file to download")
             if let clip = vm.clipboardURL {
                 HStack {

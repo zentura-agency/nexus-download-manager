@@ -43,6 +43,7 @@ final class AddDownloadViewModel {
     let capturedCookies: String?
     let source: DownloadSource
     let probeOnOpen: Bool
+    private let initialURLText: String
     let forceAllowDuplicate: Bool
 
     init(model: AppModel, prefill: AddDownloadPrefill) {
@@ -51,6 +52,7 @@ final class AddDownloadViewModel {
         self.capturedCookies = prefill.cookies
         self.source = prefill.source
         self.probeOnOpen = prefill.probeOnOpen
+        self.initialURLText = prefill.url
         self.forceAllowDuplicate = prefill.allowDuplicate
         self.urlText = prefill.url
         self.referrer = prefill.referrer
@@ -89,6 +91,9 @@ final class AddDownloadViewModel {
     }
 
     var canSubmit: Bool { problems.isEmpty && !isSubmitting }
+
+    /// K5: Return in the URL field submits when the URL came from a browser and is unchanged.
+    var returnSubmitsFromURLField: Bool { probeOnOpen && urlText == initialURLText && canSubmit }
     var isProbing: Bool { probeState == .probing }
 
     /// Category the engine will pick when `categoryID` is automatic.

@@ -297,3 +297,20 @@ struct DetailsPanelLayoutTests {
     }
 }
 
+
+@Suite("Return in the browser pop-up's URL field (K5)")
+@MainActor
+struct ReturnSubmitsTests {
+    @Test func onlyForUnchangedBrowserURLs() async throws {
+        let env = try TestEnvironment.make()
+        let model = await env.startedModel()
+        defer { model.stop() }
+        let browser = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(
+            url: "https://files.example.com/a.zip", referrer: nil, fileName: nil, source: .browser, probeOnOpen: true))
+        #expect(browser.returnSubmitsFromURLField)
+        browser.urlText = "https://files.example.com/b.zip"
+        #expect(!browser.returnSubmitsFromURLField, "edited URL: Return only fills in the name")
+        let manual = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: "https://files.example.com/a.zip"))
+        #expect(!manual.returnSubmitsFromURLField, "⌘N dialog unchanged")
+    }
+}
