@@ -1,0 +1,48 @@
+Safari Web Extension — build notes for the release script
+==========================================================
+
+The Safari extension is an app extension bundle embedded in the app:
+
+  NexusDownloadManager.app/Contents/PlugIns/NexusSafariExtension.appex/
+    Contents/Info.plist                  <- BrowserExtensions/safari/Handler/Info.plist
+    Contents/MacOS/NexusSafariExtension  <- compiled handler (below)
+    Contents/Resources/                  <- contents of BrowserExtensions/dist/safari/
+                                            (manifest.json, *.js, *.html, *.css, icons/)
+
+1. Assemble the web extension resources:
+
+   BrowserExtensions/build-extensions.sh
+
+2. Compile the native handler (verified with Swift 6.4.2, Command Line Tools, arm64).
+   NOTE: swiftc's own "-e" means "evaluate"; the entry point must be passed to the linker:
+
+   swiftc -parse-as-library -application-extension -module-name NexusSafariExtension \
+     -target arm64-apple-macos14.0 -swift-version 6 -O \
+     -framework SafariServices -framework AppKit \
+     -Xlinker -e -Xlinker _NSExtensionMain \
+     -o "$APPEX/Contents/MacOS/NexusSafariExtension" \
+     BrowserExtensions/safari/Handler/SafariWebExtensionHandler.swift
+
+   Quick compile check used during development:
+
+   swiftc -parse-as-library -application-extension -module-name NexusSafariExtension \
+     -target arm64-apple-macos14.0 -swift-version 6 -framework SafariServices -framework AppKit \
+     -Xlinker -e -Xlinker _NSExtensionMain -o /tmp/nexus-safari-check \
+     BrowserExtensions/safari/Handler/SafariWebExtensionHandler.swift
+
+3. Sign the extension (sandboxed) before signing the app:
+
+   codesign --force --options runtime --timestamp --sign "$IDENTITY" \
+     --entitlements BrowserExtensions/safari/Handler/Extension.entitlements \
+     "$APP/Contents/PlugIns/NexusSafariExtension.appex"
+
+   (Ad-hoc signing with --sign - works for local testing; Safari then requires
+   Develop > Allow Unsigned Extensions.)
+
+4. The app must register the "nexusdm" URL scheme (CFBundleURLTypes) — the handler
+   forwards requests by opening nexusdm://add?url=…&referrer=…&page=…&filename=…&browser=safari
+   (several url= parameters for "Download all links") and nexusdm://open, which the app
+   passes to BrowserIntegrationManager.handle(urlSchemeRequest:).
+
+Principal class: the handler is exported to Objective-C as "SafariWebExtensionHandler"
+(@objc name), matching NSExtensionPrincipalClass in Info.plist regardless of module name.

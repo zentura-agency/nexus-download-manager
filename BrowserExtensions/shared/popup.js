@@ -1,0 +1,182 @@
+/* Nexus Download Manager — toolbar popup. */
+(function () {
+  'use strict';
+
+  const api = (typeof browser !== 'undefined' && browser.runtime) ? browser : chrome;
+  const Pol = globalThis.NexusPolicy;
+  const COOKIE_PERMISSIONS = { permissions: ['cookies'], origins: ['http://*/*', 'https://*/*'] };
+
+  const $ = (id) => document.getElementById(id);
+  let currentTab = null;
+  let status = null;
+
+  function command(cmd, extra) {
+    return Promise.resolve(api.runtime.sendMessage(Object.assign({ cmd }, extra || {})))
+      .catch(() => ({ ok: false, reason: 'error' }));
+  }
+
+  function showMessage(text, ok) {
+    const el = $('message');
+    el.textContent = text;
+    el.className = 'message ' + (ok ? 'ok' : 'bad');
+    el.hidden = false;
+  }
+
+  function reasonText(reason) {
+    switch (reason) {
+      case 'app-unavailable': return 'Nexus is not running. The browser will handle downloads.';
+      case 'disabled': return 'Integration is turned off for this browser in Nexus.';
+      case 'excluded': return 'This download is excluded by your Nexus filters.';
+      case 'invalid': return 'This link cannot be downloaded by Nexus.';
+      case 'no-links': return 'No downloadable links found on this page.';
+      default: return 'Nexus could not take this download.';
+    }
+  }
+
+  function formatSize(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let v = n;
+    let i = 0;
+    while (v >= 1000 && i < units.length - 1) { v /= 1000; i += 1; }
+    return (i === 0 ? v : v.toFixed(1)) + ' ' + units[i];
+  }
+
+  function kindLabel(kind) {
+    return { hls: 'HLS stream', dash: 'DASH stream', directAudio: 'Audio', directVideo: 'Video' }[kind] || 'Media';
+  }
+
+  function mediaName(url) {
+    try {
+      const u = new URL(url);
+      const last = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || u.hostname);
+      return last.length > 60 ? last.slice(0, 57) + '…' : last;
+    } catch (_) {
+      return url;
+    }
+  }
+
+  function renderStatus() {
+    const el = $('status');
+    if (status && status.connected) {
+      el.textContent = 'Connected' + (status.appVersion ? ' · v' + status.appVersion : '');
+      el.className = 'status ok';
+    } else {
+      el.textContent = 'Nexus not running';
+      el.className = 'status bad';
+    }
+    const toggle = $('capture-toggle');
+    const supportsCapture = !!(status && status.features && status.features.downloads);
+    toggle.checked = !!(status && status.prefs && status.prefs.nexusEnabled);
+    toggle.disabled = !supportsCapture;
+    if (!supportsCapture) {
+      $('capture-hint').textContent = 'This browser cannot hand over downloads. Use the context menu or the buttons below.';
+    } else if (status && status.config && status.connected && !status.config.captureEnabled) {
+      $('capture-hint').textContent = 'Capture is turned off in Nexus settings.';
+    } else if (status && status.config && status.connected && !status.config.enabled) {
+      $('capture-hint').textContent = 'This browser is disabled in Nexus settings.';
+    }
+    $('cookie-card').hidden = !(status && status.features && status.features.cookies && api.permissions);
+    try { $('version').textContent = 'Extension ' + api.runtime.getManifest().version; } catch (_) { /* ignore */ }
+  }
+
+  async function renderCookieState() {
+    if ($('cookie-card').hidden) return;
+    let granted = false;
+    try { granted = await api.permissions.contains(COOKIE_PERMISSIONS); } catch (_) { granted = false; }
+    $('cookie-button').textContent = granted ? 'Revoke' : 'Allow';
+    $('cookie-button').dataset.granted = granted ? '1' : '0';
+    $('cookie-hint').textContent = granted
+      ? 'Cookies for the download site are sent with downloads you hand to Nexus.'
+      : 'Forward cookies so Nexus can download files that need your login.';
+  }
+
+  async function renderMedia() {
+    const reply = currentTab ? await command('nexus:getMedia', { tabId: currentTab.id }) : { items: [] };
+    const items = (reply && Array.isArray(reply.items)) ? reply.items : [];
+    const list = $('media-list');
+    list.textContent = '';
+    $('media-count').textContent = String(items.length);
+    $('media-empty').hidden = items.length > 0;
+    $('media-stream-note').hidden = !(reply && reply.blobStream && items.length === 0);
+    for (const item of items) {
+      const li = document.createElement('li');
+      const text = document.createElement('div');
+      text.className = 'name';
+      text.title = item.url;
+      text.textContent = mediaName(item.url);
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = [kindLabel(item.kind), formatSize(item.size)].filter(Boolean).join(' · ');
+      text.appendChild(meta);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'small';
+      button.textContent = 'Download';
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        const result = await command('nexus:downloadMedia', { tabId: currentTab.id, url: item.url });
+        showMessage(result.ok ? 'Sent to Nexus.' : reasonText(result.reason), result.ok);
+        button.disabled = false;
+      });
+      li.appendChild(text);
+      li.appendChild(button);
+      list.appendChild(li);
+    }
+  }
+
+  async function init() {
+    try {
+      const tabs = await api.tabs.query({ active: true, currentWindow: true });
+      currentTab = tabs && tabs[0] ? tabs[0] : null;
+    } catch (_) {
+      currentTab = null;
+    }
+    const pageOK = !!(currentTab && Pol.isCapturableURL(currentTab.url));
+    $('send-page').disabled = !pageOK;
+    $('download-all').disabled = !currentTab;
+
+    status = await command('nexus:status');
+    renderStatus();
+    renderCookieState();
+    renderMedia();
+  }
+
+  $('capture-toggle').addEventListener('change', async (event) => {
+    await command('nexus:setEnabled', { enabled: event.target.checked });
+  });
+
+  $('send-page').addEventListener('click', async () => {
+    if (!currentTab) return;
+    const result = await command('nexus:sendUrl', {
+      url: currentTab.url, referrer: currentTab.url, pageURL: currentTab.url, incognito: !!currentTab.incognito,
+    });
+    showMessage(result.ok ? 'Sent to Nexus.' : reasonText(result.reason), result.ok);
+  });
+
+  $('download-all').addEventListener('click', async () => {
+    if (!currentTab) return;
+    const result = await command('nexus:downloadAllLinks', { tabId: currentTab.id });
+    showMessage(result.ok ? 'Sent ' + result.count + ' link(s) to Nexus.' : reasonText(result.reason), result.ok);
+  });
+
+  $('open-app').addEventListener('click', async () => {
+    const result = await command('nexus:openApp');
+    if (!result.ok) showMessage(reasonText('app-unavailable'), false);
+  });
+
+  // permissions.request must run directly in the click handler (user gesture).
+  $('cookie-button').addEventListener('click', () => {
+    const granted = $('cookie-button').dataset.granted === '1';
+    const request = granted ? api.permissions.remove(COOKIE_PERMISSIONS) : api.permissions.request(COOKIE_PERMISSIONS);
+    Promise.resolve(request).then(renderCookieState, renderCookieState);
+  });
+
+  $('options-link').addEventListener('click', (event) => {
+    event.preventDefault();
+    if (api.runtime.openOptionsPage) api.runtime.openOptionsPage();
+  });
+
+  init();
+})();

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>Nexus Download Manager</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">&#8595;</span>
+      <span>Nexus</span>
+    </div>
+    <span id="status" class="status" role="status">Checking&hellip;</span>
+  </header>
+
+  <section class="card">
+    <label class="row toggle">
+      <span>
+        <strong>Capture downloads</strong>
+        <small id="capture-hint">Hand matching downloads to Nexus</small>
+      </span>
+      <input id="capture-toggle" type="checkbox" role="switch">
+    </label>
+  </section>
+
+  <section class="card actions">
+    <button id="send-page" type="button">Send this page to Nexus</button>
+    <button id="download-all" type="button">Download all links</button>
+    <button id="open-app" type="button" class="secondary">Open Nexus</button>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <strong>Media on this page</strong>
+      <span id="media-count" class="pill">0</span>
+    </div>
+    <p id="media-empty" class="muted">No downloadable media detected yet. Start playback if the player loads on demand.</p>
+    <p id="media-stream-note" class="muted" hidden>This page plays a protected or script-assembled stream; only direct media URLs can be sent.</p>
+    <ul id="media-list" class="media"></ul>
+  </section>
+
+  <section id="cookie-card" class="card" hidden>
+    <div class="row">
+      <span>
+        <strong>Signed-in downloads</strong>
+        <small id="cookie-hint">Forward cookies so Nexus can download files that need your login.</small>
+      </span>
+      <button id="cookie-button" type="button" class="secondary small">Allow</button>
+    </div>
+  </section>
+
+  <p id="message" class="message" role="alert" hidden></p>
+
+  <footer class="footer">
+    <a id="options-link" href="#">Settings</a>
+    <span id="version" class="muted"></span>
+  </footer>
+
+  <script src="policy.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

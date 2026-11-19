@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>Nexus Download Manager — Settings</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body class="page">
+  <h1>Nexus Download Manager</h1>
+
+  <section class="card">
+    <h2>Connection</h2>
+    <div class="row">
+      <span id="connection" class="status">Checking&hellip;</span>
+      <button id="test" type="button" class="secondary small">Test again</button>
+    </div>
+    <p class="muted">The extension talks to the Nexus app on this Mac. If the app is not running, the browser keeps handling downloads itself.</p>
+  </section>
+
+  <section class="card">
+    <h2>Downloads</h2>
+    <label class="row toggle">
+      <span>
+        <strong>Capture downloads in this browser</strong>
+        <small id="capture-note">Matching downloads are handed to Nexus; everything else stays in the browser.</small>
+      </span>
+      <input id="enabled" type="checkbox" role="switch">
+    </label>
+    <label class="row toggle">
+      <span>
+        <strong>Show badge on the toolbar button</strong>
+        <small>Briefly shows a check mark when Nexus takes a download.</small>
+      </span>
+      <input id="badge" type="checkbox" role="switch">
+    </label>
+    <p class="muted">File types, excluded sites and the minimum size are configured in Nexus &rarr; Settings &rarr; Browser.</p>
+    <p id="filters" class="muted"></p>
+  </section>
+
+  <section id="cookie-section" class="card" hidden>
+    <h2>Signed-in downloads</h2>
+    <div class="row">
+      <span>
+        <strong>Forward cookies</strong>
+        <small id="cookie-state">Off. Downloads that need your login may fail in Nexus.</small>
+      </span>
+      <button id="cookie-button" type="button" class="secondary small">Allow</button>
+    </div>
+    <p class="muted">When allowed, the cookies of the download&rsquo;s site are sent to Nexus with that download only. They are never sent anywhere else, and Nexus stores them only in your Keychain.</p>
+  </section>
+
+  <script src="policy.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
