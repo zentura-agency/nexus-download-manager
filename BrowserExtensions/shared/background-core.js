@@ -369,6 +369,28 @@
       return entry;
     }
 
+    /**
+     * Reads an HLS playlist the page already loaded (same URL, the user's own session) to learn
+     * whether it is a master (lists qualities) or a single-quality playlist (B20). Bounded: one
+     * attempt, 4 s, 256 KB. Never follows into segments; never retried.
+     */
+    async function classifyPlaylist(tabId, item) {
+      item.hlsRole = '';
+      let role = '';
+      try {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = setTimeout(() => ctrl && ctrl.abort(), 4000);
+        const res = await fetch(item.url, { credentials: 'include', cache: 'force-cache', signal: ctrl ? ctrl.signal : undefined });
+        clearTimeout(timer);
+        if (res && res.ok) {
+          const text = await res.text();
+          role = Pol.hlsPlaylistRole(text.length > 262144 ? text.slice(0, 262144) : text);
+        }
+      } catch (_) { /* unknown role: keep listing it */ }
+      item.hlsRole = role;
+      if (role) persistMedia(tabId);
+    }
+
     async function addMediaCandidates(tabId, candidates, page) {
       if (typeof tabId !== 'number' || tabId < 0) return;
       const config = await getConfig();
@@ -395,6 +417,7 @@
         added += 1;
       }
       if (entry.items.length > MEDIA_PER_TAB) entry.items = Pol.trimMediaItems(entry.items, MEDIA_PER_TAB);
+      for (const item of entry.items) if (item.kind === 'hls' && item.hlsRole === undefined) classifyPlaylist(tabId, item);
       if (added > 0 || page) persistMedia(tabId);
       if (added > 0) {
         updateMediaBadge(tabId, entry.items.length);

@@ -352,3 +352,16 @@ test('B19: dragged button stays on screen; the main player is the largest video'
   assert.equal(Policy.primaryMediaIndex(rects, ['video', 'video', 'audio'], 1400, 1000), 1);
   assert.equal(Policy.primaryMediaIndex([], [], 1400, 1000), -1);
 });
+
+test('B20: single-quality playlists are folded into the master by their content, not their names', () => {
+  assert.equal(Policy.hlsPlaylistRole('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nurl_0/a.m3u8\n'), 'master');
+  assert.equal(Policy.hlsPlaylistRole('#EXTM3U\n#EXTINF:10,\nseg1.ts\n#EXT-X-ENDLIST\n'), 'media');
+  assert.equal(Policy.hlsPlaylistRole('<html>'), '');
+  const master = { url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', kind: 'hls', hlsRole: 'master' };
+  const hd = { url: 'https://test-streams.mux.dev/x36xhzz/url_0/193039199_mp4_h264_aac_hd_7.m3u8', kind: 'hls', hlsRole: 'media' };
+  const ld = { url: 'https://test-streams.mux.dev/x36xhzz/url_2/193039199_mp4_h264_aac_ld_7.m3u8', kind: 'hls', hlsRole: 'media' };
+  assert.deepEqual(Policy.collapseStreamVariants([hd, ld, master]).map((i) => i.url), [master.url]);
+  assert.equal(Policy.collapseStreamVariants([hd, ld]).length, 2, 'no master: keep them');
+  assert.equal(Policy.mediaItemLabel(hd).title, 'Video stream (one quality)');
+  assert.notEqual(Policy.mediaItemLabel(hd).detail, Policy.mediaItemLabel(ld).detail, 'distinguishable');
+});

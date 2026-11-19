@@ -521,6 +521,9 @@
     const audio = kind === 'directAudio';
     const badge = audio ? 'AUDIO' : 'VIDEO';
     const quality = qualityHint(item && item.url);
+    if (kind === 'hls' && item.hlsRole === 'media' && !quality) {
+      return { badge, title: 'Video stream (one quality)', detail: 'Streaming video \u00b7 ' + overlayItemName(item) };
+    }
     if (kind === 'hls' || kind === 'dash') {
       return { badge, title: quality ? quality + ' video' : 'Video – choose quality',
         detail: quality ? 'Streaming video, this quality only' : 'Streaming video · all qualities' };
@@ -535,8 +538,18 @@
    * Folds per-quality HLS playlists into their master: when a stream without a quality in its
    * name (the master) is listed, the "-1080p" / "-360p" playlists next to it are the same video.
    */
+  /** 'master' when an HLS playlist lists qualities (#EXT-X-STREAM-INF), 'media' for one quality, '' if unknown. */
+  function hlsPlaylistRole(text) {
+    if (typeof text !== 'string' || !/^\s*#EXTM3U/.test(text)) return '';
+    if (/#EXT-X-STREAM-INF/.test(text)) return 'master';
+    return /#EXTINF/.test(text) ? 'media' : '';
+  }
+
   function collapseStreamVariants(items) {
-    const list = Array.isArray(items) ? items : [];
+    let list = Array.isArray(items) ? items : [];
+    // Known roles (the playlist was read): a master lists every quality, so its single-quality
+    // playlists are the same video and are not listed again.
+    if (list.some((i) => i && i.hlsRole === 'master')) list = list.filter((i) => !(i && i.hlsRole === 'media'));
     const dir = (url) => { const u = parseURL(url); return u ? u.host + u.pathname.replace(/[^/]*$/, '') : ''; };
     const masters = new Set(list.filter((i) => i && i.kind === 'hls' && !qualityHint(i.url)).map((i) => dir(i.url)));
     return list.filter((i) => !(i && i.kind === 'hls' && qualityHint(i.url) && masters.has(dir(i.url))));
@@ -584,6 +597,7 @@
     isGenericMediaName,
     mediaItemLabel,
     collapseStreamVariants,
+    hlsPlaylistRole,
     SEGMENT_EXTENSIONS,
   });
 
