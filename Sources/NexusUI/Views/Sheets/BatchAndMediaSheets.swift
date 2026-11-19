@@ -149,8 +149,10 @@ struct MediaSheet: View {
             EmptyStateView("No Renditions", systemImage: "film", message: "No downloadable renditions were found.")
         case .loaded(let variants):
             Table(variants, selection: $vm.selectedVariantID) {
-                TableColumn("Quality") { v in Text(v.resolutionLabel ?? v.label).lineLimit(1).help(v.label) }
-                    .width(min: 110, ideal: 140)
+                TableColumn("Quality") { v in
+                    Text(v.resolutionLabel.map { "\($0) · \(Self.kindLabel(v.kind))" } ?? v.label).lineLimit(1).help(v.label)
+                }
+                .width(min: 110, ideal: 150)
                 TableColumn("Resolution") { v in
                     Text(v.width.flatMap { w in v.height.map { "\(w)×\($0)" } } ?? "—").font(Typography.numeric)
                 }
@@ -163,8 +165,7 @@ struct MediaSheet: View {
                     .width(min: 60, ideal: 90)
                 TableColumn("Est. Size") { v in Text(Formatting.bytes(v.estimatedSizeBytes)).font(Typography.numeric) }
                     .width(min: 60, ideal: 70)
-                TableColumn("Type") { v in Text(Self.kindLabel(v.kind)).font(Typography.caption) }
-                    .width(min: 44, ideal: 50)
+
             }
         }
     }
