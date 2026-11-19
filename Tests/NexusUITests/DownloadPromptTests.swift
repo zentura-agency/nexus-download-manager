@@ -77,3 +77,14 @@ struct MediaFormattingTests {
         #expect(MediaSheet.bitrateText(nil) == "—")
     }
 }
+
+@Suite("Download list layout (U1)")
+struct DownloadListLayoutTests {
+    @Test func columnsFitTheDefaultWindowWithoutSidewaysScrolling() {
+        // Main window 1240 pt wide minus a 230 pt sidebar → about 1010 pt for the list; macOS adds about 17 pt per column gap.
+        let columns = CGFloat(DownloadsScreen.idealWidths.count + 1)
+        let needed = DownloadsScreen.nameMinWidth + DownloadsScreen.idealWidths.values.reduce(0, +) + columns * 17
+        #expect(needed <= 1010)
+        #expect(DownloadsScreen.idealWidths.keys.contains("Category"))
+    }
+}

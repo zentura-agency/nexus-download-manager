@@ -110,3 +110,5 @@ h2 { font-size: 14px; margin: 0 0 6px; }
   border-top: 1px solid var(--border, rgba(127, 127, 127, 0.25));
 }
 .row.toggle > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.page-line { margin: 6px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#media-all { margin-top: 8px; width: 100%; }
