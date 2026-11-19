@@ -285,6 +285,32 @@
   }
 
   /**
+   * Final button position after the user dragged it: the default anchor plus the drag offset,
+   * kept fully on screen (B19).
+   */
+  function clampOverlayPosition(anchor, offset, viewportWidth, viewportHeight, width, height) {
+    const w = Number(width) > 0 ? Number(width) : 200;
+    const h = Number(height) > 0 ? Number(height) : 32;
+    const dx = offset && Number.isFinite(offset.dx) ? offset.dx : 0;
+    const dy = offset && Number.isFinite(offset.dy) ? offset.dy : 0;
+    const left = Math.max(4, Math.min(viewportWidth - w - 4, anchor.left + dx));
+    const top = Math.max(4, Math.min(viewportHeight - h - 4, anchor.top + dy));
+    return { left: Math.round(left), top: Math.round(top) };
+  }
+
+  /** The page's main player: the largest eligible video (audio only if there is no video). */
+  function primaryMediaIndex(rects, kinds, vw, vh) {
+    let best = -1;
+    let bestScore = 0;
+    for (let i = 0; i < rects.length; i += 1) {
+      if (!overlayEligible(rects[i], vw, vh, kinds[i])) continue;
+      const score = rects[i].width * rects[i].height * (kinds[i] === 'audio' ? 0.01 : 1);
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    return best;
+  }
+
+  /**
    * Items for the overlay panel: detected media for the tab (streams first, then larger files),
    * plus the video's own direct source when it is a plain http(s) URL not already listed.
    */
@@ -537,6 +563,8 @@
     originPattern,
     overlayEligible,
     overlayButtonPosition,
+    clampOverlayPosition,
+    primaryMediaIndex,
     overlayItems,
     mediaKindLabel,
     overlayItemName,

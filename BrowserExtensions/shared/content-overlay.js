@@ -31,6 +31,15 @@
   let hideTimer = null;
   let rafPending = false;
   let lastPointer = { x: -1, y: -1 };
+  // B19: the button shows on its own for the page's main player, can be dragged, and can be
+  // closed. Both the drag offset and "closed" last for this page view only; a reload resets them.
+  let chip = null;              // container: [download button][×]
+  let closeButton = null;
+  let dismissed = false;
+  let dragOffset = { dx: 0, dy: 0 };
+  let drag = null;              // { startX, startY, baseDx, baseDy, moved }
+  let suppressClick = false;
+  let primary = null;           // main player shown automatically
 
   function send(message) {
     return new Promise((resolve) => {
@@ -62,6 +71,15 @@
       .btn:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
       .btn svg { width: 14px; height: 14px; }
       .btn.audio { background: linear-gradient(135deg, #0f766e, #2563eb); }
+      .chip { position: fixed; pointer-events: auto; display: none; align-items: center; gap: 2px;
+        touch-action: none; user-select: none; -webkit-user-select: none; }
+      .chip .btn { position: static; display: inline-flex; cursor: grab; border-radius: 8px 0 0 8px; }
+      .chip.dragging .btn { cursor: grabbing; }
+      .x { pointer-events: auto; border: 0; border-radius: 0 8px 8px 0; padding: 7px 8px; cursor: pointer;
+        font: 700 12px/1 -apple-system, sans-serif; color: #fff; background: rgba(30,27,75,.92);
+        box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+      .x:hover { background: #b91c1c; }
+      .x:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
       .panel { position: fixed; pointer-events: auto; display: none; width: 340px; max-height: 320px; overflow: auto;
         font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
         background: #fff; color: #111827; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.35); padding: 8px; }
@@ -87,14 +105,35 @@
     button.setAttribute('aria-label', 'Download this video with Nexus');
     button.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"'
       + ' stroke-linejoin="round" aria-hidden="true"><path d="M8 2v9M4 7l4 4 4-4M3 14h10"/></svg><span class="label">Download this video</span>';
-    button.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); togglePanel(); }, true);
+    button.title = 'Drag to move \u00b7 click to download';
+    button.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (suppressClick) { suppressClick = false; return; } // the press was a drag
+      togglePanel();
+    }, true);
     button.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+    closeButton = document.createElement('button');
+    closeButton.className = 'x';
+    closeButton.type = 'button';
+    closeButton.textContent = '\u00d7';
+    closeButton.title = 'Hide until this page is loaded again';
+    closeButton.setAttribute('aria-label', 'Hide the Nexus download button on this page');
+    closeButton.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dismissed = true;
+      hide();
+    }, true);
+    chip = document.createElement('div');
+    chip.className = 'chip';
+    chip.append(button, closeButton);
+    chip.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+    button.addEventListener('pointerdown', onDragStart);
     panel = document.createElement('div');
     panel.className = 'panel';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Nexus media downloads');
     panel.addEventListener('mouseenter', () => clearTimeout(hideTimer));
-    shadow.append(style, button, panel);
+    shadow.append(style, chip, panel);
     (document.body || document.documentElement).appendChild(host);
   }
 
@@ -141,8 +180,10 @@
       if (!Pol.overlayEligible(r, window.innerWidth, window.innerHeight, targetKind)) { hide(); return; }
       pos = Pol.overlayButtonPosition(r, window.innerWidth, targetKind);
     }
-    button.style.left = pos.left + 'px';
-    button.style.top = pos.top + 'px';
+    const box = chip.getBoundingClientRect();
+    pos = Pol.clampOverlayPosition(pos, dragOffset, window.innerWidth, window.innerHeight, box.width, box.height);
+    chip.style.left = pos.left + 'px';
+    chip.style.top = pos.top + 'px';
     if (panel.style.display === 'block') {
       panel.style.left = Math.max(8, Math.min(window.innerWidth - 348, pos.left - 200)) + 'px';
       const below = pos.top + 36;
@@ -151,6 +192,7 @@
   }
 
   function show(el, options) {
+    if (dismissed) return;
     build();
     target = el;
     targetKind = kindOf(el);
@@ -159,16 +201,22 @@
     button.classList.toggle('audio', audio);
     button.querySelector('.label').textContent = audio ? 'Download this audio' : 'Download this video';
     button.setAttribute('aria-label', audio ? 'Download this audio with Nexus' : 'Download this video with Nexus');
-    button.style.display = 'inline-flex';
+    chip.style.display = 'inline-flex';
     place();
     clearTimeout(hideTimer);
-    // A docked button for playing audio stays while it plays; anchored buttons fade after a pause.
-    if (!docked) hideTimer = setTimeout(() => { if (panel.style.display !== 'block') hide(); }, HIDE_DELAY_MS);
+    // The main player keeps its button; another player's button fades after a pause and the
+    // button goes back to the main player. A docked audio button stays while it plays.
+    if (!docked && el !== primary) {
+      hideTimer = setTimeout(() => {
+        if (panel.style.display === 'block' || drag) return;
+        if (primary && primary.isConnected) show(primary); else hide();
+      }, HIDE_DELAY_MS);
+    }
   }
 
   function hide() {
     clearTimeout(hideTimer);
-    if (button) button.style.display = 'none';
+    if (chip) chip.style.display = 'none';
     if (panel) panel.style.display = 'none';
     target = null;
     docked = false;
@@ -186,6 +234,54 @@
       const hit = videoUnderPointer();
       if (hit && !(docked && hit.el === target)) show(hit.el);
     });
+  }
+
+  // ---------------------------------------------------------------- drag (B19)
+
+  function onDragStart(e) {
+    if (e.button !== 0) return;
+    drag = { startX: e.clientX, startY: e.clientY, baseDx: dragOffset.dx, baseDy: dragOffset.dy, moved: false };
+    try { button.setPointerCapture(e.pointerId); } catch (_) { /* capture optional */ }
+    button.addEventListener('pointermove', onDragMove);
+    button.addEventListener('pointerup', onDragEnd, { once: true });
+    button.addEventListener('pointercancel', onDragEnd, { once: true });
+  }
+
+  function onDragMove(e) {
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return; // a click, not a drag
+    drag.moved = true;
+    chip.classList.add('dragging');
+    clearTimeout(hideTimer);
+    dragOffset = { dx: drag.baseDx + dx, dy: drag.baseDy + dy };
+    place();
+  }
+
+  function onDragEnd() {
+    button.removeEventListener('pointermove', onDragMove);
+    if (drag && drag.moved) suppressClick = true;
+    drag = null;
+    chip.classList.remove('dragging');
+  }
+
+  // ---------------------------------------------------------------- main player on page load (B19)
+
+  function findPrimary() {
+    if (dismissed || !enabled) return;
+    const list = Pol.queryAllDeep(document, 'video, audio', 100);
+    const rects = list.map((el) => el.getBoundingClientRect());
+    const kinds = list.map((el) => kindOf(el));
+    const i = Pol.primaryMediaIndex(rects, kinds, window.innerWidth, window.innerHeight);
+    const found = i >= 0 ? list[i] : null;
+    if (found && found !== primary) {
+      primary = found;
+      if (!(panel && panel.style.display === 'block') && (!target || target === primary || !target.isConnected || docked === false)) show(primary);
+    } else if (!found && primary && !primary.isConnected) {
+      primary = null;
+      if (target && !target.isConnected) hide();
+    }
   }
 
   // ---------------------------------------------------------------- panel
@@ -291,6 +387,13 @@
     if (enabled) return;
     enabled = true;
     document.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
+    // Show the button for the main player as soon as the page has one; players often appear late.
+    findPrimary();
+    let checks = 0;
+    const timer = setInterval(() => { findPrimary(); if (++checks >= 20) clearInterval(timer); }, 1000);
+    new MutationObserver(() => { if (!primary || !primary.isConnected) findPrimary(); })
+      .observe(document.documentElement, { childList: true, subtree: true });
+    window.addEventListener('scroll', () => findPrimary(), { passive: true });
     document.addEventListener('play', (e) => {
       const el = e.target;
       if (!(el instanceof HTMLMediaElement)) return;
@@ -313,7 +416,8 @@
     });
     window.addEventListener('scroll', () => { if (target) place(); }, { passive: true, capture: true });
     window.addEventListener('resize', () => { if (target) place(); }, { passive: true });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); }, true);
+    // Esc closes the open list only; the × button hides the download button for this page view.
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel && panel.style.display === 'block') panel.style.display = 'none'; }, true);
     document.addEventListener('fullscreenchange', () => {
       // Re-parent into the fullscreen element so the button stays visible in fullscreen video.
       if (!host) return;

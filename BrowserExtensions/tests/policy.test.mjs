@@ -341,3 +341,14 @@ test('B17: download messages carry the page title for naming media files', () =>
   const msg = P.download({ browser: 'chrome', extensionVersion: '1.0.0' }, { url: 'https://cdn.example/hls.m3u8', pageTitle: '(3) My Talk - Example' });
   assert.equal(msg.pageTitle, '(3) My Talk - Example');
 });
+
+test('B19: dragged button stays on screen; the main player is the largest video', () => {
+  assert.deepEqual(Policy.clampOverlayPosition({ left: 900, top: 20 }, { dx: -300, dy: 150 }, 1400, 900, 200, 32), { left: 600, top: 170 });
+  assert.deepEqual(Policy.clampOverlayPosition({ left: 900, top: 20 }, { dx: 5000, dy: -5000 }, 1400, 900, 200, 32), { left: 1196, top: 4 }, 'clamped');
+  assert.deepEqual(Policy.clampOverlayPosition({ left: 10, top: 10 }, null, 1400, 900), { left: 10, top: 10 });
+  const rects = [{ width: 320, height: 180, top: 10, left: 10, right: 330, bottom: 190 },
+                 { width: 1280, height: 720, top: 200, left: 10, right: 1290, bottom: 920 },
+                 { width: 300, height: 40, top: 950, left: 10, right: 310, bottom: 990 }];
+  assert.equal(Policy.primaryMediaIndex(rects, ['video', 'video', 'audio'], 1400, 1000), 1);
+  assert.equal(Policy.primaryMediaIndex([], [], 1400, 1000), -1);
+});
