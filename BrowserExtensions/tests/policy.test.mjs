@@ -412,3 +412,14 @@ test('U12: small stream-piece MP4s on the stream\'s own host are folded into the
   assert.deepEqual(Policy.collapseStreamVariants([hls, piece, other, big]).map((i) => i.url), [hls.url, other.url, big.url]);
   assert.equal(Policy.collapseStreamVariants([piece]).length, 1, 'no stream: kept');
 });
+
+test('L2: popup light palette meets WCAG AA for ok/bad text', () => {
+  const css = readFileSync(new URL('../shared/popup.css', import.meta.url), 'utf8');
+  const lum = (hex) => { const c = hex.match(/\w\w/g).map((h) => { const v = parseInt(h, 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const light = css.split('@media')[0];
+  for (const name of ['--ok', '--bad']) {
+    const hex = new RegExp(name + ':\\s*#([0-9a-f]{6})', 'i').exec(light)[1];
+    assert.ok(ratio(hex, 'eef1f5') >= 4.5, name + ' ' + ratio(hex, 'eef1f5').toFixed(2));
+  }
+});

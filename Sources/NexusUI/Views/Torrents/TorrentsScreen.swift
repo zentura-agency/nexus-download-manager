@@ -68,31 +68,31 @@ struct TorrentsTable: View {
                 }
                 .accessibilityLabel(row.item.name)
             }
-            .width(min: 180, ideal: 280)
+            .width(min: 130) // W1: flexible; with the others' minimums it fits a 670pt detail area
             TableColumn("Size", value: \.sizeSortKey) { row in
                 Text(row.item.hasMetadata ? Formatting.bytes(row.totalWanted) : "—").font(Typography.numeric)
             }
-            .width(min: 60, ideal: 80)
+            .width(min: 55, ideal: 75)
             TableColumn("Progress", value: \.progressSortKey) { row in
                 TorrentProgressCell(row: row)
             }
-            .width(min: 100, ideal: 140)
+            .width(min: 80, ideal: 120)
             TableColumn("Status", value: \.statusName) { row in
                 StatusBadge(row.state).help(row.item.errorMessage ?? row.state.displayName)
             }
-            .width(min: 90, ideal: 110)
+            .width(min: 80, ideal: 100)
             TableColumn("Down", value: \.downSortKey) { row in
                 Text(Formatting.speed(Double(row.downloadRate))).font(Typography.numeric)
             }
-            .width(min: 60, ideal: 80)
+            .width(min: 55, ideal: 75)
             TableColumn("Up", value: \.upSortKey) { row in
                 Text(Formatting.speed(Double(row.uploadRate))).font(Typography.numeric)
             }
-            .width(min: 60, ideal: 80)
+            .width(min: 55, ideal: 75)
             TableColumn("Seeds/Peers", value: \.peersSortKey) { row in
                 TorrentPeersCell(row: row)
             }
-            .width(min: 70, ideal: 90)
+            .width(min: 60, ideal: 85)
             TableColumn("Ratio", value: \.ratioSortKey) { row in
                 Text(Formatting.ratio(row.ratio)).font(Typography.numeric)
             }
@@ -100,13 +100,13 @@ struct TorrentsTable: View {
             TableColumn("ETA", value: \.etaSortKey) { row in
                 Text(Formatting.duration(row.eta)).font(Typography.numeric).foregroundStyle(Palette.secondaryLabel)
             }
-            .width(min: 50, ideal: 70)
+            .width(min: 45, ideal: 60)
             TableColumn("Added", value: \.addedAt) { row in
                 Text(row.item.addedAt, format: .dateTime.month(.abbreviated).day().hour().minute())
                     .font(Typography.caption)
                     .foregroundStyle(Palette.secondaryLabel)
             }
-            .width(min: 80, ideal: 110)
+            .width(min: 70, ideal: 100)
         } rows: {
             ForEach(rows) { row in
                 TableRow(row)

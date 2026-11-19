@@ -69,8 +69,10 @@ struct SegmentDownloader: Sendable {
                 return
             } catch {
                 if error is CancellationError || Task.isCancelled { throw CancellationError() }
-                attempt += 1
                 tracker.reset(job.index)
+                // N1: a failure caused by losing the network does not use up a retry; wait for it.
+                if NexusError.wrap(error).isRetryable, try await MediaThrottle.waitWhileOffline() { continue }
+                attempt += 1
                 guard retryPolicy.shouldRetry(attempt: attempt, error: error) else {
                     NexusLog.media.error("Segment \(job.fileName, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                     throw NexusError.wrap(error)

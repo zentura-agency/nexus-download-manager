@@ -58,6 +58,27 @@ struct HLSDownloadHandlerTests {
         #expect(sent.contains(HTTPHeader(name: "User-Agent", value: "Nexus")))
     }
 
+    @Test("N1: segment failures while offline wait for the network instead of failing the download")
+    func waitsWhileOffline() async throws {
+        let tmp = try TempDir(); defer { tmp.cleanup() }
+        let fetcher = FakeHTTPFetcher()
+        let expected = Self.serveTS(fetcher, count: 4)
+        // A 1.5 s outage: every request fails while it lasts (far more failures than the retry
+        // policy allows); then the network is back and requests succeed.
+        let segment = Self.base + "vseg1.ts"
+        fetcher.fail(segment, times: 1_000, with: .network("offline", retryable: true))
+        let outage = Outage()
+        Task { try? await Task.sleep(nanoseconds: 1_500_000_000); fetcher.fail(segment, times: 0); outage.end() }
+        let variant = Self.variant(Self.base + "index.m3u8")
+        let item = try MediaTestItems.item(kind: .hls, url: variant.url, variant: variant, directory: tmp.url, referrer: nil)
+        let handler = HLSDownloadHandler(fetcher: fetcher, retryPolicy: Self.fast)
+        try await MediaThrottle.$isOnline.withValue({ outage.isOver }) {
+            try await handler.download(item: item, headers: [], workingDirectory: tmp.sub("work"),
+                                       outputURL: tmp.sub("out.ts"), progress: { _, _ in })
+        }
+        #expect(try Data(contentsOf: tmp.sub("out.ts")) == expected)
+    }
+
     @Test("B33: speed limits apply to HLS (every segment's bytes pass through the throttle)")
     func throttled() async throws {
         let tmp = try TempDir(); defer { tmp.cleanup() }
@@ -310,4 +331,12 @@ struct HLSDownloadHandlerTests {
 actor ByteCounter {
     private(set) var total = 0
     func add(_ n: Int) { total += n }
+}
+
+
+final class Outage: @unchecked Sendable {
+    private let lock = NSLock()
+    private var over = false
+    var isOver: Bool { lock.withLock { over } }
+    func end() { lock.withLock { over = true } }
 }

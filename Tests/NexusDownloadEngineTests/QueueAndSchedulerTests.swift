@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import os
 import NexusCore
+import NexusNetworking
 import NexusTestSupport
 @testable import NexusDownloadEngine
 
@@ -204,6 +205,30 @@ struct QueueProcessingTests {
         #expect(lo > 0, "\(bytes)")
         #expect(hi <= lo * 4, "uneven: \(bytes)")
         for id in ids where await m.download(id)?.status != .completed { try? await m.cancel(id) }
+    }
+
+    @Test("N4: while offline nothing new starts; downloads wait queued and complete intact when the network returns")
+    func offlineWaits() async throws {
+        let server = LocalHTTPServer()
+        try await server.start()
+        let h = try await EngineHarness(server: server)
+        defer { server.stop(); h.cleanup() }
+        let net = NetworkReachabilityMonitor()
+        net.simulate(satisfied: false)
+        let m = h.makeManager(reachability: net)
+        try await m.start()
+        let data = DeterministicData.bytes(count: 1 << 20, seed: 501)
+        server.register(path: "/off.bin", data: data)
+        let item = try await m.add(NewDownloadRequest(url: server.url(for: "/off.bin")))
+        try await Task.sleep(nanoseconds: 800_000_000)
+        let waiting = try #require(await m.download(item.id))
+        #expect(waiting.status == .queued, "\(waiting.status)")
+        #expect(await m.activeCount() == 0)
+        net.simulate(satisfied: true)
+        await m.networkRestored()
+        let done = try await waitForStatus(m, item.id, [.completed, .failed])
+        #expect(done.status == .completed, "\(done.errorMessage ?? "")")
+        #expect(try EngineHarness.sha256(file: done.destinationURL) == EngineHarness.sha256(data))
     }
 
     @Test("Stopped queue holds items until started")

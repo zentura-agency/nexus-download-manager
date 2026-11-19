@@ -7,6 +7,10 @@ import NexusCore
 final class SchedulerViewModel {
     let model: AppModel
     var selectedQueueID: Int64?
+    /// K2: keyboard deletion asks first.
+    var pendingQueueDeletion: DownloadQueueInfo?
+    var selectedScheduleID: DownloadSchedule.ID?
+    var pendingScheduleDeletion: DownloadSchedule?
 
     init(model: AppModel) {
         self.model = model

@@ -7,8 +7,8 @@
   --border: #e5e7eb;
   --accent: #2563eb;
   --accent-text: #ffffff;
-  --ok: #16a34a;
-  --bad: #dc2626;
+  --ok: #166534; /* L2: AA contrast (≥ 6.3:1) on every light background */
+  --bad: #b91c1c; /* L2 */
   --secondary: #eef1f5;
 }
 

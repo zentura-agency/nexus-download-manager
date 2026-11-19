@@ -69,6 +69,24 @@ struct QueueListColumn: View {
                     }
                 }
                 .listStyle(.inset)
+                // K2: Delete removes the selected queue (asks first); Return renames it.
+                .onDeleteCommand {
+                    if let q = vm.selectedQueue, !q.isDefault { vm.pendingQueueDeletion = q }
+                }
+                .onKeyPress(.return) {
+                    guard let q = vm.selectedQueue else { return .ignored }
+                    model.coordinator.present(.queueEditor(q))
+                    return .handled
+                }
+                .confirmationDialog("Delete the queue “\(vm.pendingQueueDeletion?.name ?? "")”?",
+                                    isPresented: Binding(get: { vm.pendingQueueDeletion != nil },
+                                                         set: { if !$0 { vm.pendingQueueDeletion = nil } }),
+                                    presenting: vm.pendingQueueDeletion) { q in
+                    Button("Delete Queue", role: .destructive) { Task { await model.deleteQueue(q) } }
+                    Button("Cancel", role: .cancel) {}
+                } message: { _ in
+                    Text("Its downloads move to the default queue. Files are not deleted.")
+                }
             }
         }
     }
@@ -193,7 +211,7 @@ struct ScheduleListSection: View {
                                message: "Create a schedule to download at night or limit bandwidth during the day.",
                                actionTitle: "New Schedule…") { model.coordinator.present(.scheduleEditor(nil)) }
             } else {
-                List(schedules) { schedule in
+                List(schedules, selection: Binding(get: { vm.selectedScheduleID }, set: { vm.selectedScheduleID = $0 })) { schedule in
                     HStack(spacing: Spacing.m) {
                         Toggle(schedule.name, isOn: Binding(
                             get: { schedule.isEnabled },
@@ -210,7 +228,7 @@ struct ScheduleListSection: View {
                         Button("Edit…") { model.coordinator.present(.scheduleEditor(schedule)) }
                             .controlSize(.small)
                         Button {
-                            Task { await model.deleteSchedule(schedule) }
+                            vm.pendingScheduleDeletion = schedule
                         } label: {
                             Image(systemName: "trash")
                         }
@@ -219,6 +237,17 @@ struct ScheduleListSection: View {
                     }
                 }
                 .listStyle(.inset)
+                // K3: Delete removes the selected schedule; both paths ask first.
+                .onDeleteCommand {
+                    if let id = vm.selectedScheduleID, let s = schedules.first(where: { $0.id == id }) { vm.pendingScheduleDeletion = s }
+                }
+                .confirmationDialog("Delete the schedule “\(vm.pendingScheduleDeletion?.name ?? "")”?",
+                                    isPresented: Binding(get: { vm.pendingScheduleDeletion != nil },
+                                                         set: { if !$0 { vm.pendingScheduleDeletion = nil } }),
+                                    presenting: vm.pendingScheduleDeletion) { s in
+                    Button("Delete Schedule", role: .destructive) { Task { await model.deleteSchedule(s) } }
+                    Button("Cancel", role: .cancel) {}
+                }
             }
         }
     }

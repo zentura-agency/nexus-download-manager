@@ -546,6 +546,8 @@ public actor DownloadManager: DownloadEngine {
     /// Starts as many queued downloads as the limits allow.
     func schedule() {
         guard started else { return }
+        // N4: nothing new starts while offline (each would fail at once); networkRestored() schedules.
+        if deps.reachability?.isSatisfied == false { updateSleepGuard(); return }
         let toStart = QueueSelector.itemsToStart(items: Array(items.values), activeIDs: Set(running.keys),
                                                  queues: queues, globalLimit: settings.downloads.maxConcurrentDownloads)
         for id in toStart { launch(id) }

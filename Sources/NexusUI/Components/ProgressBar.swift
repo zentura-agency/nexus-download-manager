@@ -6,6 +6,7 @@ import NexusCore
 struct ProgressBar: View {
     var fraction: Double?
     var tone: StatusTone = .info
+    @Environment(\.backgroundProminence) private var prominence
     var height: CGFloat = 6
     var accessibilityTitle: String = "Progress"
 
@@ -15,7 +16,7 @@ struct ProgressBar: View {
                 Capsule().fill(Palette.track)
                 if let f = fraction {
                     Capsule()
-                        .fill(tone.color)
+                        .fill(StatusBadge.foreground(tone: tone, prominence: prominence))
                         .frame(width: max(0, min(1, f)) * proxy.size.width)
                 }
             }
