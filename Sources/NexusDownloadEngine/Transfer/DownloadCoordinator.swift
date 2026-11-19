@@ -70,6 +70,8 @@ actor DownloadCoordinator {
         lastTickBytes = downloadedBytes
         if isComplete { return segments }
 
+        await budget.join(context.downloadID)
+        defer { let budget = self.budget, id = context.downloadID; Task { await budget.leave(id) } }
         try await withThrowingTaskGroup(of: WorkerEvent.self) { group in
             try await budget.acquire()
             guard let first = nextIdleSegment() else {
@@ -172,7 +174,8 @@ actor DownloadCoordinator {
 
     /// Starts workers up to the current target: idle segments first, then dynamic splits.
     private func fill(_ group: inout ThrowingTaskGroup<WorkerEvent, any Error>) async {
-        while active.count < targetConnections, !isComplete {
+        let share = await budget.fairShare
+        while active.count < min(targetConnections, max(1, share)) || active.isEmpty, !isComplete {
             if let idle = nextIdleSegment() {
                 guard await budget.tryAcquire() else { return }
                 // The table may have changed while awaiting the budget actor.
@@ -268,7 +271,12 @@ actor DownloadCoordinator {
     /// download is waiting for its first slot. Downloads with a single connection never yield.
     fileprivate func shouldYield() async -> Bool {
         guard context.ranged, !yieldInFlight, active.count > 1 else { return false }
-        guard await budget.hasWaiters else { return false }
+        // B35: also give back connections above the fair share while the pool is crowded.
+        let share = await budget.fairShare
+        let free = await budget.available
+        let waiting = await budget.hasWaiters
+        let overShare = active.count > share && free == 0
+        guard overShare || waiting else { return false }
         yieldInFlight = true
         targetConnections = max(1, min(targetConnections, active.count - 1))
         return true
