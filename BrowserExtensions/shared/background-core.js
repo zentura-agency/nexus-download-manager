@@ -383,7 +383,7 @@
       for (const c of candidates || []) {
         if (!c || !Pol.isCapturableURL(c.url) || Pol.isMediaNoise(c)) continue;
         const kind = Pol.mediaKind(c.url, c.mime) || (c.source === 'element' ? 'directVideo' : '');
-        if (!kind) continue;
+        if (!kind || Pol.isStreamSegment(c, kind)) continue;
         const candidate = { url: c.url, kind, size: c.size };
         const existing = entry.items.find((m) => m.url === c.url || Pol.sameMediaResource(m, candidate));
         if (existing) {
@@ -393,7 +393,7 @@
         entry.items.unshift({ url: c.url, mime: c.mime || null, size: Number(c.size) > 0 ? Number(c.size) : null, kind, source: c.source || 'network' });
         added += 1;
       }
-      if (entry.items.length > MEDIA_PER_TAB) entry.items.length = MEDIA_PER_TAB;
+      if (entry.items.length > MEDIA_PER_TAB) entry.items = Pol.trimMediaItems(entry.items, MEDIA_PER_TAB);
       if (added > 0 || page) persistMedia(tabId);
       if (added > 0) {
         updateMediaBadge(tabId, entry.items.length);
@@ -442,7 +442,7 @@
         if (name === 'content-length') size = Number(h.value) || null;
       }
       if (!Pol.isMediaResponse(details.url, contentType)) return;
-      addMediaCandidates(details.tabId, [{ url: details.url, mime: Pol.mimeEssence(contentType) || null, size, source: 'network' }], null);
+      addMediaCandidates(details.tabId, [{ url: details.url, mime: Pol.mimeEssence(contentType) || null, size, source: 'network', requestType: details.type }], null);
     }
 
     // ---------------------------------------------------------------- runtime messages

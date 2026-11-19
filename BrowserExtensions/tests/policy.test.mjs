@@ -237,3 +237,25 @@ test('B12: media inside open shadow roots is found (web-component players)', () 
   assert.ok(found.includes(video), 'video three shadow levels deep');
   assert.equal(Policy.queryAllDeep(doc, 'video, audio', 1).length, 1, 'limit respected');
 });
+
+test('B10: in-page panel does not add the player source again when its mirror is listed', () => {
+  const mirror = { url: 'https://ia800300.us.archive.org/17/items/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4', kind: 'directVideo', size: 61878609 };
+  const serve = 'https://archive.org/serve/BigBuckBunny_124/Content%2Fbig_buck_bunny_720p_surround.mp4';
+  const items = Policy.overlayItems([mirror], serve, 'video');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].size, 61878609);
+  assert.equal(Policy.overlayItems([mirror], 'https://archive.org/serve/x/other.mp4', 'video').length, 2, 'a different file is still added');
+});
+
+test('B13: MediaSource segments are not listed; manifests are never pushed out', () => {
+  const seg = { url: 'https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps_3840x2160_12000k/bbb_30fps_3840x2160_12000k_12.m4v', source: 'network', requestType: 'xmlhttprequest' };
+  assert.equal(Policy.isStreamSegment(seg, 'directVideo'), true);
+  assert.equal(Policy.isStreamSegment(Object.assign({}, seg, { requestType: 'media' }), 'directVideo'), false, 'progressive <video> load kept');
+  assert.equal(Policy.isStreamSegment(Object.assign({}, seg, { source: 'element' }), 'directVideo'), false);
+  assert.equal(Policy.isStreamSegment({ url: 'https://x/a.mpd', source: 'network', requestType: 'xmlhttprequest' }, 'dash'), false, 'manifest kept');
+  const manifest = { url: 'https://x/show.mpd', kind: 'dash' };
+  const items = [...Array.from({ length: 60 }, (_, i) => ({ url: 'https://x/' + i + '.mp4', kind: 'directVideo' })), manifest];
+  const trimmed = Policy.trimMediaItems(items, 50);
+  assert.equal(trimmed.length, 50);
+  assert.ok(trimmed.includes(manifest), 'oldest entry is the manifest, and it survives');
+});
