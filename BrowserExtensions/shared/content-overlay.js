@@ -58,7 +58,13 @@
   function build() {
     if (host) return;
     host = document.createElement('nexus-download-overlay');
-    host.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:2147483647;pointer-events:none;';
+    // B31: sites such as Reddit hide undefined custom elements (`:not(:defined) { visibility: hidden }`).
+    // Inline !important declarations win over any page stylesheet rule.
+    for (const [k, v] of [['position', 'fixed'], ['top', '0'], ['left', '0'], ['width', '0'], ['height', '0'],
+      ['z-index', '2147483647'], ['pointer-events', 'none'], ['visibility', 'visible'], ['display', 'block'],
+      ['opacity', '1'], ['transform', 'none'], ['filter', 'none'], ['contain', 'none']]) {
+      host.style.setProperty(k, v, 'important');
+    }
     shadow = host.attachShadow({ mode: 'closed' });
     const style = document.createElement('style');
     style.textContent = `
