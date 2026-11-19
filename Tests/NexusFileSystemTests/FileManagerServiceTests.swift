@@ -178,3 +178,21 @@ struct DownloadLocationTests {
         #expect(temps.purgeStaleTemporaryItems(olderThan: 0, now: Date().addingTimeInterval(10)).count == 1)
     }
 }
+
+@Suite("Partial file names fit the 255-byte limit (B36)")
+struct PartialNameLengthTests {
+    @Test func longNamesStillGetACreatablePartial() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nx-b36-\(UUID().uuidString.prefix(6))")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let longName = String(repeating: "🌟", count: 62) + "abc.mp4"   // 255 bytes
+        #expect(longName.utf8.count == 255)
+        let partial = TemporaryFileManager.partialURL(for: dir.appendingPathComponent(longName))
+        #expect(partial.lastPathComponent.utf8.count <= 255)
+        #expect(partial.pathExtension == "nexuspart")
+        #expect(FileManager.default.createFile(atPath: partial.path, contents: Data("x".utf8)))
+        let other = TemporaryFileManager.partialURL(for: dir.appendingPathComponent(String(repeating: "🌟", count: 62) + "abd.mp4"))
+        #expect(other != partial, "different names stay distinct")
+        #expect(TemporaryFileManager.partialURL(for: dir.appendingPathComponent("a.zip")).lastPathComponent == "a.zip.nexuspart")
+    }
+}
