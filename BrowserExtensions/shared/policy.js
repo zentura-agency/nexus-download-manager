@@ -259,9 +259,11 @@
    */
   function overlayItems(items, directSource, targetKind) {
     const list = Array.isArray(items) ? items.filter((i) => i && typeof i.url === 'string' && /^https?:/i.test(i.url)) : [];
-    if (directSource && /^https?:/i.test(directSource) && !list.some((i) => i.url === directSource)) {
+    if (directSource && /^https?:/i.test(directSource)) {
       const fallback = targetKind === 'audio' ? 'directAudio' : 'directVideo';
-      list.push({ url: directSource, kind: mediaKind(directSource, '') || fallback, size: null, source: 'element' });
+      const own = { url: directSource, kind: mediaKind(directSource, '') || fallback, size: null, source: 'element' };
+      // The player's own source may be a stable link to a file already listed via its mirror (B10).
+      if (!list.some((i) => i.url === directSource || sameMediaResource(Object.assign({ kind: mediaKind(i.url, i.mime) }, i), own))) list.push(own);
     }
     // Audio targets list audio first; video targets list streams, then video, then audio.
     const rank = targetKind === 'audio'
@@ -393,6 +395,28 @@
     return sa === 0 || sb === 0 || sa === sb;
   }
 
+  /**
+   * MediaSource players (dash.js, hls.js, YouTube…) fetch each media segment with XHR/fetch and
+   * the response is labelled video/* or audio/*. A segment is a few seconds of one track, not a
+   * downloadable file, so it is never listed (B13). Progressive files are requested by the
+   * <video>/<audio> element itself (webRequest type "media") and manifests stay eligible.
+   */
+  function isStreamSegment(candidate, kind) {
+    if (!candidate || candidate.source !== 'network') return false;
+    return (kind === 'directVideo' || kind === 'directAudio') && candidate.requestType === 'xmlhttprequest';
+  }
+
+  /** Trims a tab's media list to `max`, dropping the oldest direct files before any manifest. */
+  function trimMediaItems(items, max) {
+    if (!Array.isArray(items) || items.length <= max) return items;
+    const out = items.slice();
+    for (let i = out.length - 1; i >= 0 && out.length > max; i -= 1) {
+      if (out[i].kind !== 'hls' && out[i].kind !== 'dash') out.splice(i, 1);
+    }
+    if (out.length > max) out.length = max;
+    return out;
+  }
+
   const NexusPolicy = Object.freeze({
     DEFAULT_CONFIG,
     DEFAULT_LINK_EXTENSIONS,
@@ -424,6 +448,8 @@
     queryAllDeep,
     mediaFileName,
     sameMediaResource,
+    isStreamSegment,
+    trimMediaItems,
   });
 
   if (typeof module !== 'undefined' && module.exports) {

@@ -152,19 +152,19 @@ struct MediaSheet: View {
                 TableColumn("Quality") { v in
                     Text(v.resolutionLabel.map { "\($0) · \(Self.kindLabel(v.kind))" } ?? v.label).lineLimit(1).help(v.label)
                 }
-                .width(min: 110, ideal: 150)
+                .width(min: 110) // the only flexible column: absorbs spare width, so no horizontal scroller (B4)
                 TableColumn("Resolution") { v in
                     Text(v.width.flatMap { w in v.height.map { "\(w)×\($0)" } } ?? "—").font(Typography.numeric)
                 }
-                .width(min: 70, ideal: 85)
+                .width(80)
                 TableColumn("Bitrate") { v in
                     Text(v.bandwidth.map { "\($0 / 1000) kbps" } ?? "—").font(Typography.numeric)
                 }
-                .width(min: 60, ideal: 75)
+                .width(70)
                 TableColumn("Codecs") { v in Text(v.codecs ?? "—").lineLimit(1).help(v.codecs ?? "") }
-                    .width(min: 60, ideal: 90)
+                    .width(85)
                 TableColumn("Est. Size") { v in Text(Formatting.bytes(v.estimatedSizeBytes)).font(Typography.numeric) }
-                    .width(min: 60, ideal: 70)
+                    .width(70)
 
             }
         }
