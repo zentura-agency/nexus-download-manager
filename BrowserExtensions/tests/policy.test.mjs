@@ -395,3 +395,11 @@ test('U8: the clicked player\'s own file is listed first', () => {
   assert.equal(Policy.overlayItems(items, 'http://127.0.0.1:8766/files/clip.webm?u6=2', 'video')[0].url, items[1].url);
   assert.equal(Policy.overlayItems(items, null, 'video')[0].url, items[0].url, 'no player source: largest first');
 });
+
+test('U11: a playing MediaSource player gets an honest message, not "play the video"', () => {
+  assert.equal(Policy.isStreamPlayer('blob:https://www.facebook.com/5c1e'), true);
+  assert.equal(Policy.isStreamPlayer('https://x/clip.mp4'), false);
+  assert.match(Policy.emptyMediaMessage('video', { blobStream: true, playing: true }), /streams the video in small pieces/);
+  assert.doesNotMatch(Policy.emptyMediaMessage('video', { blobStream: true, playing: true }), /try again/);
+  assert.match(Policy.emptyMediaMessage('video', {}), /Play the video, then try again/);
+});

@@ -307,9 +307,10 @@
     }
     if (items.length === 0) {
       const what = targetKind === 'audio' ? 'audio' : 'video';
-      panel.append(note(reply && reply.blobStream
-        ? 'No downloadable stream found yet. Play the ' + what + ' for a few seconds, then try again. DRM-protected media can’t be downloaded.'
-        : 'No downloadable media found on this page yet. Play the ' + what + ', then try again.'));
+      panel.append(note(Pol.emptyMediaMessage(what, {
+        blobStream: !!(reply && reply.blobStream) || Pol.isStreamPlayer(target && (target.currentSrc || target.src)),
+        playing: !!(target && target.paused === false && target.currentTime > 1),
+      })));
       return;
     }
     for (const item of items) panel.append(itemButton(item));
