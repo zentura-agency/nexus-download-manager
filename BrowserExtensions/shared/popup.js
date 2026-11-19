@@ -4,7 +4,7 @@
 
   const api = (typeof browser !== 'undefined' && browser.runtime) ? browser : chrome;
   const Pol = globalThis.NexusPolicy;
-  const COOKIE_PERMISSIONS = { permissions: ['cookies'], origins: ['http://*/*', 'https://*/*'] };
+  const COOKIE_PERMISSIONS = { permissions: ['cookies'] }; // host access is already required (media detection)
 
   const $ = (id) => document.getElementById(id);
   let currentTab = null;

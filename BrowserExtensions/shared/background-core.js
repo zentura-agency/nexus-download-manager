@@ -212,9 +212,24 @@
           incognito: item.incognito === true,
         };
         if (!Pol.isEligibleDownload(info, config, { enabled: prefs.nexusEnabled })) return;
+        // Hold the browser's download while Nexus decides, so it can't finish (and leave a
+        // duplicate) during the round trip. Declined → resumed; accepted → cancelled.
+        let paused = false;
+        try { await api.downloads.pause(item.id); paused = true; } catch (_) { /* already finished or not pausable */ }
         const response = await requestDownload(info, false);
-        if (!P.isAccepted(response)) return; // rejected / error / timeout: the browser keeps the download
-        try { await api.downloads.cancel(item.id); } catch (_) { /* may already be finished */ }
+        if (!P.isAccepted(response)) {
+          // Rejected / error / timeout: give the download back to the browser.
+          if (paused) { try { await api.downloads.resume(item.id); } catch (_) { /* best effort */ } }
+          return;
+        }
+        let state = null;
+        try { state = ((await api.downloads.search({ id: item.id })) || [])[0]; } catch (_) { /* ignore */ }
+        if (state && state.state === 'complete') {
+          // Finished before it could be paused: remove the browser's copy so there is no duplicate.
+          try { await api.downloads.removeFile(item.id); } catch (_) { /* best effort */ }
+        } else {
+          try { await api.downloads.cancel(item.id); } catch (_) { /* may already be gone */ }
+        }
         try { await api.downloads.erase({ id: item.id }); } catch (_) { /* best effort */ }
         flashBadge('✓', '#16a34a');
       } catch (_) {
