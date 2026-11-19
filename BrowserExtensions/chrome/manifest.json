@@ -1,0 +1,58 @@
+{
+  "manifest_version": 3,
+  "name": "Nexus Download Manager",
+  "short_name": "Nexus",
+  "version": "1.0.0",
+  "description": "Hand downloads, links and media to Nexus Download Manager on your Mac.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApmrcUiFYbGy22XvZV0Zcb2Bh2d3bOurtzoYN2R3Hw2Fiubh5Ox1607S/1Jnzs5pbOS9RQKubUIXhEuoRwhX6jnJgJGP+YeOFie2yXE7ROd3mdMC/sLDMJlO+xXsiqUKlNNdSScyR0GcjVJqsgzgv+1LlTtfGSxvdRW0SkzTgx1VH4J6iXUZ2dqP0RG38nO1YJWmPYQxwHsJqhPcCb4mAQLNeyICDPPH0cg6N866M4XVCAEsvL0pyazYj2gklJwPWEe9OLrRXsoC/qZ5sjNDeEueyhPmx9o5VhrCTrkVl3AfQbrvmhqYXcdA618CBKy1odl1vB2GkOC2eC3o638MQXwIDAQAB",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "downloads",
+    "nativeMessaging",
+    "contextMenus",
+    "storage",
+    "alarms",
+    "webRequest",
+    "activeTab"
+  ],
+  "optional_permissions": [
+    "cookies"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Nexus Download Manager",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content-media.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
