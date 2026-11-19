@@ -51,15 +51,28 @@ final class BatchAddViewModel {
         isSubmitting = true
         defer { isSubmitting = false }
         do {
-            let items = try await model.services.downloads.addBatch(makeRequests())
+            let requests = makeRequests()
+            let items = try await model.services.downloads.addBatch(requests)
             for item in items { model.downloads.upsert(item) }
-            model.coordinator.inform("Batch added", "\(items.count) download\(items.count == 1 ? "" : "s") added.", style: .success)
+            let (title, message, style) = Self.summary(requested: requests.count, added: items.count)
+            model.coordinator.inform(title, message, style: style)
             return true
         } catch {
             submitError = NexusError.wrap(error).errorDescription
             model.coordinator.report(error, context: "Batch add")
             return false
         }
+    }
+
+    /// Banner text after a batch add. Links the engine rejected (HTTP error, unreachable host…)
+    /// are never reported as added (B16).
+    nonisolated static func summary(requested: Int, added: Int) -> (String, String, BannerMessage.Style) {
+        let plural: (Int) -> String = { $0 == 1 ? "" : "s" }
+        let skipped = max(0, requested - added)
+        if skipped == 0 { return ("Batch added", "\(added) download\(plural(added)) added.", .success) }
+        return ("Some links weren't added",
+                "\(added) of \(requested) download\(plural(requested)) added. \(skipped) link\(plural(skipped)) failed — "
+                    + "the server returned an error or couldn't be reached.", .error)
     }
 
     func chooseDestination() async {

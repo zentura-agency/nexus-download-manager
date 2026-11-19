@@ -86,6 +86,22 @@ extension StatefulUITests {
             #expect(model.downloads.rows.count == 3)
         }
 
+        @Test("Batch: rejected links are reported, never counted as added (B16)")
+        func batchPartial() async throws {
+            let env = TestEnvironment.make()
+            await env.downloads.setBatchRejected(["/f2.zip"])
+            let model = await env.startedModel()
+            defer { model.stop() }
+            let vm = BatchAddViewModel(model: model, text: "https://e.example/f[1-3].zip")
+            #expect(await vm.submit())
+            #expect(model.downloads.rows.count == 2)
+            let banner = try #require(model.coordinator.banners.last)
+            #expect(banner.title == "Some links weren't added")
+            #expect(banner.message.contains("2 of 3"))
+            #expect(banner.style == .error)
+            #expect(BatchAddViewModel.summary(requested: 3, added: 3).0 == "Batch added")
+        }
+
         @Test("Media sheet: DRM shows the protected message; variants become media downloads")
         func media() async throws {
             let variant = MediaVariant(id: "720", kind: .hls, url: URL(string: "https://v.example/720.m3u8")!,

@@ -67,3 +67,13 @@ struct MediaSizeTests {
         #expect(filled[2].estimatedSizeBytes == nil)
     }
 }
+
+@Suite("Media pop-up number formatting (B15)")
+struct MediaFormattingTests {
+    @Test func resolutionAndBitrateUsePlainDigits() {
+        #expect(MediaSheet.resolutionText(width: 3840, height: 2160) == "3840×2160")
+        #expect(MediaSheet.resolutionText(width: nil, height: 2160) == "—")
+        #expect(MediaSheet.bitrateText(14_998_000) == "14998 kbps")
+        #expect(MediaSheet.bitrateText(nil) == "—")
+    }
+}
