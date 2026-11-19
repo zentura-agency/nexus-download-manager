@@ -100,7 +100,10 @@
 
   // ---------------------------------------------------------------- positioning
 
-  function kindOf(el) { return el instanceof HTMLAudioElement ? 'audio' : 'video'; }
+  function kindOf(el) {
+    if (el && el.__nexusKind) return el.__nexusKind;
+    return el instanceof HTMLAudioElement ? 'audio' : 'video';
+  }
 
   function mediaElements() {
     const list = [];
@@ -169,6 +172,9 @@
 
   function onPointerMove(e) {
     lastPointer = { x: e.clientX, y: e.clientY };
+    // While the panel is open, the user is choosing from it: never retarget or move it because
+    // the pointer passes over another player on the way to the panel.
+    if (panel && panel.style.display === 'block') return;
     if (rafPending || !enabled) return;
     rafPending = true;
     requestAnimationFrame(() => {
@@ -263,6 +269,11 @@
     return /^https?:/i.test(src) ? src : null;
   }
 
+  /** Stand-in target for media that plays without being attached to the page (new Audio()). */
+  function detachedTarget(src, kind) {
+    return { currentSrc: src, src, __nexusKind: kind, getBoundingClientRect: () => ({ width: 0, height: 0, top: 0, left: 0, bottom: 0, right: 0 }) };
+  }
+
   // ---------------------------------------------------------------- start
 
   function enable() {
@@ -273,6 +284,7 @@
       const el = e.target;
       if (!(el instanceof HTMLMediaElement)) return;
       const kind = kindOf(el);
+      if (panel && panel.style.display === 'block') return; // keep the open panel where it is
       if (Pol.overlayEligible(el.getBoundingClientRect(), window.innerWidth, window.innerHeight, kind)) {
         show(el);
       } else if (kind === 'audio') {
@@ -281,6 +293,13 @@
       }
     }, true);
     document.addEventListener('ended', (e) => { if (docked && e.target === target) hide(); }, true);
+    // Playback reported by the page-world hook (content-main.js), including detached media.
+    window.addEventListener('nexus:media-play', (e) => {
+      const d = e && e.detail;
+      if (!d || typeof d.src !== 'string' || d.attached === true) return; // attached media uses the DOM 'play' event
+      if (panel && panel.style.display === 'block') return;
+      if (d.kind === 'audio') show(detachedTarget(/^https?:/i.test(d.src) ? d.src : '', 'audio'), { docked: true });
+    });
     window.addEventListener('scroll', () => { if (target) place(); }, { passive: true, capture: true });
     window.addEventListener('resize', () => { if (target) place(); }, { passive: true });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); }, true);

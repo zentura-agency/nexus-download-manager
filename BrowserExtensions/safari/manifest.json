@@ -49,5 +49,9 @@
       ],
       "run_at": "document_idle"
     }
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
   ]
 }

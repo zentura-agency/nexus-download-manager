@@ -36,10 +36,6 @@
   "optional_permissions": [
     "cookies"
   ],
-  "optional_host_permissions": [
-    "http://*/*",
-    "https://*/*"
-  ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "Nexus Download Manager",
@@ -64,6 +60,21 @@
         "content-overlay.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content-main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
     }
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
   ]
 }
