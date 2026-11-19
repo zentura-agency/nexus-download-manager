@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Lets `node --test BrowserExtensions/tests/` resolve this directory to index.mjs, which loads every *.test.mjs file.",
+  "main": "index.mjs"
+}
