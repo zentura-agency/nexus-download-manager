@@ -1,0 +1,200 @@
+import Foundation
+import Observation
+import NexusCore
+
+/// State of the Add Download sheet: URL entry with clipboard detection, probing, options and
+/// duplicate handling.
+@MainActor @Observable
+final class AddDownloadViewModel {
+    enum ProbeState: Equatable {
+        case idle
+        case probing
+        case done(RemoteResourceInfo)
+        case failed(String)
+    }
+
+    let model: AppModel
+    var urlText: String
+    var referrer: URL?
+    var fileName: String
+    var destination: String
+    /// Whether the user picked a folder (otherwise the engine applies "organize by category").
+    var destinationEdited = false
+    /// nil = automatic (classified by file name).
+    var categoryID: Int64?
+    /// nil = default queue.
+    var queueID: Int64?
+    var priority: DownloadPriority = .normal
+    var connections: Int
+    var speedLimitText = ""
+    var expectedSHA256 = ""
+    var username = ""
+    var password = ""
+    var startNow = true
+    var probeState: ProbeState = .idle
+    /// Set when the engine reports a duplicate; the sheet then offers "Add anyway".
+    var duplicateMessage: String?
+    var submitError: String?
+    var isSubmitting = false
+    /// URL found on the clipboard when the sheet opened empty.
+    var clipboardURL: String?
+
+    init(model: AppModel, prefill: AddDownloadPrefill) {
+        self.model = model
+        self.urlText = prefill.url
+        self.referrer = prefill.referrer
+        self.fileName = prefill.fileName ?? ""
+        let configured = model.settings.general.defaultDownloadDirectory
+        self.destination = configured.isEmpty ? AppPaths.defaultDownloadsDirectory.path : configured
+        self.connections = model.settings.downloads.connectionsPerDownload
+        if !prefill.url.isEmpty { applyURLDerivedDefaults() }
+    }
+
+    // MARK: Validation (pure)
+
+    /// Validates the form inputs; returns user-facing problems (empty when valid).
+    nonisolated static func validationProblems(urlText: String, expectedSHA256: String, speedLimitText: String) -> [String] {
+        var problems: [String] = []
+        do { _ = try URLValidator.validateDownloadURL(urlText) } catch {
+            problems.append(NexusError.wrap(error).errorDescription ?? "Invalid URL")
+        }
+        let sha = expectedSHA256.trimmingCharacters(in: .whitespaces)
+        if !sha.isEmpty, !isValidSHA256(sha) {
+            problems.append("SHA-256 must be 64 hexadecimal characters.")
+        }
+        let limit = speedLimitText.trimmingCharacters(in: .whitespaces)
+        if !limit.isEmpty, Formatting.parseByteCount(limit) == nil {
+            problems.append("Speed limit must look like “500 KB” or “2 MB”.")
+        }
+        return problems
+    }
+
+    nonisolated static func isValidSHA256(_ value: String) -> Bool {
+        value.count == 64 && value.allSatisfy(\.isHexDigit)
+    }
+
+    var problems: [String] {
+        Self.validationProblems(urlText: urlText, expectedSHA256: expectedSHA256, speedLimitText: speedLimitText)
+    }
+
+    var canSubmit: Bool { problems.isEmpty && !isSubmitting }
+    var isProbing: Bool { probeState == .probing }
+
+    /// Category the engine will pick when `categoryID` is automatic.
+    var automaticCategory: DownloadCategory? {
+        let name = fileName.isEmpty ? (parsedURL.flatMap { FilenameSanitizer.fileName(from: $0) } ?? "") : fileName
+        let id = CategoryClassifier.classify(fileName: name, categories: model.categories)
+        return model.category(id)
+    }
+
+    var parsedURL: URL? { try? URLValidator.validateDownloadURL(urlText) }
+
+    // MARK: Actions
+
+    /// Offers a download URL found on the clipboard when the field is empty.
+    func detectClipboard() {
+        guard urlText.trimmingCharacters(in: .whitespaces).isEmpty,
+              let text = SystemActions.pasteboardString()?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.contains("\n"),
+              (try? URLValidator.validateDownloadURL(text)) != nil else { return }
+        clipboardURL = text
+    }
+
+    func useClipboardURL() {
+        guard let url = clipboardURL else { return }
+        urlText = url
+        clipboardURL = nil
+        applyURLDerivedDefaults()
+    }
+
+    /// Fills file name and credentials from the URL.
+    func applyURLDerivedDefaults() {
+        guard let url = parsedURL else { return }
+        let (_, user, pass) = URLValidator.extractCredentials(url)
+        if username.isEmpty, let user { username = user }
+        if password.isEmpty, let pass { password = pass }
+        if fileName.isEmpty, let name = FilenameSanitizer.fileName(from: url) { fileName = name }
+    }
+
+    /// HEAD/GET probe for size, name and resumability.
+    func probe() async {
+        guard let url = parsedURL else { return }
+        let clean = URLValidator.extractCredentials(url).0
+        probeState = .probing
+        do {
+            let info = try await model.services.downloads.probe(url: clean, headers: requestHeaders)
+            probeState = .done(info)
+            if let suggested = info.suggestedFileName, !suggested.isEmpty {
+                fileName = FilenameSanitizer.ensureExtension(FilenameSanitizer.sanitize(suggested), mimeType: info.mimeType)
+            } else if fileName.isEmpty {
+                fileName = FilenameSanitizer.ensureExtension(FilenameSanitizer.fileName(from: info.finalURL) ?? FilenameSanitizer.fallbackName,
+                                                             mimeType: info.mimeType)
+            }
+        } catch {
+            let message = NexusError.wrap(error).errorDescription ?? error.localizedDescription
+            probeState = .failed(message)
+            NexusLog.ui.error("Probe failed for \(URLValidator.redacted(clean), privacy: .private): \(message, privacy: .public)")
+        }
+    }
+
+    private var requestHeaders: [HTTPHeader] {
+        referrer.map { [HTTPHeader(name: "Referer", value: $0.absoluteString)] } ?? []
+    }
+
+    /// Builds the engine request from the form.
+    func makeRequest(allowDuplicate: Bool) throws -> NewDownloadRequest {
+        let url = try URLValidator.validateDownloadURL(urlText)
+        let (clean, _, _) = URLValidator.extractCredentials(url)
+        let name = fileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let limit = speedLimitText.trimmingCharacters(in: .whitespaces)
+        let sha = expectedSHA256.trimmingCharacters(in: .whitespaces).lowercased()
+        let kind: DownloadKind = clean.scheme?.lowercased() == "ftp" ? .ftp : .http
+        return NewDownloadRequest(
+            url: clean, kind: kind, source: .manual,
+            fileName: name.isEmpty ? nil : FilenameSanitizer.sanitize(name),
+            destinationDirectory: destinationEdited ? destination : nil,
+            categoryID: categoryID, queueID: queueID, priority: priority,
+            maxConnections: min(32, max(1, connections)),
+            headers: requestHeaders,
+            username: username.isEmpty ? nil : username,
+            password: password.isEmpty ? nil : password,
+            referrer: referrer,
+            expectedSHA256: sha.isEmpty ? nil : sha,
+            speedLimit: limit.isEmpty ? nil : Formatting.parseByteCount(limit).flatMap { $0 > 0 ? $0 : nil },
+            startImmediately: startNow,
+            allowDuplicate: allowDuplicate)
+    }
+
+    /// Adds the download. Returns true when the sheet should close.
+    func submit(allowDuplicate: Bool = false) async -> Bool {
+        guard canSubmit else { return false }
+        isSubmitting = true
+        defer { isSubmitting = false }
+        submitError = nil
+        do {
+            let request = try makeRequest(allowDuplicate: allowDuplicate || !model.settings.downloads.detectDuplicates)
+            let item = try await model.services.downloads.add(request)
+            model.downloads.upsert(item)
+            duplicateMessage = nil
+            return true
+        } catch let error as NexusError {
+            if case .duplicate(let what) = error {
+                duplicateMessage = "This URL was already added (\(what))."
+            } else {
+                submitError = error.errorDescription
+                model.coordinator.report(error, context: "Add download")
+            }
+            return false
+        } catch {
+            submitError = error.localizedDescription
+            model.coordinator.report(error, context: "Add download")
+            return false
+        }
+    }
+
+    func chooseDestination() async {
+        guard let url = await SystemActions.chooseDirectory(title: "Choose Download Folder", startingAt: destination) else { return }
+        destination = url.path
+        destinationEdited = true
+    }
+}
