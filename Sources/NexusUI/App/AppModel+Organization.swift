@@ -40,6 +40,8 @@ extension AppModel {
         }
         if q.id == 0 { q.sortOrder = (queues.map(\.sortOrder).max() ?? 0) + 1 }
         let ok = await perform("Save queue") { try await services.queues.save(q) }
+        // The engine caches queues; tell it, so a raised limit starts waiting downloads now (B24).
+        _ = await perform("Apply queue") { try await services.downloads.queuesChanged() }
         await reloadQueues()
         return ok
     }

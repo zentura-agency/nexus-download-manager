@@ -451,6 +451,11 @@ public actor DownloadManager: DownloadEngine {
         schedule()
     }
 
+    public func queuesChanged() async throws {
+        queues = try await deps.queues.fetchAll()
+        schedule()
+    }
+
     private func setQueueRunning(_ queueID: Int64, running isRunning: Bool) async throws {
         guard var queue = queues.first(where: { $0.id == queueID }) else { throw NexusError.notFound("queue \(queueID)") }
         queue.isRunning = isRunning

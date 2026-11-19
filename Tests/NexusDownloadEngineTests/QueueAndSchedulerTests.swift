@@ -69,6 +69,30 @@ struct QueueProcessingTests {
         for id in ids { #expect(await m.download(id)?.status == .completed) }
     }
 
+    @Test("B24: raising a queue's limit starts waiting downloads right away")
+    func raisedQueueLimitApplies() async throws {
+        let server = LocalHTTPServer()
+        try await server.start()
+        let h = try await EngineHarness(server: server, maxConcurrent: 10)
+        defer { server.stop(); h.cleanup() }
+        var main = try #require(try await h.queues.fetchAll().first)
+        main.maxConcurrent = 1
+        _ = try await h.queues.save(main)
+        let m = h.makeManager()
+        try await m.start()
+        for i in 0..<4 {
+            server.register(path: "/s\(i).bin", data: DeterministicData.bytes(count: 2 << 20, seed: UInt64(300 + i)),
+                            options: .init(bytesPerSecond: 256 << 10))
+            _ = try await m.add(NewDownloadRequest(url: server.url(for: "/s\(i).bin"), maxConnections: 1))
+        }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        #expect(await m.activeCount() == 1)
+        main.maxConcurrent = 4
+        _ = try await h.queues.save(main)
+        try await m.queuesChanged()
+        try await waitUntil("4 active", timeout: 5) { await m.activeCount() == 4 }
+    }
+
     @Test("Stopped queue holds items until started")
     func stopStartQueue() async throws {
         let server = LocalHTTPServer()
