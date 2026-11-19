@@ -261,7 +261,9 @@ struct MinimumWindowListTests {
         // Minimum window 900 pt − sidebar 230 pt = 670 pt; about 12 pt per column gap.
         let gaps = CGFloat(DownloadsScreen.minWidths.count + 1) * DownloadsScreen.columnGap
         let needed = DownloadsScreen.nameMinWidth + DownloadsScreen.minWidths.values.reduce(0, +) + gaps
+            + DownloadsScreen.listChrome
         #expect(needed <= 670, "\(needed)")
+        #expect(DownloadsScreen.columnWidths(available: 670).count == 7, "all eight columns at the minimum window")
         #expect(Set(DownloadsScreen.minWidths.keys) == Set(DownloadsScreen.idealWidths.keys), "every column keeps a minimum")
     }
 
@@ -269,11 +271,27 @@ struct MinimumWindowListTests {
         for available: CGFloat in [670, 700, 800, 1010, 1400] {
             let w = DownloadsScreen.columnWidths(available: available)
             let total = DownloadsScreen.nameMinWidth + w.values.reduce(0, +)
-                + CGFloat(w.count + 1) * DownloadsScreen.columnGap + 16
+                + CGFloat(w.count + 1) * DownloadsScreen.columnGap + DownloadsScreen.listChrome
             #expect(total <= max(available, 400), "available \(available): \(total)")
             for (k, v) in w { #expect(v >= DownloadsScreen.minWidths[k]! && v <= DownloadsScreen.idealWidths[k]!) }
         }
         #expect(DownloadsScreen.columnWidths(available: 2000) == DownloadsScreen.idealWidths)
+    }
+
+    @Test func nameTakesTheRestWithoutOverflow() {
+        // Seen live at 1440 pt (list 1210 pt): Name stayed ~115 pt with ~320 pt empty beside it.
+        for available: CGFloat in [250, 330, 670, 1010, 1210, 1800] {
+            let w = DownloadsScreen.columnWidths(available: available)
+            let name = DownloadsScreen.nameWidth(available: available, columns: w)
+            #expect(name >= DownloadsScreen.nameMinWidth)
+            let total = name + w.values.reduce(0, +) + CGFloat(w.count + 1) * DownloadsScreen.columnGap
+                + DownloadsScreen.listChrome
+            #expect(total <= available, "available \(available): \(total)")
+            #expect(available - total < 1, "no spare width left unused at \(available)")
+        }
+        #expect(DownloadsScreen.nameWidth(available: 1210, columns: DownloadsScreen.columnWidths(available: 1210)) > 300)
+        // 1440 pt window with the Details panel open leaves ~855 pt: Name shares the growth.
+        #expect(DownloadsScreen.nameWidth(available: 855, columns: DownloadsScreen.columnWidths(available: 855)) > 150)
     }
 }
 
@@ -286,10 +304,17 @@ struct DetailsPanelLayoutTests {
         for available: CGFloat in [400, 420, 520] {
             let w = DownloadsScreen.columnWidths(available: available)
             for essential in ["Size", "Progress", "Status"] { #expect(w[essential] != nil, "\(essential) at \(available)") }
-            let total = DownloadsScreen.nameMinWidth + w.values.reduce(0, +) + CGFloat(w.count + 1) * DownloadsScreen.columnGap + 16
+            let total = DownloadsScreen.nameMinWidth + w.values.reduce(0, +) + CGFloat(w.count + 1) * DownloadsScreen.columnGap + DownloadsScreen.listChrome
             #expect(total <= available, "\(available): \(total)")
         }
         #expect(DownloadsScreen.columnWidths(available: 420)["Date Added"] == nil, "least important column goes first")
+        // Measured live: 900 pt window with the Details panel open leaves 330 pt for the list.
+        let narrow = DownloadsScreen.columnWidths(available: 330)
+        #expect(Set(narrow.keys) == ["Progress", "Status"], "\(narrow.keys)")
+        let narrowTotal = DownloadsScreen.nameMinWidth + narrow.values.reduce(0, +)
+            + CGFloat(narrow.count + 1) * DownloadsScreen.columnGap + DownloadsScreen.listChrome
+        #expect(narrowTotal <= 330, "\(narrowTotal)")
+        #expect(DownloadsScreen.columnWidths(available: 250).keys.sorted() == ["Progress"], "Name and Progress always stay")
         #expect(DownloadsScreen.columnWidths(available: 1010).count == 7, "all columns at the default size")
         let c = DownloadsTable.customization(visible: ["Size", "Progress", "Status"])
         #expect(c[visibility: "Date Added"] == .hidden)
