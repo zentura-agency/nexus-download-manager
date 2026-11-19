@@ -4,7 +4,7 @@ Nexus downloads only what the browser itself receives: a direct file, a standard
 
 | Platform | Reachable here | Delivery observed | Detected | Downloadable | Download tested |
 |---|---|---|---|---|---|
-| YouTube | yes over IPv4 (IPv6 fails on this network) | `application/vnd.yt-ump` POSTs (proprietary, signed, IP-bound) into MediaSource | page notice only (B9); sound effects no longer listed (B8) | **no** (platform restriction) | BLOCKED. B8 re-check after the fix not done live (screen locked) |
+| YouTube | yes over IPv4 (IPv6 fails on this network) | `application/vnd.yt-ump` POSTs (proprietary, signed, IP-bound) into MediaSource | page notice only (B9); sound effects no longer listed (B8) | **no** (platform restriction) | BLOCKED (platform). B8/B9 re-checked live on build 47: 0 items, notice shown |
 | Internet Archive | yes | direct MP4/OGV, `/serve/` link to mirror hosts | PASS | PASS | PASS (MD5/SHA-1 match the Archive's checksums) |
 | DASH-IF reference player (Akamai) | yes | DASH, SegmentTemplate | PASS | PASS | PASS |
 | hls.js demo (Mux) | yes | HLS master with 5 qualities | PASS (one entry, B20) | PASS | PASS (SHA-256 vs independent concatenation) |
@@ -15,6 +15,6 @@ Nexus downloads only what the browser itself receives: a direct file, a standard
 | X / Twitter | yes (200) | not inspected | NOT TESTED | NOT TESTED | NOT TESTED |
 | Facebook / Instagram | yes (200) | not inspected; mostly sign-in only | NOT TESTED | NOT TESTED | NOT TESTED |
 
-**Why the platforms were not tested:** the user was using the screen earlier, then the Mac locked during the 30-minute run. No support is claimed for any untested platform.
+**Not tested:** X, Facebook and Instagram (time). No support is claimed for any untested platform.
 
 **What to expect, untested:** sites that serve unencrypted HLS or DASH (often Vimeo, Dailymotion, Twitch VOD, Reddit) are likely to work the same way as the Mux and DASH-IF cases. Signed or expiring URLs work only while they are valid. DRM-protected content is refused with an explanation.
