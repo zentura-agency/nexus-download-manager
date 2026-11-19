@@ -18,6 +18,13 @@ public final class HTTPClient: HTTPFetching, Sendable {
     public let headerManager: HTTPHeaderManager
     let session: URLSession
     let delegate: HTTPSessionDelegate
+    /// Separate pool for small requests (probes, manifests). Transfers can fill the per-host
+    /// connection limit of `session`; probes queued behind them waited forever (B25).
+    let metadataSession: URLSession
+    let metadataDelegate: HTTPSessionDelegate
+
+    /// Which connection pool a request uses.
+    enum Lane: Sendable { case transfer, metadata }
 
     public init(configuration: HTTPClientConfiguration = HTTPClientConfiguration()) {
         self.configuration = configuration
@@ -30,20 +37,34 @@ public final class HTTPClient: HTTPFetching, Sendable {
         queue.qualityOfService = .userInitiated
         self.session = URLSession(configuration: configuration.makeSessionConfiguration(),
                                   delegate: delegate, delegateQueue: queue)
+        let metaDelegate = HTTPSessionDelegate(proxyCredential: configuration.proxy.credential)
+        self.metadataDelegate = metaDelegate
+        let metaQueue = OperationQueue()
+        metaQueue.name = "com.nexusdm.http-client.metadata"
+        metaQueue.maxConcurrentOperationCount = 1
+        metaQueue.qualityOfService = .userInitiated
+        let metaConfig = configuration.makeSessionConfiguration()
+        metaConfig.httpMaximumConnectionsPerHost = 4
+        self.metadataSession = URLSession(configuration: metaConfig, delegate: metaDelegate, delegateQueue: metaQueue)
     }
 
     deinit {
         session.finishTasksAndInvalidate()
+        metadataSession.finishTasksAndInvalidate()
     }
 
     /// Invalidates the session. With `cancelTasks`, active transfers fail with
     /// ``NexusError/cancelled``; otherwise they are allowed to finish.
     public func invalidate(cancelTasks: Bool = true) {
-        if cancelTasks { session.invalidateAndCancel() } else { session.finishTasksAndInvalidate() }
+        if cancelTasks {
+            session.invalidateAndCancel(); metadataSession.invalidateAndCancel()
+        } else {
+            session.finishTasksAndInvalidate(); metadataSession.finishTasksAndInvalidate()
+        }
     }
 
     /// Number of requests currently in flight.
-    public var activeRequestCount: Int { delegate.activeTaskCount }
+    public var activeRequestCount: Int { delegate.activeTaskCount + metadataDelegate.activeTaskCount }
 
     // MARK: Streaming
 
@@ -51,6 +72,12 @@ public final class HTTPClient: HTTPFetching, Sendable {
     /// errors surface from ``HTTPByteStream/response()`` and body iteration.
     /// - Parameter bufferLimits: overrides ``HTTPClientConfiguration/bufferLimits``.
     public func stream(_ spec: HTTPRequestSpec, bufferLimits: StreamBufferLimits? = nil) -> HTTPByteStream {
+        stream(spec, bufferLimits: bufferLimits, lane: .transfer)
+    }
+
+    func stream(_ spec: HTTPRequestSpec, bufferLimits: StreamBufferLimits?, lane: Lane) -> HTTPByteStream {
+        let session = lane == .metadata ? metadataSession : self.session
+        let delegate = lane == .metadata ? metadataDelegate : self.delegate
         let taskBox = TaskBox()
         let (body, producer) = ByteChunkStream.make(limits: bufferLimits ?? configuration.bufferLimits) { cancelled in
             if cancelled { taskBox.task?.cancel() }
@@ -85,7 +112,7 @@ public final class HTTPClient: HTTPFetching, Sendable {
     /// GET returning the whole body (at most `maxBytes`, else ``NexusError/unsupported(_:)``).
     /// Non-2xx statuses throw ``NexusError/httpStatus(_:)``.
     public func fetchData(_ url: URL, headers: [HTTPHeader], maxBytes: Int) async throws -> (Data, HTTPURLResponse) {
-        let transfer = stream(HTTPRequestSpec(url: url, headers: headers))
+        let transfer = stream(HTTPRequestSpec(url: url, headers: headers), bufferLimits: nil, lane: .metadata)
         do {
             let response = try await transfer.response()
             try HTTPResponseValidator.validateStatus(response.statusCode, rangeRequested: false)

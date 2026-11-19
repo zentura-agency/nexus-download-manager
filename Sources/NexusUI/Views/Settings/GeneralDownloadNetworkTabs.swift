@@ -41,6 +41,8 @@ struct GeneralSettingsTab: View {
                     DisabledReason(text: "Approve Nexus in System Settings › General › Login Items.")
                 }
                 Toggle("Resume unfinished downloads at launch", isOn: vm.binding(\.general.autoResumeOnLaunch))
+                Toggle("Keep the Mac awake while downloading", isOn: vm.binding(\.downloads.keepAwakeWhileDownloading))
+                    .help("Stops the Mac from going to sleep on its own while downloads run. The screen can still turn off.")
                 Toggle("Offer to download links copied to the clipboard", isOn: vm.binding(\.general.monitorClipboard))
             }
         }

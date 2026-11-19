@@ -93,6 +93,32 @@ struct QueueProcessingTests {
         try await waitUntil("4 active", timeout: 5) { await m.activeCount() == 4 }
     }
 
+    @Test("B26: the Mac is kept awake only while downloads run, and only when the setting is on")
+    func keepAwake() async throws {
+        let calls = OSAllocatedUnfairLock(initialState: (begin: 0, end: 0))
+        let guardUnderTest = SleepGuard(begin: { calls.withLock { $0.begin += 1 }; return NSObject() },
+                                        end: { _ in calls.withLock { $0.end += 1 } })
+        guardUnderTest.update(active: true)
+        guardUnderTest.update(active: true)
+        #expect(guardUnderTest.isHolding)
+        guardUnderTest.update(active: false)
+        #expect(!guardUnderTest.isHolding)
+        #expect(calls.withLock { $0 } == (1, 1))
+
+        let server = LocalHTTPServer()
+        try await server.start()
+        let h = try await EngineHarness(server: server)
+        defer { server.stop(); h.cleanup() }
+        let m = h.makeManager()
+        try await m.start()
+        server.register(path: "/awake.bin", data: DeterministicData.bytes(count: 1 << 20, seed: 26),
+                        options: .init(bytesPerSecond: 512 << 10))
+        let item = try await m.add(NewDownloadRequest(url: server.url(for: "/awake.bin"), maxConnections: 1))
+        try await waitUntil("holding", timeout: 5) { await m.sleepGuard.isHolding }
+        _ = try await waitForStatus(m, item.id, [.completed])
+        try await waitUntil("released", timeout: 5) { await !m.sleepGuard.isHolding }
+    }
+
     @Test("Stopped queue holds items until started")
     func stopStartQueue() async throws {
         let server = LocalHTTPServer()

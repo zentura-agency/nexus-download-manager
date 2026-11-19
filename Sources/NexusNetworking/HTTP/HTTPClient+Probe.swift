@@ -26,7 +26,7 @@ extension HTTPClient {
 
         var headResponse: HTTPURLResponse?
         do {
-            let transfer = stream(headSpec)
+            let transfer = stream(headSpec, bufferLimits: nil, lane: .metadata)
             let response = try await transfer.response()
             transfer.cancel()
             if (200...299).contains(response.statusCode) { headResponse = response }
@@ -50,7 +50,7 @@ extension HTTPClient {
         getSpec.method = .get
         getSpec.range = ByteRange(start: 0, end: 0)
         getSpec.ifRange = nil
-        let transfer = stream(getSpec, bufferLimits: StreamBufferLimits(highWaterMark: 64 << 10, lowWaterMark: 0))
+        let transfer = stream(getSpec, bufferLimits: StreamBufferLimits(highWaterMark: 64 << 10, lowWaterMark: 0), lane: .metadata)
         defer { transfer.cancel() }
         let response: HTTPURLResponse
         do {

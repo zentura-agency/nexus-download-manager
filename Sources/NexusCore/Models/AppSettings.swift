@@ -70,6 +70,8 @@ public struct DownloadSettings: Codable, Sendable, Hashable {
     /// Compute SHA-256 of every completed download.
     public var computeSHA256OnCompletion: Bool = true
     public var userAgent: String = "NexusDownloadManager/1.0"
+    /// Prevent idle system sleep while downloads are running (the display may still sleep) (B26).
+    public var keepAwakeWhileDownloading: Bool = true
     /// Allow redirects from https to http.
     public var allowInsecureRedirects: Bool = false
     /// Warn and ask before adding a URL that already exists.
@@ -230,6 +232,7 @@ extension DownloadSettings {
         adaptiveConnections = try c.decodeIfPresent(Bool.self, forKey: .adaptiveConnections) ?? adaptiveConnections
         computeSHA256OnCompletion = try c.decodeIfPresent(Bool.self, forKey: .computeSHA256OnCompletion) ?? computeSHA256OnCompletion
         userAgent = try c.decodeIfPresent(String.self, forKey: .userAgent) ?? userAgent
+        keepAwakeWhileDownloading = try c.decodeIfPresent(Bool.self, forKey: .keepAwakeWhileDownloading) ?? keepAwakeWhileDownloading
         allowInsecureRedirects = try c.decodeIfPresent(Bool.self, forKey: .allowInsecureRedirects) ?? allowInsecureRedirects
         detectDuplicates = try c.decodeIfPresent(Bool.self, forKey: .detectDuplicates) ?? detectDuplicates
         proxy = try c.decodeIfPresent(ProxySettings.self, forKey: .proxy) ?? proxy
