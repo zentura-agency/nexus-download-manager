@@ -90,15 +90,17 @@ else
   source "$ROOT/scripts/lib/swift-retry.sh"
   if swift_retry swift build --build-tests > "$ROOT/dist/test-build.log" 2>&1 \
      && swift test --skip-build 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$TEST_LOG"; then
-    TEST_SUMMARY="$(grep -E 'Test run with' "$TEST_LOG" | tail -1)"
-    step_ok "swift test: $TEST_SUMMARY"
+    TOTAL_TESTS="$(grep -E '^✔ Test run with' "$TEST_LOG" | sed -E 's/.*with ([0-9]+) tests.*/\1/' | paste -sd+ - | bc)"
+    TEST_SUMMARY="$TOTAL_TESTS tests in $(grep -cE '^✔ Test run with' "$TEST_LOG") test targets passed, 0 failed
+$(grep -E 'Test run with' "$TEST_LOG")"
+    step_ok "swift test: $(head -1 <<<"$TEST_SUMMARY")"
   else
     TEST_SUMMARY="$(grep -E 'Test run with|✘' "$TEST_LOG" | tail -20)"
     die "swift test failed (see dist/test.log)"
   fi
   if command -v node >/dev/null; then
     if node --test "$ROOT/BrowserExtensions/tests/" > "$ROOT/dist/node-test.log" 2>&1; then
-      step_ok "browser extension tests (node --test): $(grep -E '^# pass' "$ROOT/dist/node-test.log" | tr -d '#')"
+      step_ok "browser extension tests (node --test): $(grep -E '^ℹ (pass|fail) ' "$ROOT/dist/node-test.log" | tr -d 'ℹ' | paste -sd, -)"
     else
       die "browser extension tests failed (see dist/node-test.log)"
     fi

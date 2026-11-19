@@ -62,13 +62,14 @@ else
 fi
 
 if codesign --verify --deep --strict "$APP" 2>/dev/null; then
-  SIGNER="$(codesign -dv "$APP" 2>&1 | awk -F= '/^Authority=/{print $2; exit}')"
+  SIGNER="$(codesign -dv "$APP" 2>&1 | awk -F= '/^Authority=/{print $2}' | head -1)"
   if [ -z "$SIGNER" ]; then
     pass "code signature valid (ad-hoc signature; not Developer ID)"
   else
     pass "code signature valid (signed by: $SIGNER)"
   fi
-  codesign -dv "$APP" 2>&1 | grep -q "flags=.*runtime" && pass "hardened runtime enabled" || fail "hardened runtime not enabled"
+  SIGN_INFO="$(codesign -dv "$APP" 2>&1)"
+  if grep -q "flags=.*runtime" <<<"$SIGN_INFO"; then pass "hardened runtime enabled"; else fail "hardened runtime not enabled"; fi
 else
   fail "code signature invalid"
 fi
