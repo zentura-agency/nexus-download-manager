@@ -47,3 +47,23 @@ struct DownloadPromptTests {
         #expect(vm.probeOnOpen)
     }
 }
+
+@Suite("Media pop-up sizes (B3)")
+struct MediaSizeTests {
+    @Test("Direct files get the browser-reported size, else a probed size; streams are untouched")
+    func fill() async throws {
+        let src = try #require(URL(string: "https://cdn.example/clip.mp4"))
+        let other = try #require(URL(string: "https://cdn.example/other.m4a"))
+        let variants = [
+            MediaVariant(id: "a", kind: .directVideo, url: src, outputExtension: "mp4", label: "Original"),
+            MediaVariant(id: "b", kind: .directAudio, url: other, outputExtension: "m4a", label: "Audio"),
+            MediaVariant(id: "c", kind: .hls, url: src, outputExtension: "ts", label: "720p"),
+        ]
+        let filled = await MediaSheetViewModel.fillSizes(variants, knownSize: 4_000, sourceURL: src) { url in
+            url == other ? 9_000 : nil
+        }
+        #expect(filled[0].estimatedSizeBytes == 4_000)
+        #expect(filled[1].estimatedSizeBytes == 9_000)
+        #expect(filled[2].estimatedSizeBytes == nil)
+    }
+}

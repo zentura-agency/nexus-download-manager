@@ -90,6 +90,15 @@ struct BatchAddSheet: View {
 
 /// Media sheet: choose a rendition of detected media.
 struct MediaSheet: View {
+    static func kindLabel(_ kind: MediaKind) -> String {
+        switch kind {
+        case .hls: return "HLS"
+        case .dash: return "DASH"
+        case .directVideo: return "Video"
+        case .directAudio: return "Audio"
+        }
+    }
+
     let model: AppModel
     @ViewState private var vm: MediaSheetViewModel
     @Environment(\.dismiss) private var systemDismiss
@@ -140,16 +149,22 @@ struct MediaSheet: View {
             EmptyStateView("No Renditions", systemImage: "film", message: "No downloadable renditions were found.")
         case .loaded(let variants):
             Table(variants, selection: $vm.selectedVariantID) {
-                TableColumn("Quality") { v in Text(v.resolutionLabel ?? v.label) }
+                TableColumn("Quality") { v in Text(v.resolutionLabel ?? v.label).lineLimit(1).help(v.label) }
+                    .width(min: 110, ideal: 140)
                 TableColumn("Resolution") { v in
                     Text(v.width.flatMap { w in v.height.map { "\(w)×\($0)" } } ?? "—").font(Typography.numeric)
                 }
+                .width(min: 70, ideal: 85)
                 TableColumn("Bitrate") { v in
                     Text(v.bandwidth.map { "\($0 / 1000) kbps" } ?? "—").font(Typography.numeric)
                 }
-                TableColumn("Codecs") { v in Text(v.codecs ?? "—").lineLimit(1) }
+                .width(min: 60, ideal: 75)
+                TableColumn("Codecs") { v in Text(v.codecs ?? "—").lineLimit(1).help(v.codecs ?? "") }
+                    .width(min: 60, ideal: 90)
                 TableColumn("Est. Size") { v in Text(Formatting.bytes(v.estimatedSizeBytes)).font(Typography.numeric) }
-                TableColumn("Type") { v in Text(v.kind.rawValue.uppercased()).font(Typography.caption) }
+                    .width(min: 60, ideal: 70)
+                TableColumn("Type") { v in Text(Self.kindLabel(v.kind)).font(Typography.caption) }
+                    .width(min: 44, ideal: 50)
             }
         }
     }
