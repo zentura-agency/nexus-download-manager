@@ -261,6 +261,11 @@ actor DownloadCoordinator {
         segments[p].downloaded += Int64(bytes)
     }
 
+    fileprivate func segmentNextOffset(_ index: Int) -> Int64 {
+        guard let p = position(of: index) else { return 0 }
+        return segments[p].nextOffset
+    }
+
     fileprivate func segmentComplete(_ index: Int) -> Bool {
         guard let p = position(of: index) else { return true }
         return segments[p].isComplete
@@ -295,10 +300,13 @@ actor DownloadCoordinator {
 
     private nonisolated func runWorker(index: Int) async throws {
         var attempt = 0
+        // Furthest byte this segment has reached. Only progress past it counts as real progress:
+        // without range support every reconnect starts at byte 0 again, so re-downloading the same
+        // bytes must not reset the retry budget (B22: a server that always cuts the body looped forever).
+        var highWater: Int64 = -1
         while true {
             try Task.checkCancellation()
             guard let range = await beginRequest(index) else { return }
-            let before = await downloadedBytes
             do {
                 try await transferOnce(index: index, range: range)
                 if await segmentComplete(index) { return }
@@ -310,7 +318,11 @@ actor DownloadCoordinator {
                 if case .cancelled = wrapped { throw CancellationError() }
                 // Progress since the last failure resets the attempt counter (long downloads on
                 // flaky links should not exhaust retries).
-                if await downloadedBytes > before { attempt = 0 }
+                let reached = await segmentNextOffset(index)
+                if reached > highWater {
+                    if highWater >= 0 { attempt = 0 }
+                    highWater = reached
+                }
                 attempt += 1
                 let hint = await takeRetryAfter(index)
                 await noteFailure(index, error: wrapped, retryAfter: hint)
