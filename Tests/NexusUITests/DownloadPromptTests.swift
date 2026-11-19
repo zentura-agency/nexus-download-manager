@@ -248,9 +248,20 @@ struct OutstandingQAFixTests {
 struct MinimumWindowListTests {
     @Test func allColumnsFitAt900() {
         // Minimum window 900 pt − sidebar 230 pt = 670 pt; about 12 pt per column gap.
-        let gaps = CGFloat(DownloadsScreen.minWidths.count + 1) * 12
+        let gaps = CGFloat(DownloadsScreen.minWidths.count + 1) * DownloadsScreen.columnGap
         let needed = DownloadsScreen.nameMinWidth + DownloadsScreen.minWidths.values.reduce(0, +) + gaps
         #expect(needed <= 670, "\(needed)")
         #expect(Set(DownloadsScreen.minWidths.keys) == Set(DownloadsScreen.idealWidths.keys), "every column keeps a minimum")
+    }
+
+    @Test func columnWidthsAlwaysFitTheListArea() {
+        for available: CGFloat in [670, 700, 800, 1010, 1400] {
+            let w = DownloadsScreen.columnWidths(available: available)
+            let total = DownloadsScreen.nameMinWidth + w.values.reduce(0, +)
+                + CGFloat(w.count + 1) * DownloadsScreen.columnGap + 16
+            #expect(total <= max(available, 670), "available \(available): \(total)")
+            for (k, v) in w { #expect(v >= DownloadsScreen.minWidths[k]! && v <= DownloadsScreen.idealWidths[k]!) }
+        }
+        #expect(DownloadsScreen.columnWidths(available: 2000) == DownloadsScreen.idealWidths)
     }
 }
