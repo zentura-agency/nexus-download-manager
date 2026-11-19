@@ -124,3 +124,13 @@ struct FolderPickerPlacementTests {
 
 /// The level the download pop-ups use (kept in one place for the test above).
 enum DownloadPromptPanelLevel { static let level = NSWindow.Level.floating }
+
+@Suite("Live stream message (U5)")
+struct LiveStreamMessageTests {
+    @Test func liveIsExplainedPlainly() {
+        let f = MediaSheet.friendlyFailure(NexusError.unsupported("live streams").errorDescription ?? "")
+        #expect(f.title == "This Is a Live Broadcast")
+        #expect(!f.message.contains("Unsupported"))
+        #expect(MediaSheet.friendlyFailure("HTTP 404").title == "Couldn't Read This Video")
+    }
+}

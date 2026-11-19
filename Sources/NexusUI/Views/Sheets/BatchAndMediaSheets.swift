@@ -142,6 +142,16 @@ struct MediaSheet: View {
         variants.count == 1 && variants[0].id == "hls-media"
     }
 
+    /// Plain-language title and text for a failed inspection (U5).
+    nonisolated static func friendlyFailure(_ message: String) -> (title: String, icon: String, message: String) {
+        if message.localizedCaseInsensitiveContains("live stream") {
+            return ("This Is a Live Broadcast", "dot.radiowaves.left.and.right",
+                    "Live video has no end, so it can't be saved as a file. Once the broadcast is over, "
+                    + "a recording (if the site offers one) can be downloaded.")
+        }
+        return ("Couldn't Read This Video", "exclamationmark.triangle", message)
+    }
+
     static func kindLabel(_ kind: MediaKind) -> String {
         switch kind {
         case .hls: return "HLS"
@@ -196,7 +206,8 @@ struct MediaSheet: View {
         case .protected:
             EmptyStateView("Protected Media", systemImage: "lock.shield", message: MediaSheetViewModel.protectedMessage)
         case .failed(let message):
-            EmptyStateView("Couldn't Inspect Media", systemImage: "exclamationmark.triangle", message: message)
+            let friendly = Self.friendlyFailure(message)
+            EmptyStateView(friendly.title, systemImage: friendly.icon, message: friendly.message)
         case .loaded(let variants) where variants.isEmpty:
             EmptyStateView("No Renditions", systemImage: "film", message: "No downloadable renditions were found.")
         case .loaded(let variants):
