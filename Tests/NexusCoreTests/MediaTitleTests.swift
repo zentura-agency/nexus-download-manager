@@ -62,3 +62,15 @@ struct TitleFileNameTests {
         #expect(long.utf8.count <= 255 && long.hasSuffix(".mp4"))
     }
 }
+
+@Suite("Long post titles become short file names (U10)")
+struct LongTitleTests {
+    @Test func xPostTitle() {
+        let raw = "NASA on X: \"These baby stars are going straight to the top of the charts 🌟 A new album from @ChandraXray collects snapshots of baby stars across the galaxy and beyond and transforms that data into sound. Press play: https://t.co/CY9PIlVZOq https://t.co/abc\" / X"
+        let t = MediaTitle.clean(raw, pageURL: URL(string: "https://x.com/NASA/status/1")) ?? ""
+        #expect(t.count <= MediaTitle.maxLength + 1, "\(t)")
+        #expect(t.hasPrefix("NASA on X"))
+        #expect(!t.contains("https"))
+        #expect(MediaTitle.clean("Buster gets busted", pageURL: nil) == "Buster gets busted", "short titles unchanged")
+    }
+}

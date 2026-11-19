@@ -27,7 +27,27 @@ public enum MediaTitle {
         }
         title = title.trimmingCharacters(in: .whitespaces)
         if title.isEmpty || siteWords.contains(Self.key(title)) { return nil }
-        return title
+        return Self.shorten(title)
+    }
+
+    /// Longest title kept for a file name, in characters (U10).
+    public static let maxLength = 80
+
+    /// Post-style titles (X: `NASA on X: "whole post text… https://t.co/…"`) become readable names:
+    /// links are dropped, the quoted post is cut at its first sentence or word boundary.
+    static func shorten(_ raw: String) -> String {
+        var t = raw.replacingOccurrences(of: #"https?://\S+"#, with: "", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"“”/")))
+        guard t.count > maxLength else { return t }
+        let head = String(t.prefix(maxLength))
+        if let end = head.lastIndex(where: { ".!?".contains($0) }), head.distance(from: head.startIndex, to: end) >= 30 {
+            return String(head[...end]).trimmingCharacters(in: .whitespaces)
+        }
+        if let space = head.lastIndex(of: " "), head.distance(from: head.startIndex, to: space) >= 30 {
+            return String(head[..<space]).trimmingCharacters(in: .whitespaces) + "…"
+        }
+        return head + "…"
     }
 
     static func lastSegment(of title: String) -> (String, String)? {
