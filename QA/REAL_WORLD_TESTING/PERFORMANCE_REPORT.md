@@ -1,37 +1,27 @@
-# Performance report
+# Performance report (Build 37)
 
-Date: 2026-11-19, Apple silicon MacBook, macOS 27.2.1.
+Date: 2026-11-19. Apple silicon MacBook, macOS 27.2.1. Installed app, real UI.
 
-## Multi-connection benchmark (`nexus-bench`, release build, real engine, loopback server)
-Every run verified SHA-256 equal to the source. "Peak RSS" is the whole bench process, **including the benchmark's own in-memory copy of the file it serves**, so it overstates the download engine's memory.
+## Multi-connection benchmark (`nexus-bench`, unchanged since Build 36)
+Against a server limited to 4 MiB/s per connection, 64 MiB: 1 → 4.2 MB/s, 2 → 8.3, 4 → 16.5, 8 → 32.1, 12 → 46.9, 16 → 59.2. SHA-256 matched on every run. Over unthrottled loopback, extra connections give no gain, as expected.
 
-### 64 MiB, server limited to 4 MiB/s per connection (typical of real servers)
-| connections | seconds | MB/s | peak RSS | CPU % | SHA-256 |
-|---:|---:|---:|---:|---:|:---|
-| 1 | 16.13 | 4.2 | 87.9 MB | 4 | match |
-| 2 | 8.13 | 8.3 | 156.3 MB | 6 | match |
-| 4 | 4.08 | 16.5 | 157.3 MB | 10 | match |
-| 8 | 2.09 | 32.1 | 158.9 MB | 19 | match |
-| 12 | 1.43 | 46.9 | 221.4 MB | 30 | match |
-| 16 | 1.13 | 59.2 | 206.7 MB | 36 | match |
+## Sustained run: 15 simultaneous downloads
+Setup: 15 × 100 MB from the local server, each throttled. The Main Queue and Settings were both set to 15 at a time.
 
-Speed scales almost linearly with connections when each connection is limited.
+| Window | Samples (every 30 s) | CPU avg / max | Memory (RSS) | Open files | Threads |
+|---|---|---|---|---|---|
+| 21:59–22:10 (build 43–44) | 23 | 15.4 % / 38.2 % | 212 → 169 MB (max 222) | 150 → 174 | 13 |
+| 22:57–23:21 (builds 45–47) | 47 | 11.7 % / 30.8 % | 143 → 225 MB (min 143, max 225) | 161 → 139 (max 180) | max 17 |
 
-### Unthrottled loopback (shows engine overhead, not a real-world gain)
-| size | 1 conn | 2 | 4 | 8 | 12 | 16 |
-|---|---:|---:|---:|---:|---:|---:|
-| 1 MiB | 7.5 MB/s | — | 8.9 | — | — | 8.9 |
-| 256 MiB | 1118 MB/s | 806 | 807 | 819 | 839 | 830 |
-| 1 GiB | 1406 MB/s | — | — | 1642 | — | 1658 |
-
-On an unlimited link, extra connections give no benefit (256 MiB is slightly slower), as expected. 1 MiB is dominated by setup cost.
-
-## Live (installed app, real UI)
-| Scenario | Result |
-|---|---|
-| large-96MB.bin, 1 connection (6 MB/s server cap) | 5.4 MB/s shown, as expected |
-| large-96MB.bin, default 8 connections | completed in a few seconds, SHA-256 equal |
-| 5 concurrent (flaky, noranges, large, 500, 503 from one batch) | all reached the correct final state; UI stayed responsive |
+- **Total: about 35 minutes of sampled downloading over 1 h 22 min of wall time.** The gap between 22:10 and 22:51 is the Mac sleeping, which led to fix B26.
+- **No crashes. No steady growth** in memory, open files or threads; memory moved with active transfers, and open files went down again.
+- **Reinstalls during the run:** builds 44–47 were installed while the downloads ran, and each relaunch resumed them (the auto-resume path).
+- **Bugs found by this run:**
+  - B24: the limit was raised but stayed at 4.
+  - B25: a new download's size check waited forever.
+  - B26: the Mac slept during downloads.
+  - B27: late downloads stayed at 0 %.
+- **Not completed:** the throttle was set too low (about 53 KB/s per download), so the 15 files did not finish within the session (about 40 % done). They were paused, so **integrity was not verified for these 15 files**. Integrity under load was verified in automated tests (B27 test: two files, SHA-256) and in earlier live runs.
 
 ## Not tested
-10 and 20 concurrent downloads, a 30-minute soak, disk I/O and socket-leak measurement: **NOT TESTED** in this session.
+20 simultaneous downloads, disk I/O measurement, and extension CPU overhead on heavy pages.
