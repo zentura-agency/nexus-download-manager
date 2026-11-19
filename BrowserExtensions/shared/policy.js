@@ -326,10 +326,18 @@
     const rank = targetKind === 'audio'
       ? { directAudio: 0, hls: 1, dash: 2, directVideo: 3 }
       : { hls: 0, dash: 1, directVideo: 2, directAudio: 3 };
-    return collapseStreamVariants(list
+    const ranked = collapseStreamVariants(list
       .map((i) => Object.assign({}, i, { kind: i.kind || mediaKind(i.url, i.mime) || 'directVideo' })))
       .sort((a, b) => (rank[a.kind] ?? 9) - (rank[b.kind] ?? 9) || (b.size || 0) - (a.size || 0))
       .slice(0, 20);
+    // U8: the clicked player's own file first, so the obvious choice is on top (streams, which
+    // offer every quality, still lead when present).
+    if (directSource && !ranked.some((r) => r.kind === 'hls' || r.kind === 'dash')) {
+      const own = ranked.findIndex((r) => r.url === directSource
+        || sameMediaResource(r, { url: directSource, kind: r.kind, size: null }));
+      if (own > 0) ranked.unshift(ranked.splice(own, 1)[0]);
+    }
+    return ranked;
   }
 
   function mediaKindLabel(kind) {

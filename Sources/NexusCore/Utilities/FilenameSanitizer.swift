@@ -8,6 +8,17 @@ public enum FilenameSanitizer {
 
     /// Returns a file name that contains no path separators, control characters,
     /// or leading dots, is non-empty, and fits in 255 UTF-8 bytes (extension preserved).
+    /// For human titles (page/post titles), not paths: `/`, `\` and `:` are content, so they become
+    /// separators-safe characters instead of cutting the title (B32). The result is then sanitized.
+    public static func sanitizeTitle(_ raw: String, fallback: String = fallbackName) -> String {
+        let flattened = raw
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: "\\", with: "-")
+            .replacingOccurrences(of: ":", with: " -")
+            .components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+        return sanitize(flattened, fallback: fallback)
+    }
+
     public static func sanitize(_ raw: String, fallback: String = fallbackName) -> String {
         var name = raw.precomposedStringWithCanonicalMapping
         // Drop anything up to the last path separator (both styles).
