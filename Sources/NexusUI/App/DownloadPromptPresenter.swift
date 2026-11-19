@@ -12,6 +12,25 @@ import NexusCore
 final class DownloadPromptPresenter {
     private var panels: [NSPanel] = []
     private var closeObservers: [ObjectIdentifier: any NSObjectProtocol] = [:]
+    private var activationObserver: (any NSObjectProtocol)?
+
+    /// K4: the newest prompt should receive the keyboard (Return = Download, Escape = Cancel).
+    /// Opening a nexusdm:// link activates Nexus *after* the prompt appears, and activation hands
+    /// key status back to the main window; take it back for the prompt.
+    var promptToFocus: NSPanel? { panels.last { $0.isVisible } }
+
+    private func observeActivation() {
+        guard activationObserver == nil else { return }
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.focusNewestPrompt() }
+        }
+    }
+
+    func focusNewestPrompt() {
+        guard let panel = promptToFocus, !panel.isKeyWindow else { return }
+        panel.makeKeyAndOrderFront(nil)
+    }
 
     /// Number of prompts currently on screen (tests and diagnostics).
     var openCount: Int { panels.count }
@@ -55,6 +74,9 @@ final class DownloadPromptPresenter {
         // No NSApp.activate: activating would switch to Nexus's Space and hide a full-screen browser.
         panel.makeKeyAndOrderFront(nil)
         panel.orderFrontRegardless()
+        observeActivation()
+        // The app may become active a moment later (URL-scheme launch); re-assert after that.
+        DispatchQueue.main.async { [weak self] in self?.focusNewestPrompt() }
         NexusLog.ui.info("Presented download prompt: \(title, privacy: .public)")
     }
 

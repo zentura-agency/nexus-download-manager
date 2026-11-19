@@ -28,6 +28,8 @@ struct DownloadPromptTests {
         let media = MediaCandidate(url: try #require(URL(string: "https://cdn.example/song.mp3")), kind: .directAudio)
         model.presentMediaPrompt(media)
         #expect(model.promptPresenter.openCount == 2)
+        // K4: the newest prompt is the one that gets the keyboard after activation.
+        #expect(model.promptPresenter.promptToFocus?.title == "Download Audio")
         model.promptPresenter.closeAll()
         #expect(await eventually { model.promptPresenter.openCount == 0 })
     }
