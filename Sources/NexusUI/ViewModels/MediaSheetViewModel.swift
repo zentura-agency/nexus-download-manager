@@ -107,7 +107,7 @@ final class MediaSheetViewModel {
 
     /// Title used for file names: page title, else the URL's file name without extension.
     var title: String {
-        if let t = candidate.pageTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { return t }
+        if let t = MediaTitle.clean(candidate.pageTitle, pageURL: candidate.pageURL) { return t }
         if let name = FilenameSanitizer.fileName(from: candidate.url) { return (name as NSString).deletingPathExtension }
         return "Media"
     }

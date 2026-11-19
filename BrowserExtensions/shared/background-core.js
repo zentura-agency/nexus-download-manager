@@ -174,6 +174,7 @@
         url: info.url,
         referrer: info.referrer,
         pageURL: info.pageURL,
+        pageTitle: info.pageTitle || null,
         filename: info.filename ? Pol.basename(info.filename) : null,
         mimeType: info.mime,
         fileSize: info.fileSize,
@@ -522,11 +523,16 @@
             // The overlay's video element source, chosen by the user on that page.
             item = { url: msg.url, mime: null, size: null };
             const page = sender.tab.url || null;
-            const response = await requestDownload({ url: item.url, referrer: page, pageURL: page, incognito: !!sender.tab.incognito }, true);
+            const response = await requestDownload({ url: item.url, referrer: page, pageURL: page, pageTitle: sender.tab.title || null, incognito: !!sender.tab.incognito }, true);
             return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
           }
           if (!item) return { ok: false, reason: 'unknown-media' };
-          const response = await requestDownload({ url: item.url, mime: item.mime, fileSize: item.size, filename: item.fileName || undefined, referrer: entry.pageURL, pageURL: entry.pageURL }, true);
+          // Media files are named after the page (B17): content-script title, else the tab's title.
+          let pageTitle = entry.pageTitle || (sender && sender.tab && sender.tab.title) || null;
+          if (!pageTitle && api.tabs && api.tabs.get) {
+            try { const tab = await api.tabs.get(tabId); pageTitle = (tab && tab.title) || null; } catch (_) { /* tab gone */ }
+          }
+          const response = await requestDownload({ url: item.url, mime: item.mime, fileSize: item.size, filename: item.fileName || undefined, referrer: entry.pageURL, pageURL: entry.pageURL, pageTitle }, true);
           return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
         }
         case 'nexus:sendUrl': {

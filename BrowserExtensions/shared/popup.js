@@ -91,13 +91,14 @@
     $('cookie-button').textContent = granted ? 'Revoke' : 'Allow';
     $('cookie-button').dataset.granted = granted ? '1' : '0';
     $('cookie-hint').textContent = granted
-      ? 'Cookies for the download site are sent with downloads you hand to Nexus.'
-      : 'Forward cookies so Nexus can download files that need your login.';
+      ? 'Nexus uses your sign-in on the download\u2019s website, so members-only files work.'
+      : 'Let Nexus use your sign-in on the download\u2019s website, for files that need you to be logged in.';
   }
 
   async function renderMedia() {
     const reply = currentTab ? await command('nexus:getMedia', { tabId: currentTab.id }) : { items: [] };
-    const items = (reply && Array.isArray(reply.items)) ? reply.items : [];
+    // Per-quality playlists fold into their master stream (one entry per video).
+    const items = Pol.collapseStreamVariants((reply && Array.isArray(reply.items)) ? reply.items : []);
     const list = $('media-list');
     list.textContent = '';
     $('media-count').textContent = String(items.length);
@@ -132,10 +133,11 @@
       const text = document.createElement('div');
       text.className = 'name';
       text.title = item.url;
-      text.textContent = item.fileName || mediaName(item.url);
+      const label = Pol.mediaItemLabel(item);
+      text.textContent = label.title;
       const meta = document.createElement('div');
       meta.className = 'meta';
-      meta.textContent = [kindLabel(item.kind), formatSize(item.size)].filter(Boolean).join(' · ');
+      meta.textContent = label.detail;
       text.appendChild(meta);
       const button = document.createElement('button');
       button.type = 'button';
@@ -144,7 +146,7 @@
       button.addEventListener('click', async () => {
         button.disabled = true;
         const result = await command('nexus:downloadMedia', { tabId: currentTab.id, url: item.url });
-        showMessage(result.ok ? 'Sent to Nexus.' : reasonText(result.reason), result.ok);
+        showMessage(result.ok ? 'Opened in Nexus.' : reasonText(result.reason), result.ok);
         button.disabled = false;
       });
       li.appendChild(text);

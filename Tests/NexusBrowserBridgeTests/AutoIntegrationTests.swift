@@ -171,6 +171,26 @@ struct BrowserRequestRoutingTests {
         #expect(c.pageURL?.host == "site.example")
     }
 
+    @Test("B17: the page title reaches the media pop-up, cleaned of counters and the site name")
+    func pageTitleReachesMediaPrompt() {
+        var r = request("https://hls-cdn.example/0/hls.m3u8")
+        r.pageURL = URL(string: "https://www.videosite.example/watch/42")
+        r.pageTitle = "(3) Big Buck Bunny 4K - Videosite"
+        let d = BrowserRequestRouting.decide(r, mediaKind: .hls, showDownloadPrompt: false, uiAvailable: true)
+        guard case .mediaPrompt(let c) = d else { Issue.record("expected media prompt, got \(d)"); return }
+        #expect(c.pageTitle == "Big Buck Bunny 4K")
+    }
+
+    @Test("B17: download messages keep pageTitle through validation")
+    func validatorKeepsPageTitle() throws {
+        let wire = BrowserWireRequest(type: "download", browser: "chrome", url: "https://cdn.example/hls.m3u8",
+                                      pageURL: "https://site.example/v", pageTitle: "My Talk")
+        guard case .download(let req) = try BrowserMessageValidator.validate(wire).request else {
+            Issue.record("expected a download message"); return
+        }
+        #expect(req.pageTitle == "My Talk")
+    }
+
     @Test("Media picked from the page overlay opens the media pop-up; captured files use the download pop-up")
     func pickedVersusCaptured() {
         #expect({ if case .mediaPrompt = BrowserRequestRouting.decide(request("https://cdn.example/a.mp4", explicit: true), mediaKind: .directVideo, showDownloadPrompt: true, uiAvailable: true) { return true }; return false }())

@@ -89,6 +89,7 @@ else
   # shellcheck source=lib/swift-retry.sh
   source "$ROOT/scripts/lib/swift-retry.sh"
   if swift_retry swift build --build-tests > "$ROOT/dist/test-build.log" 2>&1 \
+     && ensure_test_executables_signed \
      && swift test --skip-build 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$TEST_LOG"; then
     TOTAL_TESTS="$(grep -E '^✔ Test run with' "$TEST_LOG" | sed -E 's/.*with ([0-9]+) tests.*/\1/' | paste -sd+ - | bc)"
     TEST_SUMMARY="$TOTAL_TESTS tests in $(grep -cE '^✔ Test run with' "$TEST_LOG") test targets passed, 0 failed

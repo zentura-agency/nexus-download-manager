@@ -36,11 +36,14 @@ public struct BrowserDownloadRequest: Codable, Sendable, Hashable {
     /// false for automatic captures of browser downloads.
     public var explicit: Bool
     public var origin: BrowserRequestOrigin
+    /// Title of the page the request came from (control characters removed); names media files.
+    public var pageTitle: String?
 
     public init(url: URL, referrer: URL? = nil, pageURL: URL? = nil, fileName: String? = nil,
                 mimeType: String? = nil, fileSize: Int64? = nil, headers: [HTTPHeader] = [],
                 cookies: String? = nil, browser: BrowserKind, extensionVersion: String? = nil,
-                incognito: Bool = false, explicit: Bool = false, origin: BrowserRequestOrigin = .nativeMessaging) {
+                incognito: Bool = false, explicit: Bool = false, origin: BrowserRequestOrigin = .nativeMessaging,
+                pageTitle: String? = nil) {
         self.url = url
         self.referrer = referrer
         self.pageURL = pageURL
@@ -54,6 +57,7 @@ public struct BrowserDownloadRequest: Codable, Sendable, Hashable {
         self.incognito = incognito
         self.explicit = explicit
         self.origin = origin
+        self.pageTitle = pageTitle
     }
 
     /// Lower-cased file extension derived from the suggested file name or the URL path

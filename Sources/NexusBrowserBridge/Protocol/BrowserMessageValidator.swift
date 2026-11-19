@@ -85,11 +85,12 @@ public enum BrowserMessageValidator {
         let fileSize = try validatedSize(wire.fileSize)
         let headers = try validatedHeaders(wire.headers)
         let cookies = try validatedCookies(wire.cookies)
+        let pageTitle = try validatedTitle(wire.pageTitle)
         return BrowserDownloadRequest(url: url, referrer: referrer, pageURL: pageURL, fileName: fileName,
                                       mimeType: mimeType, fileSize: fileSize, headers: headers, cookies: cookies,
                                       browser: browser, extensionVersion: extensionVersion,
                                       incognito: wire.incognito ?? false, explicit: wire.explicit ?? false,
-                                      origin: .nativeMessaging)
+                                      origin: .nativeMessaging, pageTitle: pageTitle)
     }
 
     static func validatedBatch(_ wire: BrowserWireRequest) throws -> BrowserBatchRequest {
