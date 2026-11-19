@@ -86,7 +86,10 @@ if [ "${NEXUS_SKIP_TESTS:-0}" = "1" ]; then
 else
   TEST_LOG="$ROOT/dist/test.log"
   mkdir -p "$ROOT/dist"
-  if swift test 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$TEST_LOG"; then
+  # shellcheck source=lib/swift-retry.sh
+  source "$ROOT/scripts/lib/swift-retry.sh"
+  if swift_retry swift build --build-tests > "$ROOT/dist/test-build.log" 2>&1 \
+     && swift test --skip-build 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$TEST_LOG"; then
     TEST_SUMMARY="$(grep -E 'Test run with' "$TEST_LOG" | tail -1)"
     step_ok "swift test: $TEST_SUMMARY"
   else

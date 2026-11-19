@@ -32,8 +32,15 @@ log "version $VERSION ($BUILD_NUMBER), arch $ARCH, identity '$SIGN_IDENTITY'"
 
 # ---------- Swift products ----------
 log "compiling Release products"
-swift build -c release --arch "$ARCH" --product NexusDownloadManager 2>&1 | grep -v "search path '/Library/Developer/CommandLineTools/Developer" >&2
-swift build -c release --arch "$ARCH" --product nexus-native-host 2>&1 | grep -v "search path '/Library/Developer/CommandLineTools/Developer" >&2
+run_logged() { # runs "$@", shows output (minus a harmless CLT linker warning), returns its exit code
+  local log; log="$(mktemp)"
+  if "$@" >"$log" 2>&1; then rc=0; else rc=$?; fi
+  grep -v "search path '/Library/Developer/CommandLineTools/Developer" "$log" >&2 || true
+  rm -f "$log"
+  return $rc
+}
+run_logged swift build -c release --arch "$ARCH" --product NexusDownloadManager || die "swift build (NexusDownloadManager) failed"
+run_logged swift build -c release --arch "$ARCH" --product nexus-native-host || die "swift build (nexus-native-host) failed"
 BIN="$(swift build -c release --arch "$ARCH" --show-bin-path)"
 [ -x "$BIN/NexusDownloadManager" ] || die "NexusDownloadManager binary not built"
 [ -x "$BIN/nexus-native-host" ] || die "nexus-native-host binary not built"
@@ -42,7 +49,7 @@ BIN="$(swift build -c release --arch "$ARCH" --show-bin-path)"
 log "generating icon and artwork"
 mkdir -p "$TOOLS"
 if [ ! -x "$TOOLS/generate-assets" ] || [ "$ROOT/scripts/tools/generate-assets.swift" -nt "$TOOLS/generate-assets" ]; then
-  swiftc -O -o "$TOOLS/generate-assets" "$ROOT/scripts/tools/generate-assets.swift" 2>&1 | grep -v "search path" >&2 || true
+  run_logged swiftc -O -o "$TOOLS/generate-assets" "$ROOT/scripts/tools/generate-assets.swift" || die "asset generator failed to compile"
 fi
 [ -x "$TOOLS/generate-assets" ] || die "asset generator failed to compile"
 rm -rf "$ASSETS" && "$TOOLS/generate-assets" "$ASSETS" "$VERSION" >/dev/null
@@ -104,11 +111,11 @@ APPEX="$APP/Contents/PlugIns/NexusSafariExtension.appex"
 if [ -f "$SAFARI_SRC/SafariWebExtensionHandler.swift" ]; then
   log "building Safari extension"
   mkdir -p "$APPEX/Contents/MacOS" "$APPEX/Contents/Resources"
-  swiftc -O -parse-as-library -application-extension -module-name NexusSafariExtension \
-    -target "$ARCH-apple-macos14.0" -framework SafariServices -framework AppKit \
+  run_logged swiftc -O -parse-as-library -application-extension -module-name NexusSafariExtension \
+    -target "$ARCH-apple-macos14.0" -swift-version 6 -framework SafariServices -framework AppKit \
     -Xlinker -e -Xlinker _NSExtensionMain \
-    -o "$APPEX/Contents/MacOS/NexusSafariExtension" "$SAFARI_SRC/SafariWebExtensionHandler.swift" 2>&1 \
-    | grep -v "search path" >&2 || true
+    -o "$APPEX/Contents/MacOS/NexusSafariExtension" "$SAFARI_SRC/SafariWebExtensionHandler.swift" \
+    || die "Safari extension failed to compile"
   [ -x "$APPEX/Contents/MacOS/NexusSafariExtension" ] || die "Safari extension failed to compile"
   sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$BUILD_NUMBER/g" "$SAFARI_SRC/Info.plist" > "$APPEX/Contents/Info.plist"
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APPEX/Contents/Info.plist" 2>/dev/null || true
@@ -138,7 +145,17 @@ fi
 codesign "${SIGN_ARGS[@]}" --entitlements "$SAFARI_SRC/Extension.entitlements" "$APPEX"
 codesign "${SIGN_ARGS[@]}" --entitlements "$ROOT/Resources/NativeHost.entitlements" \
   --identifier "com.nexusdm.native_host" "$APP/Contents/MacOS/nexus-native-host"
-codesign "${SIGN_ARGS[@]}" --entitlements "$ROOT/Resources/NexusDownloadManager.entitlements" "$APP"
+APP_ENTITLEMENTS="$ROOT/Resources/NexusDownloadManager.entitlements"
+if [ "$SIGN_IDENTITY" = "-" ]; then
+  # Ad-hoc signatures carry no Team ID, and Hardened Runtime library validation rejects
+  # ad-hoc-signed frameworks (the embedded Sparkle.framework). Ad-hoc builds therefore add
+  # com.apple.security.cs.disable-library-validation; Developer ID builds keep full validation.
+  APP_ENTITLEMENTS="$OUT/NexusDownloadManager.adhoc.entitlements"
+  cp "$ROOT/Resources/NexusDownloadManager.entitlements" "$APP_ENTITLEMENTS"
+  /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$APP_ENTITLEMENTS"
+  log "ad-hoc signing: library validation relaxed for the embedded Sparkle framework"
+fi
+codesign "${SIGN_ARGS[@]}" --entitlements "$APP_ENTITLEMENTS" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP" >&2 || die "code signature verification failed"
 
 log "built $APP"
