@@ -386,3 +386,12 @@ test('B31: overlay host forces its own visibility with !important (pages that hi
   }
   assert.match(src, /setProperty\(k, v, 'important'\)/);
 });
+
+test('U8: the clicked player\'s own file is listed first', () => {
+  const items = [
+    { url: 'http://127.0.0.1:8766/files/clip.mp4?u6=1', kind: 'directVideo', size: 444338 },
+    { url: 'http://127.0.0.1:8766/files/clip.webm?u6=2', kind: 'directVideo', size: 200000 },
+  ];
+  assert.equal(Policy.overlayItems(items, 'http://127.0.0.1:8766/files/clip.webm?u6=2', 'video')[0].url, items[1].url);
+  assert.equal(Policy.overlayItems(items, null, 'video')[0].url, items[0].url, 'no player source: largest first');
+});

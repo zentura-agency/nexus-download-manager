@@ -128,7 +128,7 @@ extension StatefulUITests {
             let request = try #require(await env.downloads.addedRequests.last)
             #expect(request.kind == .hls)
             #expect(request.source == .media)
-            #expect(request.fileName == "My_ Clip [720p].mp4")
+            #expect(request.fileName == "My - Clip [720p].mp4")
             let json = try #require(request.mediaVariantJSON?.data(using: .utf8))
             #expect(try JSONDecoder().decode(MediaVariant.self, from: json) == variant)
             #expect(request.headers.contains(HTTPHeader(name: "Referer", value: "https://v.example/watch")))

@@ -102,7 +102,7 @@ final class MediaSheetViewModel {
         let ext = variant.outputExtension.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
         let resolution = variant.height.map { " [\($0)p]" } ?? ""
         let name = "\(base.isEmpty ? "Media" : base)\(resolution)" + (ext.isEmpty ? "" : ".\(ext)")
-        return FilenameSanitizer.sanitize(name, fallback: "media" + (ext.isEmpty ? "" : ".\(ext)"))
+        return FilenameSanitizer.sanitizeTitle(name, fallback: "media" + (ext.isEmpty ? "" : ".\(ext)"))
     }
 
     /// Title used for file names: page title, else the URL's file name without extension.

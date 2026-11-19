@@ -47,3 +47,18 @@ struct EffectiveConcurrencyTests {
         #expect(EffectiveConcurrency(globalLimit: 8, queues: [q("Main", 4, running: false)]).effective == 0)
     }
 }
+
+@Suite("Titles become safe file names without losing text (B32)")
+struct TitleFileNameTests {
+    @Test func separatorsAreContentNotPaths() {
+        let name = FilenameSanitizer.sanitizeTitle("বাংলা শিরোনাম: বিড়াল ও কুকুর / \\ : * ? \" < > | ✓.webm")
+        #expect(name.hasPrefix("বাংলা শিরোনাম -"), "\(name)")
+        #expect(name.contains("বিড়াল ও কুকুর"))
+        #expect(!name.contains("/") && !name.contains(":"))
+        #expect(name.hasSuffix(".webm"))
+        #expect(FilenameSanitizer.sanitizeTitle("AC/DC - Live: 1991.mp4") == "AC-DC - Live - 1991.mp4")
+        #expect(FilenameSanitizer.sanitizeTitle("../../etc/passwd") == "..-..-etc-passwd".drop(while: { $0 == "." }).description)
+        let long = FilenameSanitizer.sanitizeTitle(String(repeating: "শ", count: 400) + ".mp4")
+        #expect(long.utf8.count <= 255 && long.hasSuffix(".mp4"))
+    }
+}
