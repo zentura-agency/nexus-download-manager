@@ -133,6 +133,15 @@ struct MediaSheet: View {
         return names.joined(separator: " / ")
     }
 
+    nonisolated static let singleQualityNote =
+        "This link is one quality of the video, so its resolution isn't known. To choose a quality, "
+        + "open the entry “Video – choose quality” in the Nexus button on the page."
+
+    /// True when the only row is a single HLS media playlist (no list of qualities).
+    nonisolated static func isSingleQualityStream(_ variants: [MediaVariant]) -> Bool {
+        variants.count == 1 && variants[0].id == "hls-media"
+    }
+
     static func kindLabel(_ kind: MediaKind) -> String {
         switch kind {
         case .hls: return "HLS"
@@ -191,6 +200,14 @@ struct MediaSheet: View {
         case .loaded(let variants) where variants.isEmpty:
             EmptyStateView("No Renditions", systemImage: "film", message: "No downloadable renditions were found.")
         case .loaded(let variants):
+            VStack(alignment: .leading, spacing: Spacing.s) {
+            if Self.isSingleQualityStream(variants) {
+                // B21: a single-quality playlist has no resolution or bitrate to show.
+                Label(Self.singleQualityNote, systemImage: "info.circle")
+                    .font(Typography.caption)
+                    .foregroundStyle(Palette.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Table(variants, selection: $vm.selectedVariantID) {
                 TableColumn("Quality") { v in
                     Text(v.resolutionLabel ?? v.label).lineLimit(1).help(v.label)
@@ -209,6 +226,7 @@ struct MediaSheet: View {
                 TableColumn("Approx. Size") { v in Text(Formatting.bytes(v.estimatedSizeBytes)).font(Typography.numeric) }
                     .width(70)
 
+            }
             }
         }
     }

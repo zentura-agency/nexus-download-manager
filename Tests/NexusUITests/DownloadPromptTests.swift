@@ -99,3 +99,16 @@ struct MediaWordingTests {
         #expect(MediaSheet.formatText(nil) == "—")
     }
 }
+
+@Suite("Single-quality stream pop-up (B21)")
+struct SingleQualityTests {
+    @Test func explainsInsteadOfShowingEmptyColumns() {
+        let one = MediaVariant(id: "hls-media", kind: .hls, url: URL(string: "https://x/url_0/a.m3u8")!,
+                               durationSeconds: 635, outputExtension: "ts", label: "One quality only · 10m 35s")
+        let master = MediaVariant(id: "720", kind: .hls, url: URL(string: "https://x/720.m3u8")!, height: 720,
+                                  outputExtension: "mp4", label: "720p")
+        #expect(MediaSheet.isSingleQualityStream([one]))
+        #expect(!MediaSheet.isSingleQualityStream([master]))
+        #expect(MediaSheet.singleQualityNote.contains("choose a quality"))
+    }
+}

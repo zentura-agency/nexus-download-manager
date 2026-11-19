@@ -22,7 +22,7 @@ enum MediaVariantFactory {
         let duration = playlist.totalDuration
         return MediaVariant(id: "hls-media", kind: .hls, url: url, durationSeconds: duration,
                             estimatedSizeBytes: playlist.declaredByteSize, outputExtension: ext,
-                            label: "Stream" + (duration > 0 ? " · \(Formatting.duration(duration))" : ""))
+                            label: "One quality only" + (duration > 0 ? " · \(Formatting.duration(duration))" : ""))
     }
 
     /// Variants of a master playlist. `probe` is the parsed media playlist of one variant (used for
