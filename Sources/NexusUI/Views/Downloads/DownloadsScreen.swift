@@ -6,9 +6,13 @@ import NexusCore
 struct DownloadsScreen: View {
     /// Column widths (U1). Name is flexible; the others' ideal widths plus Name's minimum must fit
     /// the list area of the default window, so nothing is pushed into a sideways scroller.
-    static let nameMinWidth: CGFloat = 160
+    static let nameMinWidth: CGFloat = 110
     static let idealWidths: [String: CGFloat] = ["Size": 75, "Progress": 120, "Speed": 75, "ETA": 55,
                                                  "Status": 100, "Category": 85, "Date Added": 115]
+    /// W3: smallest widths, chosen so all eight columns fit the list area of the *minimum* window
+    /// (900 pt − 230 pt sidebar). Columns shrink towards these before any sideways scroller appears.
+    static let minWidths: [String: CGFloat] = ["Size": 58, "Progress": 70, "Speed": 58, "ETA": 40,
+                                               "Status": 82, "Category": 60, "Date Added": 70]
 
     let model: AppModel
     let scope: DownloadScope
@@ -97,33 +101,33 @@ struct DownloadsTable: View {
             TableColumn("Size", value: \.sizeSortKey) { row in
                 DownloadSizeCell(row: row)
             }
-            .width(min: 60, ideal: DownloadsScreen.idealWidths["Size"]!)
+            .width(min: DownloadsScreen.minWidths["Size"]!, ideal: DownloadsScreen.idealWidths["Size"]!)
             TableColumn("Progress", value: \.progressSortKey) { row in
                 DownloadProgressCell(row: row)
             }
-            .width(min: 90, ideal: DownloadsScreen.idealWidths["Progress"]!)
+            .width(min: DownloadsScreen.minWidths["Progress"]!, ideal: DownloadsScreen.idealWidths["Progress"]!)
             TableColumn("Speed", value: \.speedSortKey) { row in
                 DownloadSpeedCell(row: row)
             }
-            .width(min: 60, ideal: DownloadsScreen.idealWidths["Speed"]!)
+            .width(min: DownloadsScreen.minWidths["Speed"]!, ideal: DownloadsScreen.idealWidths["Speed"]!)
             TableColumn("ETA", value: \.etaSortKey) { row in
                 DownloadETACell(row: row)
             }
-            .width(min: 45, ideal: DownloadsScreen.idealWidths["ETA"]!)
+            .width(min: DownloadsScreen.minWidths["ETA"]!, ideal: DownloadsScreen.idealWidths["ETA"]!)
             TableColumn("Status", value: \.statusName) { row in
                 DownloadStatusCell(row: row)
             }
-            .width(min: 85, ideal: DownloadsScreen.idealWidths["Status"]!)
+            .width(min: DownloadsScreen.minWidths["Status"]!, ideal: DownloadsScreen.idealWidths["Status"]!)
             TableColumn("Category", value: \.categorySortKey) { row in
                 DownloadCategoryCell(row: row, categories: categories)
             }
-            .width(min: 70, ideal: DownloadsScreen.idealWidths["Category"]!)
+            .width(min: DownloadsScreen.minWidths["Category"]!, ideal: DownloadsScreen.idealWidths["Category"]!)
             TableColumn("Date Added", value: \.createdAt) { row in
                 Text(row.item.createdAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                     .font(Typography.caption)
                     .foregroundStyle(Palette.secondaryLabel)
             }
-            .width(min: 90, ideal: DownloadsScreen.idealWidths["Date Added"]!)
+            .width(min: DownloadsScreen.minWidths["Date Added"]!, ideal: DownloadsScreen.idealWidths["Date Added"]!)
         } rows: {
             ForEach(rows) { row in
                 TableRow(row)
