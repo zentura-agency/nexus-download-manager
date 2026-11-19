@@ -3,7 +3,8 @@
  *
  * createBackground(options).start() registers every listener synchronously (required for
  * MV3 service workers / event pages). Feature flags select what each browser supports:
- *   downloads  — downloads.onCreated takeover (Chrome, Firefox)
+ *   downloads  — takeover via downloads.onDeterminingFilename (Chromium: before the browser's
+ *                own Save As dialog) or downloads.onCreated (Firefox)
  *   cookies    — optional cookie forwarding (Chrome, Firefox)
  *   webRequest — observational media detection from response headers (Chrome, Firefox)
  * Options: reportMediaToApp (default true), pollConfig (default true; refresh every 60 s).
@@ -196,11 +197,39 @@
 
     // ---------------------------------------------------------------- download takeover
 
+    /**
+     * Chromium: takeover runs while the browser is still choosing the file name, before its own
+     * "Save As" dialog (when "Ask where to save each file" is on). The browser waits for
+     * suggest(); it is withheld only when Nexus accepted and the browser download was cancelled,
+     * so no stale Save As sheet is left behind. In every other case suggest() lets it continue.
+     */
+    function onDeterminingFilename(item, suggest) {
+      let suggested = false;
+      const proceed = () => {
+        if (suggested) return;
+        suggested = true;
+        try { suggest(); } catch (_) { /* download already gone */ }
+      };
+      takeOver(item).then((cancelled) => { if (!cancelled) proceed(); }, proceed);
+      return true; // suggest() is called asynchronously
+    }
+
     async function onDownloadCreated(item) {
+      // With onDeterminingFilename available, takeover happens there (see above).
+      if (usesDeterminingFilename()) return;
+      await takeOver(item);
+    }
+
+    function usesDeterminingFilename() {
+      return !!(features.downloads && api.downloads && api.downloads.onDeterminingFilename);
+    }
+
+    /** Hands an eligible browser download to Nexus. Resolves true when the browser copy was cancelled. */
+    async function takeOver(item) {
       try {
-        if (!item || item.state !== 'in_progress' || item.byExtensionId) return;
+        if (!item || item.state !== 'in_progress' || item.byExtensionId) return false;
         const prefs = await getPrefs();
-        if (!prefs.nexusEnabled) return;
+        if (!prefs.nexusEnabled) return false;
         const config = await getConfig();
         const info = {
           url: item.finalUrl || item.url,
@@ -211,7 +240,7 @@
           pageURL: item.referrer,
           incognito: item.incognito === true,
         };
-        if (!Pol.isEligibleDownload(info, config, { enabled: prefs.nexusEnabled })) return;
+        if (!Pol.isEligibleDownload(info, config, { enabled: prefs.nexusEnabled })) return false;
         // Hold the browser's download while Nexus decides, so it can't finish (and leave a
         // duplicate) during the round trip. Declined → resumed; accepted → cancelled.
         let paused = false;
@@ -220,20 +249,23 @@
         if (!P.isAccepted(response)) {
           // Rejected / error / timeout: give the download back to the browser.
           if (paused) { try { await api.downloads.resume(item.id); } catch (_) { /* best effort */ } }
-          return;
+          return false;
         }
         let state = null;
+        let cancelled = false;
         try { state = ((await api.downloads.search({ id: item.id })) || [])[0]; } catch (_) { /* ignore */ }
         if (state && state.state === 'complete') {
           // Finished before it could be paused: remove the browser's copy so there is no duplicate.
           try { await api.downloads.removeFile(item.id); } catch (_) { /* best effort */ }
         } else {
-          try { await api.downloads.cancel(item.id); } catch (_) { /* may already be gone */ }
+          try { await api.downloads.cancel(item.id); cancelled = true; } catch (_) { /* may already be gone */ }
         }
         try { await api.downloads.erase({ id: item.id }); } catch (_) { /* best effort */ }
         flashBadge('✓', '#16a34a');
+        return cancelled;
       } catch (_) {
         // Never break the browser's own download on unexpected errors.
+        return false;
       }
     }
 
@@ -515,7 +547,9 @@
     // ---------------------------------------------------------------- start
 
     function start() {
-      if (features.downloads && api.downloads && api.downloads.onCreated) {
+      if (usesDeterminingFilename()) {
+        api.downloads.onDeterminingFilename.addListener(onDeterminingFilename);
+      } else if (features.downloads && api.downloads && api.downloads.onCreated) {
         api.downloads.onCreated.addListener(onDownloadCreated);
       }
       if (menus && menus.onClicked) menus.onClicked.addListener((info, tab) => { onContextMenuClicked(info, tab); });
@@ -547,7 +581,7 @@
       getConfig(); // cached across wake-ups; refreshed when older than 60 s
     }
 
-    return { start, handleCommand, onDownloadCreated, getConfig, refreshConfig, sendNative };
+    return { start, handleCommand, onDownloadCreated, onDeterminingFilename, getConfig, refreshConfig, sendNative };
   }
 
   root.NexusBackground = Object.freeze({ createBackground });
