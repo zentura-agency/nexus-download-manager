@@ -196,6 +196,33 @@ struct HTTPTransferTests {
         #expect(try EngineHarness.sha256(file: done.destinationURL) == EngineHarness.sha256(data))
     }
 
+    @Test("B23: 429 / 503 at the start of a download are retried with backoff, not failed at once")
+    func rateLimitedAtStart() async throws {
+        let (server, h, m) = try await start()
+        defer { server.stop(); h.cleanup() }
+        let data = DeterministicData.bytes(count: 256 << 10, seed: 23)
+        // Enough errors that the add probe and the first start probe both see them.
+        server.register(path: "/limited.bin", data: data, options: .init(statusSequence: [429, 429, 429, 503, 429], retryAfter: "0"))
+        let item = try await m.add(NewDownloadRequest(url: server.url(for: "/limited.bin")))
+        let done = try await waitForStatus(m, item.id, [.completed, .failed])
+        #expect(done.status == .completed, "\(done.errorMessage ?? "")")
+        #expect(try EngineHarness.sha256(file: done.destinationURL) == EngineHarness.sha256(data))
+    }
+
+    @Test("B22: a server that always cuts the body short fails after the retry budget instead of looping forever")
+    func alwaysTruncated() async throws {
+        let (server, h, m) = try await start()
+        defer { server.stop(); h.cleanup() }
+        let data = DeterministicData.bytes(count: 1 << 20, seed: 22)
+        server.register(path: "/short.bin", data: data,
+                        options: .init(supportsRanges: false, failAfterBytes: 100_000, failureCount: 10_000))
+        let item = try await m.add(NewDownloadRequest(url: server.url(for: "/short.bin")))
+        let done = try await waitForStatus(m, item.id, [.completed, .failed], timeout: 20)
+        #expect(done.status == .failed)
+        #expect(done.errorMessage?.isEmpty == false)
+        #expect(!FileManager.default.fileExists(atPath: done.destinationURL.path), "no partial file is finalized")
+    }
+
     @Test("Expected SHA-256 is enforced")
     func checksum() async throws {
         let (server, h, m) = try await start()

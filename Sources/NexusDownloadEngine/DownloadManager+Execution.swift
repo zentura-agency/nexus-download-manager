@@ -54,7 +54,7 @@ extension DownloadManager {
         while true {
             try Task.checkCancellation()
             if items[id]?.supportsRanges == nil || items[id]?.finalURL == nil {
-                try await refreshResourceInfo(id)
+                try await refreshResourceInfoRetrying(id)
             }
             do {
                 try await runHTTPPass(id)
@@ -69,6 +69,29 @@ extension DownloadManager {
                 NexusLog.download.info("resource changed (\(reason, privacy: .public)); restarting from scratch")
                 await resetTransfer(id, keepValidators: false)
                 try await refreshResourceInfo(id)
+            }
+        }
+    }
+
+    /// ``refreshResourceInfo(_:)`` with the download's retry policy: temporary failures at the start
+    /// (429, 503, 500, timeouts, dropped connections) are retried with backoff, honoring
+    /// `Retry-After`, instead of failing the download at once (B23). Retry-After is honored for transfers; the start probe uses backoff.
+    private func refreshResourceInfoRetrying(_ id: UUID) async throws {
+        let policy = RetryPolicy(maxAttempts: settings.downloads.maxRetries, baseDelay: settings.downloads.retryBaseDelaySeconds)
+        var attempt = 0
+        while true {
+            do {
+                try await refreshResourceInfo(id)
+                return
+            } catch {
+                let wrapped = NexusError.wrap(error)
+                if case .cancelled = wrapped { throw CancellationError() }
+                attempt += 1
+                guard policy.shouldRetry(attempt: attempt, error: wrapped) else { throw wrapped }
+                let hint: TimeInterval? = nil // the probe error carries no Retry-After; plain backoff
+                NexusLog.download.info("start probe retry \(attempt): \(wrapped.localizedDescription, privacy: .public)")
+                try await Task.sleep(nanoseconds: UInt64(policy.delay(forAttempt: attempt, retryAfter: hint) * 1_000_000_000))
+                try Task.checkCancellation()
             }
         }
     }
