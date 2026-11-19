@@ -223,6 +223,52 @@ struct HTTPTransferTests {
         #expect(!FileManager.default.fileExists(atPath: done.destinationURL.path), "no partial file is finalized")
     }
 
+    @Test("Disk full: a file larger than the volume's free space is refused with a clear reason",
+          .enabled(if: FileManager.default.fileExists(atPath: "/Volumes/NexusQATiny"), "needs the 20 MB QA volume"))
+    func diskFull() async throws {
+        let (server, h, m) = try await start()
+        defer { server.stop(); h.cleanup() }
+        server.register(path: "/huge.bin", data: DeterministicData.bytes(count: 40 << 20, seed: 40))
+        do {
+            let item = try await m.add(NewDownloadRequest(url: server.url(for: "/huge.bin"), destinationDirectory: "/Volumes/NexusQATiny"))
+            let done = try await waitForStatus(m, item.id, [.completed, .failed])
+            #expect(done.status == .failed)
+            #expect(done.errorMessage?.contains("disk space") == true, "\(done.errorMessage ?? "")")
+        } catch let e as NexusError {
+            #expect(e.errorDescription?.contains("disk space") == true, "\(e)")
+        }
+        let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: "/Volumes/NexusQATiny")) ?? []
+        #expect(!leftovers.contains("huge.bin"))
+    }
+
+    @Test("Permission denied and missing folders end in a clear failure, never a crash or a hang")
+    func unwritableDestinations() async throws {
+        let (server, h, m) = try await start()
+        defer { server.stop(); h.cleanup() }
+        server.register(path: "/p.bin", data: DeterministicData.bytes(count: 256 << 10, seed: 41))
+        let locked = FileManager.default.temporaryDirectory.appendingPathComponent("nexus-ro-\(UUID().uuidString.prefix(6))")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+                try? FileManager.default.removeItem(at: locked) }
+        for dir in [locked.path, "/System/nexus-qa-not-writable"] {
+            do {
+                let item = try await m.add(NewDownloadRequest(url: server.url(for: "/p.bin"), destinationDirectory: dir))
+                let done = try await waitForStatus(m, item.id, [.completed, .failed], timeout: 20)
+                #expect(done.status == .failed, "\(dir)")
+                #expect(done.errorMessage?.isEmpty == false)
+            } catch let e as NexusError {
+                #expect(e.errorDescription?.isEmpty == false, "\(dir): \(e)") // refused when added: also acceptable
+            }
+        }
+        // A missing but creatable folder is created.
+        let fresh = FileManager.default.temporaryDirectory.appendingPathComponent("nexus-new-\(UUID().uuidString.prefix(6))/sub")
+        defer { try? FileManager.default.removeItem(at: fresh.deletingLastPathComponent()) }
+        let item = try await m.add(NewDownloadRequest(url: server.url(for: "/p.bin"), destinationDirectory: fresh.path))
+        let done = try await waitForStatus(m, item.id, [.completed, .failed])
+        #expect(done.status == .completed, "\(done.errorMessage ?? "")")
+    }
+
     @Test("Expected SHA-256 is enforced")
     func checksum() async throws {
         let (server, h, m) = try await start()
