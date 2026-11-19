@@ -114,6 +114,14 @@ extension AppModel {
         promptPresenter.present(.addDownload(prefill), model: self, title: "Download File")
     }
 
+    /// K4: gives the keyboard to the newest open pop-up. Returns false when none is open.
+    @discardableResult
+    public func focusOpenPrompt() -> Bool {
+        guard promptPresenter.openCount > 0 else { return false }
+        promptPresenter.focusNewestPrompt()
+        return true
+    }
+
     /// Shows the batch pop-up (link list with range expansion) so links sent from a web page or the
     /// Safari extension are confirmed before anything starts.
     public func presentBatchPrompt(urls: [URL]) {
