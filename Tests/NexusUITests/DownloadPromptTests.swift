@@ -242,3 +242,15 @@ struct OutstandingQAFixTests {
         #expect(RecentActivityList.listHeight(rows: 25) == RecentActivityList.listHeight(rows: 8))
     }
 }
+
+
+@Suite("Download list fits the minimum window (W3)")
+struct MinimumWindowListTests {
+    @Test func allColumnsFitAt900() {
+        // Minimum window 900 pt − sidebar 230 pt = 670 pt; about 12 pt per column gap.
+        let gaps = CGFloat(DownloadsScreen.minWidths.count + 1) * 12
+        let needed = DownloadsScreen.nameMinWidth + DownloadsScreen.minWidths.values.reduce(0, +) + gaps
+        #expect(needed <= 670, "\(needed)")
+        #expect(Set(DownloadsScreen.minWidths.keys) == Set(DownloadsScreen.idealWidths.keys), "every column keeps a minimum")
+    }
+}
