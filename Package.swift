@@ -25,6 +25,8 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.11.1"),
+        // Optional auto-updates; inert unless a feed URL + EdDSA key are configured at build time.
+        .package(url: "https://github.com/sparkle-project/Sparkle.git", exact: "2.10.1"),
     ],
     targets: [
         // MARK: Domain
@@ -85,8 +87,10 @@ let package = Package(
             dependencies: [
                 "NexusCore", "NexusPersistence", "NexusNetworking", "NexusFileSystem",
                 "NexusDownloadEngine", "NexusTorrent", "NexusMedia", "NexusBrowserBridge", "NexusUI",
+                .product(name: "Sparkle", package: "Sparkle"),
             ],
-            swiftSettings: strictSwift
+            swiftSettings: strictSwift,
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
         .executableTarget(
             name: "NexusNativeHost",
