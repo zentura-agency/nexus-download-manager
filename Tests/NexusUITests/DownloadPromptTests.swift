@@ -214,3 +214,13 @@ struct StaleAddResultTests {
         #expect(store.row(fresh.id)?.item.status == .queued)
     }
 }
+
+@Suite("Bitrate column fits five-digit bitrates (U9)")
+@MainActor
+struct BitrateColumnTests {
+    @Test func fits() {
+        let text = MediaSheet.bitrateText(14_998_000) as NSString
+        let width = text.size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)]).width
+        #expect(width + 14 <= MediaSheet.bitrateColumnWidth, "\(width)")
+    }
+}
