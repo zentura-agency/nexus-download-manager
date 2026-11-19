@@ -106,6 +106,7 @@ struct SegmentDownloader: Sendable {
         if fm.fileExists(atPath: final.path) { try fm.removeItem(at: final) }
         try fm.moveItem(at: part, to: final)
         let size = (try fm.attributesOfItem(atPath: final.path)[.size] as? NSNumber)?.int64Value ?? 0
+        if let consume = MediaThrottle.consume { try await consume(Int(size)) }
         return size
     }
 

@@ -58,6 +58,22 @@ struct HLSDownloadHandlerTests {
         #expect(sent.contains(HTTPHeader(name: "User-Agent", value: "Nexus")))
     }
 
+    @Test("B33: speed limits apply to HLS (every segment's bytes pass through the throttle)")
+    func throttled() async throws {
+        let tmp = try TempDir(); defer { tmp.cleanup() }
+        let fetcher = FakeHTTPFetcher()
+        let expected = Self.serveTS(fetcher, count: 6)
+        let variant = Self.variant(Self.base + "index.m3u8")
+        let item = try MediaTestItems.item(kind: .hls, url: variant.url, variant: variant, directory: tmp.url, referrer: nil)
+        let counted = ByteCounter()
+        let handler = HLSDownloadHandler(fetcher: fetcher, retryPolicy: Self.fast)
+        try await MediaThrottle.$consume.withValue({ bytes in await counted.add(bytes) }) {
+            try await handler.download(item: item, headers: [], workingDirectory: tmp.sub("work"),
+                                       outputURL: tmp.sub("out.ts"), progress: { _, _ in })
+        }
+        #expect(await counted.total == expected.count)
+    }
+
     @Test("fMP4: EXT-X-MAP init sections and BYTERANGE segments (206 and servers that ignore Range)",
           arguments: [false, true])
     func fragmentedMP4(serverIgnoresRange: Bool) async throws {
@@ -289,4 +305,9 @@ struct HLSDownloadHandlerTests {
         }
         #expect(fetcher.totalCount == 1)
     }
+}
+
+actor ByteCounter {
+    private(set) var total = 0
+    func add(_ n: Int) { total += n }
 }

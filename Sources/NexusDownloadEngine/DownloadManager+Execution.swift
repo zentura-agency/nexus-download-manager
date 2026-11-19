@@ -269,8 +269,11 @@ extension DownloadManager {
         running[id]?.progress = box
         try await transition(id, to: .downloading) { $0.startedAt = $0.startedAt ?? Date() }
         let headers = (try? await deps.repository.fetchHeaders(for: id)) ?? []
-        try await handler.download(item: item, headers: headers, workingDirectory: work, outputURL: partial) { done, total in
-            box.set(done: done, total: total)
+        let chain = RateLimiterChain([limiter(for: id), globalLimiter])
+        try await MediaThrottle.$consume.withValue({ bytes in try await chain.consume(bytes) }) {
+            try await handler.download(item: item, headers: headers, workingDirectory: work, outputURL: partial) { done, total in
+                box.set(done: done, total: total)
+            }
         }
         let size = (try? FileManager.default.attributesOfItem(atPath: partial.path)[.size] as? Int64) ?? box.value.done
         items[id]?.totalBytes = size
