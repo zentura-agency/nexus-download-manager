@@ -76,7 +76,6 @@ struct TorrentSettingsTab: View {
                     }
                 }
                 Toggle("Choose files before downloading magnet links", isOn: vm.binding(\.torrents.askForFileSelection))
-                Toggle("Pre-allocate disk space", isOn: vm.binding(\.torrents.preallocateFiles))
             }
         }
         .formStyle(.grouped)
@@ -91,6 +90,9 @@ struct BrowserSettingsTab: View {
         Form {
             Section("Capture") {
                 Toggle("Take over downloads from browsers", isOn: vm.binding(\.browser.captureEnabled))
+                Toggle("Show the download dialog for browser downloads", isOn: vm.binding(\.browser.showDownloadPrompt))
+                Text("Like IDM: a pop-up with the file name, size and folder lets you start now, download later or cancel. Off adds them immediately.")
+                    .font(Typography.caption).foregroundStyle(Palette.secondaryLabel)
                 CommitTextField("File types", value: vm.listBinding(\.browser.capturedExtensions), prompt: "Any file type")
                 Text("Comma-separated extensions. Leave empty to capture every file type.")
                     .font(Typography.caption).foregroundStyle(Palette.secondaryLabel)
@@ -112,6 +114,9 @@ struct BrowserSettingsTab: View {
                 Text("Cookies let Nexus download files that require you to be signed in. They're stored only in the Keychain.")
                     .font(Typography.caption).foregroundStyle(Palette.secondaryLabel)
                 Toggle("Detect videos and audio on web pages", isOn: vm.binding(\.browser.detectMedia))
+                Text("Shows a download button over videos and audio players on web pages. DRM-protected media is never downloaded.")
+                    .font(Typography.caption).foregroundStyle(Palette.secondaryLabel)
+                Toggle("Connect to installed browsers automatically", isOn: vm.binding(\.browser.autoIntegrateBrowsers))
                 Button("Open Browser Integration…") {
                     vm.model.coordinator.selection = .browserIntegration
                     openWindow(id: MainWindow.id)

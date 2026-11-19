@@ -1,0 +1,87 @@
+import AppKit
+import SwiftUI
+import NexusCore
+
+/// IDM-style pop-up windows for downloads taken over from a browser and for media found on a
+/// page. Each prompt is a small floating panel that appears in front of every app — even when
+/// Nexus has no open window — reusing the Add Download and Media sheet content.
+///
+/// The panel floats above other apps' windows while it is open, closes itself when the user
+/// chooses Download / Later / Cancel, and follows the app theme (NSApp.appearance).
+@MainActor
+final class DownloadPromptPresenter {
+    private var panels: [NSPanel] = []
+    private var closeObservers: [ObjectIdentifier: any NSObjectProtocol] = [:]
+
+    /// Number of prompts currently on screen (tests and diagnostics).
+    var openCount: Int { panels.count }
+
+    func present(_ sheet: ActiveSheet, model: AppModel, title: String) {
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 520),
+                            styleMask: [.titled, .closable, .fullSizeContentView, .utilityWindow],
+                            backing: .buffered, defer: false)
+        panel.title = title
+        panel.titlebarAppearsTransparent = true
+        panel.isFloatingPanel = true
+        panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        panel.becomesKeyOnlyIfNeeded = false
+
+        let close = PromptCloseAction { [weak panel] in panel?.close() }
+        let content = SheetRouter(model: model, sheet: sheet)
+            .environment(\.promptClose, close)
+            .padding(.top, 8)
+        let hosting = NSHostingView(rootView: content)
+        panel.contentView = hosting
+        panel.setContentSize(hosting.fittingSize)
+
+        // Cascade multiple prompts instead of stacking them exactly.
+        if let last = panels.last {
+            panel.setFrameTopLeftPoint(NSPoint(x: last.frame.minX + 28, y: last.frame.maxY - 28))
+        } else {
+            panel.center()
+        }
+        let id = ObjectIdentifier(panel)
+        closeObservers[id] = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: panel, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.forget(id) }
+        }
+        panels.append(panel)
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        panel.orderFrontRegardless()
+        NexusLog.ui.info("Presented download prompt: \(title, privacy: .public)")
+    }
+
+    private func forget(_ id: ObjectIdentifier) {
+        panels.removeAll { ObjectIdentifier($0) == id }
+        if let observer = closeObservers.removeValue(forKey: id) {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    func closeAll() {
+        for panel in panels { panel.close() }
+    }
+}
+
+extension AppModel {
+    /// Shows the IDM-style "Download File Info" pop-up for a download taken over from a browser.
+    /// The form is prefilled and probed immediately (size, resumability); the user can rename,
+    /// pick a folder/category/queue, then choose **Download** (start now) or **Add** (later), or Cancel.
+    /// Cookies and headers are passed to the engine, which stores cookies in the Keychain.
+    public func presentDownloadPrompt(url: URL, referrer: URL?, fileName: String?,
+                                      headers: [HTTPHeader] = [], cookies: String? = nil) {
+        let prefill = AddDownloadPrefill(url: url.absoluteString, referrer: referrer, fileName: fileName,
+                                         headers: headers, cookies: cookies, source: .browser,
+                                         probeOnOpen: true, allowDuplicate: true)
+        promptPresenter.present(.addDownload(prefill), model: self, title: "Download File Info")
+    }
+
+    /// Shows the media pop-up (quality / rendition picker) for media found on a web page.
+    public func presentMediaPrompt(_ candidate: MediaCandidate) {
+        promptPresenter.present(.media(candidate), model: self, title: "Download Media")
+    }
+}

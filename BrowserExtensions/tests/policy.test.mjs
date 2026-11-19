@@ -125,3 +125,59 @@ test('originPattern for optional host permissions', () => {
   assert.equal(Policy.originPattern('ftp://a.test/x'), '');
   assert.equal(Policy.originPattern('garbage'), '');
 });
+
+// ---------------------------------------------------------------- in-page overlay helpers
+import { test as overlayTest } from 'node:test';
+import overlayAssert from 'node:assert/strict';
+import { createRequire as overlayRequire } from 'node:module';
+const OverlayPolicy = overlayRequire(import.meta.url)('../shared/policy.js');
+
+overlayTest('overlay only for large, visible videos', () => {
+  const vw = 1280, vh = 800;
+  overlayAssert.equal(OverlayPolicy.overlayEligible({ width: 640, height: 360, top: 100, left: 100, bottom: 460, right: 740 }, vw, vh), true);
+  overlayAssert.equal(OverlayPolicy.overlayEligible({ width: 120, height: 80, top: 0, left: 0, bottom: 80, right: 120 }, vw, vh), false);
+  overlayAssert.equal(OverlayPolicy.overlayEligible({ width: 640, height: 360, top: 900, left: 0, bottom: 1260, right: 640 }, vw, vh), false);
+  overlayAssert.equal(OverlayPolicy.overlayEligible(null, vw, vh), false);
+});
+
+overlayTest('overlay button stays inside the video and on screen', () => {
+  const pos = OverlayPolicy.overlayButtonPosition({ top: -50, right: 1300, left: 0, bottom: 400 }, 1280);
+  overlayAssert.ok(pos.left + 170 <= 1280 - 8);
+  overlayAssert.equal(pos.top, 8);
+});
+
+overlayTest('overlay items: streams first, direct source added once, non-http dropped', () => {
+  const items = OverlayPolicy.overlayItems([
+    { url: 'https://cdn.example/clip.mp4', size: 1000 },
+    { url: 'https://cdn.example/master.m3u8' },
+    { url: 'blob:https://x/123' },
+    { url: 'https://cdn.example/manifest.mpd' },
+  ], 'https://cdn.example/clip.mp4');
+  overlayAssert.deepEqual(items.map((i) => i.kind), ['hls', 'dash', 'directVideo']);
+  const withDirect = OverlayPolicy.overlayItems([], 'https://cdn.example/own.webm');
+  overlayAssert.equal(withDirect.length, 1);
+  overlayAssert.equal(withDirect[0].source, 'element');
+  overlayAssert.equal(OverlayPolicy.overlayItems(null, 'blob:https://x/1').length, 0);
+});
+
+overlayTest('labels and sizes', () => {
+  overlayAssert.equal(OverlayPolicy.mediaKindLabel('hls'), 'HLS');
+  overlayAssert.equal(OverlayPolicy.mediaKindLabel('directAudio'), 'AUDIO');
+  overlayAssert.equal(OverlayPolicy.overlayItemName({ url: 'https://a.example/v/movie.mp4?token=1' }), 'movie.mp4');
+  overlayAssert.equal(OverlayPolicy.formatBytes(0), '');
+  overlayAssert.equal(OverlayPolicy.formatBytes(1536), '1.5 KB');
+  overlayAssert.equal(OverlayPolicy.formatBytes(10 * 1024 * 1024), '10 MB');
+});
+
+overlayTest('audio players get smaller thresholds, a button above them, and audio-first lists', () => {
+  const player = { width: 300, height: 40, top: 500, left: 100, bottom: 540, right: 400 };
+  overlayAssert.equal(OverlayPolicy.overlayEligible(player, 1280, 800, 'audio'), true);
+  overlayAssert.equal(OverlayPolicy.overlayEligible(player, 1280, 800, 'video'), false);
+  overlayAssert.equal(OverlayPolicy.overlayButtonPosition(player, 1280, 'audio').top, 462);
+  const items = OverlayPolicy.overlayItems([
+    { url: 'https://cdn.example/show.m3u8' },
+    { url: 'https://cdn.example/episode.mp3', mime: 'audio/mpeg' },
+  ], 'https://cdn.example/stream.ogg', 'audio');
+  overlayAssert.deepEqual(items.map((i) => i.kind), ['directAudio', 'directAudio', 'hls']);
+  overlayAssert.equal(OverlayPolicy.overlayItems([], 'https://cdn.example/noext', 'audio')[0].kind, 'directAudio');
+});

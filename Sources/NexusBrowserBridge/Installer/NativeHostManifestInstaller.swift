@@ -18,28 +18,20 @@ public struct NativeHostManifestInstaller: Sendable {
     public static let chromeExtensionID = ChromeExtensionIdentity.extensionID
     public static let hostDescription = "Nexus Download Manager browser bridge"
 
-    /// A Chromium-family browser data directory (relative to Application Support).
-    struct ChromiumVariant: Sendable {
-        var dataDirectory: String
-        var alwaysInstall: Bool
-    }
-
-    static let chromiumVariants: [ChromiumVariant] = [
-        ChromiumVariant(dataDirectory: "Google/Chrome", alwaysInstall: true),
-        ChromiumVariant(dataDirectory: "Chromium", alwaysInstall: false),
-        ChromiumVariant(dataDirectory: "BraveSoftware/Brave-Browser", alwaysInstall: false),
-        ChromiumVariant(dataDirectory: "Microsoft Edge", alwaysInstall: false),
-    ]
-
     public let homeDirectory: URL
     public let hostExecutableURL: URL
+    /// Finds installed browser apps; a browser counts as present when its app is installed or
+    /// its user-data directory exists.
+    public let locateApplication: ApplicationLocator
 
-    public init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser, hostExecutableURL: URL) {
+    public init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser, hostExecutableURL: URL,
+                locateApplication: @escaping ApplicationLocator = { _ in nil }) {
         self.homeDirectory = homeDirectory.standardizedFileURL
         self.hostExecutableURL = hostExecutableURL.standardizedFileURL
+        self.locateApplication = locateApplication
     }
 
-    private var applicationSupport: URL {
+    public var applicationSupport: URL {
         homeDirectory.appendingPathComponent("Library/Application Support", isDirectory: true)
     }
 
@@ -49,16 +41,23 @@ public struct NativeHostManifestInstaller: Sendable {
     public func manifestURLs(for browser: BrowserKind) -> [URL] {
         let fm = FileManager.default
         switch browser {
-        case .chrome:
-            return Self.chromiumVariants.compactMap { variant in
-                let dataDir = applicationSupport.appendingPathComponent(variant.dataDirectory, isDirectory: true)
-                guard variant.alwaysInstall || fm.fileExists(atPath: dataDir.path) else { return nil }
-                return dataDir.appendingPathComponent("NativeMessagingHosts", isDirectory: true)
-                    .appendingPathComponent(manifestFileName)
+        case .chrome, .firefox:
+            let family: BrowserFamily = browser == .chrome ? .chromium : .firefox
+            var urls: [URL] = []
+            for entry in BrowserCatalog.entries(in: family) {
+                guard let dir = entry.hostManifestDirectory(applicationSupport: applicationSupport),
+                      let dataDirectory = entry.dataDirectory else { continue }
+                let dataDir = applicationSupport.appendingPathComponent(dataDirectory, isDirectory: true)
+                // Google Chrome and Firefox always get a manifest (their extensions are the
+                // primary targets); other browsers only when installed or already used.
+                let primary = entry.bundleID == "com.google.Chrome" || entry.bundleID == "org.mozilla.firefox"
+                guard primary || fm.fileExists(atPath: dataDir.path) || locateApplication(entry.bundleID) != nil else { continue }
+                let url = dir.appendingPathComponent(manifestFileName)
+                if !urls.contains(url) { urls.append(url) }
             }
-        case .firefox:
-            return [applicationSupport.appendingPathComponent("Mozilla/NativeMessagingHosts", isDirectory: true)
-                .appendingPathComponent(manifestFileName)]
+            // Discovered (unlisted) Chromium profiles are only written by an explicit Set Up
+            // (``installDiscovered(relativePath:)``), never automatically.
+            return urls
         case .safari:
             return []
         }
@@ -67,14 +66,23 @@ public struct NativeHostManifestInstaller: Sendable {
     /// Every location a manifest may have been written to (used by uninstall).
     private func allManifestURLs(for browser: BrowserKind) -> [URL] {
         switch browser {
-        case .chrome:
-            return Self.chromiumVariants.map {
-                applicationSupport.appendingPathComponent($0.dataDirectory, isDirectory: true)
-                    .appendingPathComponent("NativeMessagingHosts", isDirectory: true)
-                    .appendingPathComponent(manifestFileName)
+        case .chrome, .firefox:
+            let family: BrowserFamily = browser == .chrome ? .chromium : .firefox
+            var urls: [URL] = []
+            for entry in BrowserCatalog.entries(in: family) {
+                guard let dir = entry.hostManifestDirectory(applicationSupport: applicationSupport) else { continue }
+                let url = dir.appendingPathComponent(manifestFileName)
+                if !urls.contains(url) { urls.append(url) }
             }
-        case .firefox, .safari:
-            return manifestURLs(for: browser)
+            if browser == .chrome {
+                for found in discoveredChromiumBrowsers() {
+                    urls.append(applicationSupport.appendingPathComponent(found.relativePath, isDirectory: true)
+                        .appendingPathComponent("NativeMessagingHosts/\(manifestFileName)"))
+                }
+            }
+            return urls
+        case .safari:
+            return []
         }
     }
 
@@ -136,6 +144,52 @@ public struct NativeHostManifestInstaller: Sendable {
             }
         }
         NexusLog.browser.info("Removed native host manifest for \(browser.rawValue, privacy: .public)")
+    }
+
+    /// Chromium-based browsers found by profile layout that are not in the catalog.
+    public func discoveredChromiumBrowsers() -> [ChromiumProfileScanner.Found] {
+        let known = Set(BrowserCatalog.entries.compactMap(\.dataDirectory))
+        return ChromiumProfileScanner.scan(applicationSupport: applicationSupport, excluding: known)
+    }
+
+    /// Writes the manifest into one discovered Chromium user-data directory.
+    @discardableResult
+    public func installDiscovered(relativePath: String) throws -> URL {
+        let dir = applicationSupport.appendingPathComponent(relativePath, isDirectory: true)
+        try PathSafety.ensure(dir, isWithin: applicationSupport)
+        guard ChromiumProfileScanner.isChromiumUserData(dir) else {
+            throw NexusError.notFound("no Chromium profile at \(relativePath)")
+        }
+        let manifest = try manifest(for: .chrome)
+        let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        let url = dir.appendingPathComponent("NativeMessagingHosts", isDirectory: true).appendingPathComponent(manifestFileName)
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if PathSafety.isSymlink(url) { try FileManager.default.removeItem(at: url) }
+            try data.write(to: url, options: .atomic)
+        } catch {
+            throw NexusError.fileSystem("cannot write \(url.lastPathComponent): \(error.localizedDescription)")
+        }
+        return url
+    }
+
+    public func isDiscoveredInstalled(relativePath: String) -> Bool {
+        isValidManifest(at: applicationSupport.appendingPathComponent(relativePath, isDirectory: true)
+            .appendingPathComponent("NativeMessagingHosts/\(manifestFileName)"))
+    }
+
+    /// True when a manifest at `url` names our host and points at this installer's executable.
+    public func isValidManifest(at url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let path = object["path"] as? String, let name = object["name"] as? String else { return false }
+        return name == Self.hostName && path == hostExecutableURL.path
+    }
+
+    /// Host-registration status of one catalog browser.
+    public func isInstalled(entry: BrowserCatalogEntry) -> Bool {
+        guard let dir = entry.hostManifestDirectory(applicationSupport: applicationSupport) else { return false }
+        return isValidManifest(at: dir.appendingPathComponent(manifestFileName))
     }
 
     /// True when a manifest exists for `browser` and points at this installer's host executable.

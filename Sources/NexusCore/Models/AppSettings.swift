@@ -129,6 +129,11 @@ public struct BrowserSettings: Codable, Sendable, Hashable {
     /// Accept cookies forwarded by the extension (stored only in Keychain).
     public var acceptCookies: Bool = true
     public var detectMedia: Bool = true
+    /// Show an IDM-style "Download File Info" pop-up for downloads taken over from a browser
+    /// (file name, size, folder, Start / Download Later / Cancel). Off = add immediately.
+    public var showDownloadPrompt: Bool = true
+    /// Register the native messaging host with every detected browser automatically at launch.
+    public var autoIntegrateBrowsers: Bool = true
     public init() {}
 }
 
@@ -309,6 +314,8 @@ extension BrowserSettings {
         minimumCaptureSize = try c.decodeIfPresent(Int64.self, forKey: .minimumCaptureSize) ?? minimumCaptureSize
         acceptCookies = try c.decodeIfPresent(Bool.self, forKey: .acceptCookies) ?? acceptCookies
         detectMedia = try c.decodeIfPresent(Bool.self, forKey: .detectMedia) ?? detectMedia
+        showDownloadPrompt = try c.decodeIfPresent(Bool.self, forKey: .showDownloadPrompt) ?? showDownloadPrompt
+        autoIntegrateBrowsers = try c.decodeIfPresent(Bool.self, forKey: .autoIntegrateBrowsers) ?? autoIntegrateBrowsers
     }
 }
 

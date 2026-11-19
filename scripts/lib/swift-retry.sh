@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs a swift command, retrying (up to 4 attempts) only when the build fails with the known
 # intermittent Swift Testing macro-plugin error of the SwiftPM "swiftbuild" backend:
-#   "external macro implementation type 'TestingMacros…' could not be found"
+#   "… plugin for module 'TestingMacros' not found"
 # Any other failure is returned immediately.
 swift_retry() {
   local attempt out rc

@@ -275,6 +275,7 @@ extension DownloadManager {
         }
         let final = try await deps.files.finalize(partial: partial, to: item.destinationURL,
                                                   policy: settings.general.fileConflictPolicy)
+        QuarantineMarker.mark(final)
         let workDir = mediaWorkingDirectory(id)
         if FileManager.default.fileExists(atPath: workDir.path) {
             try? FileManager.default.removeItem(at: workDir)

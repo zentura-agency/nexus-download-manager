@@ -57,6 +57,8 @@ public final class AppModel {
     /// Minimum interval between progress UI updates (≤ 4 Hz).
     static let progressFlushInterval: TimeInterval = 0.25
 
+    /// Floating IDM-style prompts for browser captures and page media.
+    @ObservationIgnored let promptPresenter = DownloadPromptPresenter()
     @ObservationIgnored private var subscriptions: [Task<Void, Never>] = []
     @ObservationIgnored private var pendingSnapshots: [UUID: DownloadProgressSnapshot] = [:]
     @ObservationIgnored private var flushTask: Task<Void, Never>?

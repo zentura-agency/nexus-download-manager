@@ -10,6 +10,9 @@ final class BrowserIntegrationViewModel {
     private(set) var isListening: Bool?
     private(set) var busy: Set<BrowserKind> = []
     private(set) var isLoaded = false
+    /// Every supported browser found on this Mac.
+    private(set) var detected: [DetectedBrowser] = []
+    private(set) var settingUp: Set<String> = []
 
     init(model: AppModel) {
         self.model = model
@@ -28,6 +31,7 @@ final class BrowserIntegrationViewModel {
         let list = await model.services.browser.states()
         states = Dictionary(list.map { ($0.browser, $0) }, uniquingKeysWith: { a, _ in a })
         isListening = await model.services.browser.isListening()
+        detected = await model.services.browser.detectedBrowsers()
         isLoaded = true
     }
 
@@ -46,6 +50,32 @@ final class BrowserIntegrationViewModel {
     func uninstallHost(_ browser: BrowserKind) async {
         await run(browser, context: "Uninstall native host for \(browser.displayName)") {
             try await self.model.services.browser.uninstallHost(for: browser)
+        }
+    }
+
+    /// One-click setup: registers the native host, reveals the bundled extension folder in Finder
+    /// and opens the browser's extensions page (Safari: its extension settings).
+    func setUp(_ browser: DetectedBrowser) async {
+        settingUp.insert(browser.id)
+        if browser.family != .safari { revealExtension(browser.family.integrationKind) }
+        await model.perform("Set up \(browser.name)") {
+            try await self.model.services.browser.setUpBrowser(id: browser.id)
+        }
+        settingUp.remove(browser.id)
+        await refresh()
+    }
+
+    /// Short instruction shown next to a detected browser.
+    nonisolated static func setupHint(for browser: DetectedBrowser) -> String {
+        switch browser.family {
+        case .chromium where browser.id.hasPrefix("chromium-dir:"):
+            return "Found by its Chromium profile folder. Set Up connects it to Nexus and shows the extension folder; then open its extensions page, turn on Developer mode, click Load unpacked and choose the “chrome” folder."
+        case .chromium:
+            return "Set Up opens \(browser.extensionsPageURL ?? "the extensions page") and the extension folder. Turn on Developer mode, click Load unpacked, and choose the “chrome” folder."
+        case .firefox:
+            return "Set Up opens about:debugging and the extension folder. Click Load Temporary Add-on… and choose manifest.json in the “firefox” folder."
+        case .safari:
+            return "Set Up opens Safari's extension settings. Turn on Nexus Download Manager (unsigned builds also need Develop → Allow Unsigned Extensions)."
         }
     }
 
@@ -95,7 +125,7 @@ final class BrowserIntegrationViewModel {
         case .safari:
             return [
                 "Open Safari Settings and choose Extensions.",
-                "Enable “Nexus”.",
+                "Enable “Nexus Download Manager”.",
                 "For unsigned builds, first enable Develop → Allow Unsigned Extensions (turn on the Develop menu in Safari Settings → Advanced).",
             ]
         }

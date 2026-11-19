@@ -5,7 +5,9 @@ import NexusCore
 struct CategoryEditorSheet: View {
     let model: AppModel
     @ViewState private var draft: CategoryDraft
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     init(model: AppModel, category: DownloadCategory?) {
         self.model = model
@@ -71,7 +73,9 @@ struct CategoryEditorSheet: View {
 struct QueueEditorSheet: View {
     let model: AppModel
     @ViewState private var queue: DownloadQueueInfo
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     init(model: AppModel, queue: DownloadQueueInfo?) {
         self.model = model
@@ -103,7 +107,9 @@ struct QueueEditorSheet: View {
 struct ScheduleEditorSheet: View {
     let model: AppModel
     @ViewState private var draft: ScheduleDraft
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var systemDismiss
+    @Environment(\.promptClose) private var promptClose
+    private func dismiss() { if let promptClose { promptClose() } else { systemDismiss() } }
 
     init(model: AppModel, schedule: DownloadSchedule?) {
         self.model = model

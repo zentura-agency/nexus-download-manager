@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import NexusCore
 import NexusTestSupport
+import NexusFileSystem
 @testable import NexusDownloadEngine
 
 @Suite("HTTP transfers over loopback", .serialized)
@@ -30,6 +31,9 @@ struct HTTPTransferTests {
         let gets = server.requests(for: "/single.bin").filter { $0.method == "GET" }
         #expect(gets.allSatisfy { $0.range == nil || $0.range == "bytes=0-0" })
         #expect(!FileManager.default.fileExists(atPath: done.destinationURL.path + ".nexuspart"))
+        let quarantine = try #require(QuarantineMarker.value(of: done.destinationURL), "completed downloads must be quarantined")
+        #expect(quarantine.hasPrefix("0081;"))
+        #expect(quarantine.contains("Nexus Download Manager"))
     }
 
     @Test("Eight connections download one file in parallel ranges")

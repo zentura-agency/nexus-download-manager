@@ -16,6 +16,8 @@ public actor DownloadScheduler: DownloadScheduling {
 
     private let repository: any ScheduleRepository
     private let engine: any DownloadEngine
+    /// Optional torrent engine: schedule bandwidth limits apply to torrents too.
+    private let torrents: (any TorrentEngine)?
     private let queues: any QueueRepository
     private let power: any SystemPowerController
     private let clock: any SchedulerClock
@@ -30,12 +32,14 @@ public actor DownloadScheduler: DownloadScheduling {
     private var pending: [UUID: (action: PostCompletionAction, deadline: Date)] = [:]
     private var loop: Task<Void, Never>?
 
-    public init(repository: any ScheduleRepository, engine: any DownloadEngine, queues: any QueueRepository,
+    public init(repository: any ScheduleRepository, engine: any DownloadEngine, torrents: (any TorrentEngine)? = nil,
+                queues: any QueueRepository,
                 power: any SystemPowerController = AppleScriptPowerController(),
                 clock: any SchedulerClock = SystemSchedulerClock(), calendar: Calendar = .current,
                 quitApplication: @escaping @Sendable () async -> Void) {
         self.repository = repository
         self.engine = engine
+        self.torrents = torrents
         self.queues = queues
         self.power = power
         self.clock = clock
@@ -155,7 +159,10 @@ public actor DownloadScheduler: DownloadScheduling {
             NexusLog.scheduler.error("cannot start queue: \(error.localizedDescription, privacy: .public)")
             return
         }
-        if let limit = schedule.bandwidthLimit { await engine.setGlobalSpeedLimitOverride(limit) }
+        if let limit = schedule.bandwidthLimit {
+            await engine.setGlobalSpeedLimitOverride(limit)
+            await torrents?.setGlobalDownloadLimitOverride(limit)
+        }
         activeWindows[schedule.id] = (end, queueID)
         // Windows without a stop time end when their queue drains (that also restores the limit).
         if schedule.postCompletionAction != .none || end == nil { awaitingDrain[schedule.id] = queueID }
@@ -179,6 +186,7 @@ public actor DownloadScheduler: DownloadScheduling {
         }
         if !activeWindows.keys.contains(where: { id in schedules.first { $0.id == id }?.bandwidthLimit != nil }) {
             await engine.setGlobalSpeedLimitOverride(nil)
+            await torrents?.setGlobalDownloadLimitOverride(nil)
         }
         broadcaster.send(.scheduleStopped(scheduleID: scheduleID))
     }

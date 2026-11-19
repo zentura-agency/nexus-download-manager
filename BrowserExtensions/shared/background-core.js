@@ -20,7 +20,7 @@
   const Pol = root.NexusPolicy;
 
   const CONFIG_KEY = 'nexusConfig';
-  const PREFS_DEFAULTS = Object.freeze({ nexusEnabled: true, nexusShowBadge: true });
+  const PREFS_DEFAULTS = Object.freeze({ nexusEnabled: true, nexusShowBadge: true, nexusShowOverlay: true });
   const CONFIG_MAX_AGE_MS = 60 * 1000;
   const AUTO_TIMEOUT_MS = 5000;
   const EXPLICIT_TIMEOUT_MS = 20000;
@@ -415,19 +415,32 @@
           await api.storage.local.set({ nexusEnabled: msg.enabled === true });
           return { ok: true };
         }
+        case 'nexus:setShowOverlay': {
+          await api.storage.local.set({ nexusShowOverlay: msg.enabled === true });
+          return { ok: true };
+        }
         case 'nexus:setShowBadge': {
           await api.storage.local.set({ nexusShowBadge: msg.enabled === true });
           return { ok: true };
         }
         case 'nexus:getMedia': {
-          const tabId = typeof msg.tabId === 'number' ? msg.tabId : ((await activeTab()) || {}).id;
+          // The in-page overlay asks for its own tab; the popup passes tabId or uses the active tab.
+          const tabId = typeof msg.tabId === 'number' ? msg.tabId
+            : (sender && sender.tab ? sender.tab.id : ((await activeTab()) || {}).id);
           const entry = state.media.get(tabId);
           return entry ? { items: entry.items.slice(), blobStream: entry.blobStream, pageTitle: entry.pageTitle } : { items: [], blobStream: false };
         }
         case 'nexus:downloadMedia': {
-          const tabId = typeof msg.tabId === 'number' ? msg.tabId : -1;
+          const tabId = typeof msg.tabId === 'number' ? msg.tabId : (sender && sender.tab ? sender.tab.id : -1);
           const entry = state.media.get(tabId);
-          const item = entry && entry.items.find((m) => m.url === msg.url);
+          let item = entry && entry.items.find((m) => m.url === msg.url);
+          if (!item && msg.direct === true && sender && sender.tab && Pol.isCapturableURL(msg.url)) {
+            // The overlay's video element source, chosen by the user on that page.
+            item = { url: msg.url, mime: null, size: null };
+            const page = sender.tab.url || null;
+            const response = await requestDownload({ url: item.url, referrer: page, pageURL: page, incognito: !!sender.tab.incognito }, true);
+            return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
+          }
           if (!item) return { ok: false, reason: 'unknown-media' };
           const response = await requestDownload({ url: item.url, mime: item.mime, fileSize: item.size, referrer: entry.pageURL, pageURL: entry.pageURL }, true);
           return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };

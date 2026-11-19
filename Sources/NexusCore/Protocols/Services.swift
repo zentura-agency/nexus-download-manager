@@ -131,6 +131,18 @@ public protocol BrowserIntegrationControlling: Sendable {
     func detectedMedia() async -> [MediaCandidate]
     func mediaEvents() -> AsyncStream<[MediaCandidate]>
     func clearDetectedMedia() async
+    /// Every supported browser with installation and host-registration status.
+    func detectedBrowsers() async -> [DetectedBrowser]
+    /// One-click setup: registers the native host for that browser and opens its extensions page
+    /// (Safari: opens Safari's extension settings).
+    func setUpBrowser(id: String) async throws
+}
+
+extension BrowserIntegrationControlling {
+    public func detectedBrowsers() async -> [DetectedBrowser] { [] }
+    public func setUpBrowser(id: String) async throws {
+        throw NexusError.unsupported("browser setup is not available")
+    }
 }
 
 // MARK: - Updates

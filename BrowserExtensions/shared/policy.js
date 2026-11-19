@@ -220,6 +220,86 @@
     return u.protocol + '//' + u.hostname + '/*';
   }
 
+
+  // ---------------------------------------------------------------- in-page overlay helpers
+
+  /** Minimum on-screen video size for the "Download this video" button. */
+  const OVERLAY_MIN_WIDTH = 200;
+  const OVERLAY_MIN_HEIGHT = 112;
+
+  /** Minimum size of a visible <audio> player that gets an anchored button. */
+  const OVERLAY_AUDIO_MIN_WIDTH = 160;
+  const OVERLAY_AUDIO_MIN_HEIGHT = 24;
+
+  /**
+   * True when a media element's bounding rect is big enough and at least partly visible.
+   * `kind` is 'video' (default) or 'audio'; audio players are much smaller than videos.
+   */
+  function overlayEligible(rect, viewportWidth, viewportHeight, kind) {
+    if (!rect) return false;
+    const audio = kind === 'audio';
+    const minW = audio ? OVERLAY_AUDIO_MIN_WIDTH : OVERLAY_MIN_WIDTH;
+    const minH = audio ? OVERLAY_AUDIO_MIN_HEIGHT : OVERLAY_MIN_HEIGHT;
+    if (rect.width < minW || rect.height < minH) return false;
+    return rect.bottom > 0 && rect.right > 0 && rect.top < viewportHeight && rect.left < viewportWidth;
+  }
+
+  /** Button position: inside the video's top-right corner, kept on screen. */
+  function overlayButtonPosition(rect, viewportWidth, kind) {
+    const width = 170;
+    const left = Math.max(8, Math.min(viewportWidth - width - 8, rect.right - width - 10));
+    // Audio players are short: put the button just above the player instead of inside it.
+    const top = kind === 'audio' ? Math.max(8, rect.top - 38) : Math.max(8, rect.top + 10);
+    return { left: Math.round(left), top: Math.round(top) };
+  }
+
+  /**
+   * Items for the overlay panel: detected media for the tab (streams first, then larger files),
+   * plus the video's own direct source when it is a plain http(s) URL not already listed.
+   */
+  function overlayItems(items, directSource, targetKind) {
+    const list = Array.isArray(items) ? items.filter((i) => i && typeof i.url === 'string' && /^https?:/i.test(i.url)) : [];
+    if (directSource && /^https?:/i.test(directSource) && !list.some((i) => i.url === directSource)) {
+      const fallback = targetKind === 'audio' ? 'directAudio' : 'directVideo';
+      list.push({ url: directSource, kind: mediaKind(directSource, '') || fallback, size: null, source: 'element' });
+    }
+    // Audio targets list audio first; video targets list streams, then video, then audio.
+    const rank = targetKind === 'audio'
+      ? { directAudio: 0, hls: 1, dash: 2, directVideo: 3 }
+      : { hls: 0, dash: 1, directVideo: 2, directAudio: 3 };
+    return list
+      .map((i) => Object.assign({}, i, { kind: i.kind || mediaKind(i.url, i.mime) || 'directVideo' }))
+      .sort((a, b) => (rank[a.kind] ?? 9) - (rank[b.kind] ?? 9) || (b.size || 0) - (a.size || 0))
+      .slice(0, 20);
+  }
+
+  function mediaKindLabel(kind) {
+    switch (kind) {
+      case 'hls': return 'HLS';
+      case 'dash': return 'DASH';
+      case 'directAudio': return 'AUDIO';
+      default: return 'VIDEO';
+    }
+  }
+
+  /** Human-friendly name for an overlay item (file name from the URL, without query). */
+  function overlayItemName(item) {
+    let path = item && item.url;
+    try { path = new URL(item.url).pathname; } catch (_) { /* keep raw */ }
+    let name = basename(path);
+    try { name = decodeURIComponent(name); } catch (_) { /* keep encoded */ }
+    return name || (item && item.url) || 'media';
+  }
+
+  function formatBytes(bytes) {
+    if (typeof bytes !== 'number' || !isFinite(bytes) || bytes <= 0) return '';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let v = bytes;
+    let u = 0;
+    while (v >= 1024 && u < units.length - 1) { v /= 1024; u += 1; }
+    return (u === 0 ? String(Math.round(v)) : v.toFixed(v >= 10 ? 0 : 1)) + ' ' + units[u];
+  }
+
   const NexusPolicy = Object.freeze({
     DEFAULT_CONFIG,
     DEFAULT_LINK_EXTENSIONS,
@@ -239,6 +319,12 @@
     mediaKind,
     isMediaResponse,
     originPattern,
+    overlayEligible,
+    overlayButtonPosition,
+    overlayItems,
+    mediaKindLabel,
+    overlayItemName,
+    formatBytes,
   });
 
   if (typeof module !== 'undefined' && module.exports) {
