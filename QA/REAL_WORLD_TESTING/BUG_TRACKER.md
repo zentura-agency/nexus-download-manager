@@ -31,13 +31,27 @@ Severity: Critical · High · Medium · Low. Status: Open · Fixed (build N) · 
 | B24 | Medium | Engine | Raising a queue's limit did not start waiting downloads until restart | Verified (build 44 live: 4 → 15 active) |
 | B25 | High | Engine | New download's size check waited forever while other downloads filled the host's 32 connections | Verified (build 47 live: instant probe with 15 busy; test) |
 | B26 | High | Engine | Mac idle-slept during downloads (everything paused ~22:10–22:51) | Verified (build 45: assertion "Nexus Download Manager is downloading"; pmset "sleep prevented by NexusDownloadManager") |
-| U2 | Low | Settings wording | "Simultaneous downloads" = 15 had no effect while the Main Queue allowed 4; nothing explains the two limits | Open |
+| U2 | Low | Settings wording | "Simultaneous downloads" = 15 had no effect while the Main Queue allowed 4; nothing explains the two limits | Verified (build 52+: explanation in Settings and Scheduler) |
 | U3 | Medium | Folder picker | "Choose…" picker opened behind the floating download pop-up | Verified (build 47: sheet attached in front) |
 | T1 | — | Toolchain | `swift build --build-tests` sometimes leaves debug executables unsigned → SIGKILL in native-host tests | Workaround in release script (re-sign test binaries only) |
 | B27 | High | Engine | Downloads added later stayed at 0 % while earlier ones held every connection slot | Fixed (build 47); test fails on old code, passes on new; live: all 15 progressed |
 | U4 | Low | Wording | Disk-space error showed raw byte counts | Fixed (U4 commit), tested |
 | U5 | Low | Wording | Live broadcasts: "Couldn't Inspect Media / Unsupported: live streams" | Fixed (build 49), tested; live refusal seen on Twitch |
-| U6 | Low | Media naming | On feed pages (e.g. reddit.com/r/funny) the file is named after the tab ("funny.mp4"), not the post | Open |
+| B28 | Critical | List commands | Downloads > Remove Selected (⌘⌫) acted on a selection hidden behind the Dashboard and removed several entries without confirmation (all 28 list entries vanished at 00:01; files kept) | Fixed (build 53), tests |
+| B29 | Medium | Download list | Finished downloads showed as "Queued" (add screens overwrote newer engine state) | Verified (build 54) |
+| B30 | High | Engine | A lowered limit kept every running download going | Verified (build 55) |
+| B31 | High | Extension | In-page button invisible on Reddit (page hides undefined custom elements) | Verified (build 56) |
+| B32 | Medium | Naming | Title text before "/" or ":" was dropped | Verified (build 57) |
+| B33 | High | Engine | Speed limits ignored by HLS/DASH | Verified (build 58) |
+| B35 | Medium | Engine | Uneven bandwidth when the connection pool is crowded (118 vs 27 KB/s) | Fixed (build 64), test fails on old code |
+| B36 | High | Naming | Download failed when its name reached 255 bytes (temporary name too long; X) | Verified (build 65, X live) |
+| U6 | Low | Media naming | Feed pages named the file after the tab | Verified (build 57: "Buster gets busted.mp4") |
+| U7 | Low | Scheduler | "8 waiting" while all 8 were downloading | Fixed (build 55) |
+| U8 | Low | In-page list | Clicked player's own file not listed first | Fixed (build 57) |
+| U9 | Low | Quality window | Bitrate cut off ("14998 kb…") | Fixed (build 59), test |
+| U10 | Medium | Naming | X post text used as a 250-character file name | Verified (build 65) |
+| U11 | Low | Wording | Facebook/Instagram said "play the video, then try again" while playing | Fixed (build 64) |
+| U12 | Low | In-page list | X listed stream pieces (HXg…mp4) next to its stream | Verified (build 65) |
 
 ## Details
 
