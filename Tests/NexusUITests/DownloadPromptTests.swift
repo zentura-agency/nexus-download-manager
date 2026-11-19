@@ -18,6 +18,11 @@ struct DownloadPromptTests {
         let panel = try #require(NSApp.windows.compactMap { $0 as? NSPanel }.first { $0.title == "Download File Info" })
         #expect(panel.isFloatingPanel)
         #expect(panel.level == .floating)
+        // Regression (B1): the pop-up must appear over full-screen browsers without switching Spaces.
+        #expect(panel.collectionBehavior.contains(.canJoinAllSpaces))
+        #expect(panel.collectionBehavior.contains(.fullScreenAuxiliary))
+        #expect(panel.styleMask.contains(.nonactivatingPanel))
+        #expect(panel.canBecomeKey)
 
         let media = MediaCandidate(url: try #require(URL(string: "https://cdn.example/song.mp3")), kind: .directAudio)
         model.presentMediaPrompt(media)

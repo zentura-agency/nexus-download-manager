@@ -101,3 +101,11 @@ input[type="checkbox"] { width: 34px; height: 18px; accent-color: var(--accent);
 fieldset { border: 0; padding: 0; margin: 0; }
 h1 { font-size: 18px; margin: 0 0 12px; }
 h2 { font-size: 14px; margin: 0 0 6px; }
+
+/* Stacked toggle rows inside one card (B2: rows were crammed together). */
+.card .row.toggle + .row.toggle {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+}
+.row.toggle > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
