@@ -30,6 +30,7 @@ struct DownloadPromptTests {
         #expect(model.promptPresenter.openCount == 2)
         // K4: the newest prompt is the one that gets the keyboard after activation.
         #expect(model.promptPresenter.promptToFocus?.title == "Download Audio")
+        #expect(model.focusOpenPrompt())
         model.promptPresenter.closeAll()
         #expect(await eventually { model.promptPresenter.openCount == 0 })
     }

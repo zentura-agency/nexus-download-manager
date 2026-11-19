@@ -66,7 +66,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if case .failure(let error) = result {
                         NexusLog.app.error("nexusdm URL rejected: \(error.localizedDescription, privacy: .public)")
                     }
-                    await MainActor.run { ApplicationLifecycleManager.showMainWindow() }
+                    await MainActor.run {
+                        // K4: a link that opened a pop-up keeps the keyboard there (Return = Download,
+                        // Escape = Cancel); the main window comes forward only when nothing else did.
+                        if !model.focusOpenPrompt() { ApplicationLifecycleManager.showMainWindow() }
+                    }
                 }
             } else {
                 forUI.append(url)
