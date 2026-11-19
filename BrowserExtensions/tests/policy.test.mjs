@@ -378,3 +378,11 @@ test('U6: media title priority: post > Open Graph > structured data > tab; site 
   assert.equal(Policy.pickMediaTitle({ post: 'x'.repeat(500) }, url).length, 300, 'bounded');
   assert.equal(Policy.pickMediaTitle({}, url), '');
 });
+
+test('B31: overlay host forces its own visibility with !important (pages that hide undefined elements)', () => {
+  const src = readFileSync(new URL('../shared/content-overlay.js', import.meta.url), 'utf8');
+  for (const prop of ['visibility', 'display', 'opacity', 'position', 'z-index']) {
+    assert.match(src, new RegExp("\\['" + prop + "'"), prop);
+  }
+  assert.match(src, /setProperty\(k, v, 'important'\)/);
+});
