@@ -87,8 +87,20 @@ struct NexusCommands: Commands {
         return false
     }
 
+    /// B28: list commands act only on the list that is on screen. On the Dashboard, Scheduler,
+    /// Statistics etc. a selection made earlier in a list is out of sight and must not be used.
     private var selectedIDs: [UUID] {
-        Array(isTorrentContext ? model.coordinator.torrentSelection : model.coordinator.downloadSelection)
+        Self.visibleSelection(screen: model.coordinator.selection,
+                              downloads: model.coordinator.downloadSelection,
+                              torrents: model.coordinator.torrentSelection)
+    }
+
+    nonisolated static func visibleSelection(screen: SidebarItem?, downloads: Set<UUID>, torrents: Set<UUID>) -> [UUID] {
+        switch screen {
+        case .downloads, .category: return Array(downloads)
+        case .torrents: return Array(torrents)
+        default: return []
+        }
     }
 
     var body: some Commands {

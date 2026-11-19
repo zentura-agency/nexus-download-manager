@@ -170,3 +170,30 @@ struct QueueLineTests {
         #expect(SchedulerView.queueLine(waiting: 0, queueLimit: 4, globalLimit: 15, running: false) == "0 waiting · 4 at a time · Stopped")
     }
 }
+
+@Suite("Hidden selections are never acted on (B28)")
+@MainActor
+struct HiddenSelectionTests {
+    @Test func listCommandsUseOnlyTheVisibleList() {
+        let d: Set<UUID> = [UUID(), UUID()]
+        let t: Set<UUID> = [UUID()]
+        #expect(NexusCommands.visibleSelection(screen: .dashboard, downloads: d, torrents: t).isEmpty)
+        #expect(NexusCommands.visibleSelection(screen: .scheduler, downloads: d, torrents: t).isEmpty)
+        #expect(Set(NexusCommands.visibleSelection(screen: .downloads(.all), downloads: d, torrents: t)) == d)
+        #expect(Set(NexusCommands.visibleSelection(screen: .category(1), downloads: d, torrents: t)) == d)
+        #expect(Set(NexusCommands.visibleSelection(screen: .torrents(.all), downloads: d, torrents: t)) == t)
+    }
+
+    @Test func removingSeveralEntriesAsksFirstAndKeepsFiles() async throws {
+        let a = DownloadItem(url: URL(string: "https://x.example/a.zip")!, fileName: "a.zip", destinationDirectory: "/tmp", status: .completed)
+        let b = DownloadItem(url: URL(string: "https://x.example/b.zip")!, fileName: "b.zip", destinationDirectory: "/tmp", status: .completed)
+        let env = TestEnvironment.make(downloads: [a, b])
+        let model = await env.startedModel()
+        defer { model.stop() }
+        model.requestRemoveDownloads([a.id, b.id], deleteFiles: false)
+        let pending = try #require(model.coordinator.pendingDeletion)
+        #expect(pending.deleteFiles == false)
+        #expect(pending.title == "Remove 2 downloads from the list?")
+        #expect(!(await env.downloads.calls.contains { $0.hasPrefix("remove") }), "nothing removed before confirming")
+    }
+}

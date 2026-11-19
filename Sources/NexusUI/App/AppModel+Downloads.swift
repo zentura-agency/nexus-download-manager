@@ -57,6 +57,14 @@ extension AppModel {
     /// (unless `settings.general.confirmBeforeDeletingFiles` is off).
     func requestRemoveDownloads(_ ids: [UUID], deleteFiles: Bool) {
         guard !ids.isEmpty else { return }
+        if !deleteFiles && ids.count > 1 {
+            // B28: removing several entries at once is confirmed (files are kept).
+            coordinator.pendingDeletion = DeletionRequest(
+                target: .downloads(ids), deleteFiles: false,
+                title: "Remove \(ids.count) downloads from the list?",
+                message: "The downloaded files stay on your Mac. Only the entries in Nexus are removed.")
+            return
+        }
         guard deleteFiles, settings.general.confirmBeforeDeletingFiles else {
             Task { await removeDownloads(ids, deleteFiles: deleteFiles) }
             return

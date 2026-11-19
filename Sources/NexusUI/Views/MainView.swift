@@ -36,7 +36,7 @@ struct MainView: View {
                                                  set: { if !$0 { coordinator.pendingDeletion = nil } }),
                             titleVisibility: .visible,
                             presenting: coordinator.pendingDeletion) { request in
-            Button("Delete", role: .destructive) {
+            Button(request.deleteFiles ? "Delete" : "Remove", role: .destructive) {
                 Task { await model.confirmDeletion(request) }
             }
             Button("Cancel", role: .cancel) { coordinator.pendingDeletion = nil }
