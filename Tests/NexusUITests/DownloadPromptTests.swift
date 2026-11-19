@@ -165,9 +165,10 @@ struct RecentActivitySelectionTests {
 @Suite("Queue line (U2)")
 struct QueueLineTests {
     @Test func notesTheGlobalCap() {
-        #expect(SchedulerView.queueLine(waiting: 2, queueLimit: 15, globalLimit: 4, running: true)
-                == "2 waiting · 15 at a time (Settings allows 4 in total) · Running")
-        #expect(SchedulerView.queueLine(waiting: 0, queueLimit: 4, globalLimit: 15, running: false) == "0 waiting · 4 at a time · Stopped")
+        #expect(SchedulerView.queueLine(active: 4, waiting: 2, queueLimit: 15, globalLimit: 4, running: true)
+                == "4 downloading · 2 waiting · 15 at a time (Settings allows 4 in total) · Running")
+        #expect(SchedulerView.queueLine(active: 0, waiting: 0, queueLimit: 4, globalLimit: 15, running: false)
+                == "0 downloading · 0 waiting · 4 at a time · Stopped")
     }
 }
 

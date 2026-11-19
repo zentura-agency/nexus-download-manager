@@ -98,6 +98,9 @@ extension DownloadManager {
             // Running transfers keep their client; new connections use the new configuration.
             httpClient = deps.makeHTTPClient(next, deps.secretStore)
         }
+        if started, next.downloads.maxConcurrentDownloads < previous.downloads.maxConcurrentDownloads {
+            await enforceLimits()
+        }
         schedule()
     }
 
