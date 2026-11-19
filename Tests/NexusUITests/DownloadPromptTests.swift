@@ -197,3 +197,19 @@ struct HiddenSelectionTests {
         #expect(!(await env.downloads.calls.contains { $0.hasPrefix("remove") }), "nothing removed before confirming")
     }
 }
+
+@Suite("Add results never overwrite newer engine state (B29)")
+@MainActor
+struct StaleAddResultTests {
+    @Test func completedStaysCompleted() {
+        let store = DownloadStore()
+        var done = DownloadItem(url: URL(string: "https://x.example/a.zip")!, fileName: "a.zip", destinationDirectory: "/tmp", status: .completed)
+        _ = store.upsert(done)
+        done.status = .queued          // the add call's older snapshot
+        store.insertIfAbsent(done)
+        #expect(store.row(done.id)?.item.status == .completed)
+        let fresh = DownloadItem(url: URL(string: "https://x.example/b.zip")!, fileName: "b.zip", destinationDirectory: "/tmp", status: .queued)
+        store.insertIfAbsent(fresh)
+        #expect(store.row(fresh.id)?.item.status == .queued)
+    }
+}

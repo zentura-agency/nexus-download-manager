@@ -195,7 +195,7 @@ final class AddDownloadViewModel {
             let request = try makeRequest(allowDuplicate: allowDuplicate || forceAllowDuplicate
                                           || !model.settings.downloads.detectDuplicates)
             let item = try await model.services.downloads.add(request)
-            model.downloads.upsert(item)
+            model.downloads.insertIfAbsent(item)
             duplicateMessage = nil
             return true
         } catch let error as NexusError {

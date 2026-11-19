@@ -130,7 +130,7 @@ final class MediaSheetViewModel {
         defer { isSubmitting = false }
         do {
             let item = try await model.services.downloads.add(makeRequest(for: variant))
-            model.downloads.upsert(item)
+            model.downloads.insertIfAbsent(item)
             return true
         } catch {
             model.coordinator.report(error, context: "Download media")

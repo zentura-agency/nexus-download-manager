@@ -93,6 +93,14 @@ final class DownloadStore {
         return nil
     }
 
+    /// Adds a download returned by an add call. Engine events may already have delivered a newer
+    /// state (fast downloads finish before the add call returns); an existing row is never
+    /// overwritten with the older "queued" copy (B29).
+    func insertIfAbsent(_ item: DownloadItem) {
+        guard index[item.id] == nil else { return }
+        _ = upsert(item)
+    }
+
     func remove(_ id: UUID) {
         guard index.removeValue(forKey: id) != nil else { return }
         rows.removeAll { $0.id == id }
