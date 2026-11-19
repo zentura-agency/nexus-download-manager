@@ -116,7 +116,15 @@ Limitations:
 - A completed download is opened only when the user chooses *Open*, through `NSWorkspace.open` (Launch Services, with the usual Gatekeeper checks for apps).
 - Deleting files prefers the Trash.
 
-Limitation: Nexus doesn't add the `com.apple.quarantine` attribute to files it downloads. The Info.plist doesn't set `LSFileQuarantineEnabled`, and no code writes the attribute. Downloaded apps and documents therefore don't get the Gatekeeper first-open prompt that files downloaded by Safari get.
+**Quarantine.** After a completed HTTP, FTP or HLS/DASH download is moved into place, `QuarantineMarker.mark` (`Sources/NexusFileSystem/QuarantineMarker.swift`) sets `com.apple.quarantine` on it, the way browsers do:
+
+- Value: `0081;<hex unix time>;Nexus Download Manager;<UUID>`, written with `XATTR_NOFOLLOW`.
+- An existing quarantine attribute is kept.
+- If the filesystem doesn't support extended attributes, a notice is logged and the download still completes.
+
+So Gatekeeper checks downloaded apps, installers and scripts when they're first opened. The single-connection HTTP transfer test asserts the attribute.
+
+Limitation: files downloaded by the **BitTorrent** engine aren't quarantined yet. libtorrent writes them directly, and nothing marks them afterwards.
 
 ## Browser integration and IPC hardening
 
@@ -132,11 +140,16 @@ Details are in [BROWSER_INTEGRATION.md](BROWSER_INTEGRATION.md). In short:
   - only the `User-Agent`, `Referer` and `Accept-Language` headers are accepted
   - cookies at most 8 KiB, batches at most 1000 URLs, media reports at most 100 candidates
 - Native messaging manifests only allow the fixed Chrome extension ID or the Firefox add-on ID.
+  - By default (`browser.autoIntegrateBrowsers`), the app writes them at every launch into the `NativeMessagingHosts` directories of Google Chrome, Firefox and every other catalog browser that is installed or has a data directory. This is skipped when the bundled host isn't executable, and for browser families the user switched off.
+  - The manifests only let those extensions start the bundled `nexus-native-host`.
 - The native host starts the app only for user-initiated requests.
 - Cookies are forwarded only after the user grants the optional `cookies` permission, only if the app accepts cookies, and are stored only in the Keychain. Cookies and headers are never carried by `nexusdm://` URLs; cookie parameters are ignored when decoding.
 - **Safari sandbox.** The Safari Web Extension's native part is a separate app extension signed with `com.apple.security.app-sandbox` (`BrowserExtensions/safari/Handler/Extension.entitlements`). It can't reach the socket, files or cookies. It validates messages and forwards them only as `nexusdm://` URLs.
 
-Trade-off: any local app or web page can open a `nexusdm://add?url=…` link. Such a link adds and starts a download without a confirmation inside Nexus, as long as the Safari integration switch is on (the default). Browsers usually ask before a page opens an app. The download is subject to all the validation above and is never executed.
+- **Confirmation for `nexusdm://`.** Any local app or web page can open a `nexusdm://add?url=…` link. `BrowserRequestRouting` therefore always routes a single URL-scheme request to a pop-up the user must confirm (the download pop-up, or the media pop-up for streams), and rejects it when no UI is attached. Captured browser downloads also open the "Download File Info" pop-up by default (`browser.showDownloadPrompt`).
+- **In-page button.** The "Download this video / audio" button (`content-overlay.js`) lives in a closed shadow root. It never downloads without a click. A URL that isn't in the tab's detected list is accepted only as the clicked element's own `http(s)` source.
+
+Multi-link `nexusdm://add` requests (several `url` parameters, the format Safari's *Download all links* uses) open the **Download Links** pop-up, so nothing they contain starts until the user confirms. Without a UI attached, they're refused.
 
 ## Media: DRM and encryption refusal
 

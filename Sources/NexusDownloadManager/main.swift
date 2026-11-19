@@ -46,6 +46,9 @@ enum AppBootstrap {
                 },
                 media: { candidate in
                     Task { @MainActor in model.presentMediaPrompt(candidate) }
+                },
+                batch: { urls in
+                    Task { @MainActor in model.presentBatchPrompt(urls: urls) }
                 }))
             Self.container = container
             Self.model = model

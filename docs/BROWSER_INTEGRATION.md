@@ -12,7 +12,7 @@ This guide is also included in the app bundle (`NexusDownloadManager.app/Content
 
 | Family | Browsers | Extension |
 |---|---|---|
-| Chromium | Google Chrome (also Beta, Dev, Canary), Chromium, Microsoft Edge (also Beta, Dev, Canary), Brave (also Beta, Nightly), Vivaldi, Opera, Opera GX, Arc | the bundled `chrome` extension |
+| Chromium | Google Chrome (also Beta, Dev, Canary), Chromium, Microsoft Edge (also Beta, Dev, Canary), Brave (also Beta, Nightly), Vivaldi (also Snapshot), Opera (also Beta, Developer), Opera GX, Arc, Yandex Browser, and other Chromium-based browsers Nexus finds on your Mac (see below) | the bundled `chrome` extension |
 | Firefox | Mozilla Firefox, Firefox Developer Edition, Firefox Nightly, LibreWolf | the bundled `firefox` extension |
 | Safari | Safari | built into the app |
 
@@ -43,6 +43,8 @@ The helper only lets the browser talk to Nexus. **You still need to add the exte
 
 - For Chromium and Firefox browsers, *Set Up* registers the helper, shows the bundled extension folder in Finder, and opens the browser's extensions page.
 - For Safari, *Set Up* opens Safari's extension settings.
+
+**Other Chromium-based browsers.** Nexus also looks for Chromium browser profiles of browsers it doesn't know by name. These appear in the list as "*Name* (Chromium-based)". Nexus connects them **only when you click Set Up**, never automatically. For these, Set Up only registers the helper; open the browser's extensions page yourself and load the `chrome` folder (*Reveal Extension Folder* on the Chrome card shows it). Some apps that embed a full Chromium browser may also show up this way; ignore them if they aren't browsers you use. UC Browser has no entry of its own; a Chromium-based UC Browser install shows up through this search.
 
 Below that, there's a card for each browser family (Chrome, Firefox, Safari) with an on/off switch, *Install Host* / *Uninstall Host* and *Reveal Extension Folder*.
 
@@ -211,9 +213,10 @@ Environment variables for development: `NEXUS_IPC_SOCKET` (socket path override)
 | Chromium | `org.chromium.Chromium` | `Chromium` | `chrome://extensions` |
 | Microsoft Edge (+ Beta, Dev, Canary) | `com.microsoft.edgemac` (`.Beta`, `.Dev`, `.Canary`) | `Microsoft Edge` (`… Beta`, `… Dev`, `… Canary`) | `edge://extensions` |
 | Brave (+ Beta, Nightly) | `com.brave.Browser` (`.beta`, `.nightly`) | `BraveSoftware/Brave-Browser` (`-Beta`, `-Nightly`) | `brave://extensions` |
-| Vivaldi | `com.vivaldi.Vivaldi` | `Vivaldi` | `vivaldi://extensions` |
-| Opera / Opera GX | `com.operasoftware.Opera` / `.OperaGX` | `com.operasoftware.Opera` / `com.operasoftware.OperaGX` | `opera://extensions` |
+| Vivaldi / Vivaldi Snapshot | `com.vivaldi.Vivaldi` / `.snapshot` | `Vivaldi` / `Vivaldi Snapshot` | `vivaldi://extensions` |
+| Opera / Opera GX / Opera Beta / Opera Developer | `com.operasoftware.Opera` / `.OperaGX` / `.OperaNext` / `.OperaDeveloper` | same as the bundle id | `opera://extensions` |
 | Arc | `company.thebrowser.Browser` | `Arc/User Data` | `arc://extensions` |
+| Yandex Browser | `ru.yandex.desktop.yandex-browser` | `Yandex/YandexBrowser` | `browser://extensions` |
 | Firefox, Developer Edition, Nightly | `org.mozilla.firefox`, `.firefoxdeveloperedition`, `.nightly` | `Mozilla` (shared) | `about:debugging#/runtime/this-firefox` |
 | LibreWolf | `io.gitlab.librewolf-community` | `LibreWolf` | `about:debugging#/runtime/this-firefox` |
 | Safari | `com.apple.Safari` | — | — |
@@ -224,7 +227,28 @@ Environment variables for development: `NEXUS_IPC_SOCKET` (socket path override)
 - Every other catalog browser of that family gets one only when its app is installed (located with `NSWorkspace.urlForApplication(withBundleIdentifier:)`) or its data directory already exists.
 - Chromium-family manifests contain `allowed_origins: ["chrome-extension://nmnhkajmgppenbhgoeaggdecmedfajkg/"]`. Firefox-family manifests contain `allowed_extensions: ["nexus-download-manager@nexusdm.app"]`.
 - Each manifest has `"type": "stdio"` and `"path"` set to the absolute path of `Contents/MacOS/nexus-native-host` in the running app. A manifest counts as installed only when it names this host **and** points at the current app's helper.
-- `uninstall(for:)` removes the manifest from every catalog directory of the family.
+- `uninstall(for:)` removes the manifest from every catalog directory of the family. For Chrome, it also removes manifests from the discovered Chromium profiles (next section).
+
+UC Browser has no catalog entry, because no current macOS version is known. A Chromium-based install would be found by discovery.
+
+### Discovered Chromium browsers
+
+`ChromiumProfileScanner.scan` walks up to 3 directory levels below `~/Library/Application Support`, skipping hidden folders and symlinks. It matches a folder that contains both a `Local State` file and `Default/Preferences`, and doesn't descend further into a match.
+
+The scan skips:
+- folders already in the catalog
+- Nexus's own `NexusDownloadManager` folder
+
+Electron apps that keep `Preferences` at the root of their folder don't match. Apps that embed a full Chromium browser profile can.
+
+Each match is listed as "*first folder name other than `User Data`* (Chromium-based)", with id `chromium-dir:<relative path>`.
+
+Discovered browsers are connected **only** by an explicit Set Up. `setUpBrowser(id:)` calls `NativeHostManifestInstaller.installDiscovered(relativePath:)`. That function:
+- requires the path to resolve inside Application Support (`PathSafety.ensure`)
+- checks again that it's a Chromium profile
+- writes the Chrome manifest to `<path>/NativeMessagingHosts/`
+
+It doesn't open an extensions page. `manifestURLs(for:)`, and therefore `install(for:)` and auto-integration, never write into discovered folders.
 
 The Chrome extension ID is fixed by the public key in `chrome/manifest.json` (`"key"`). `ChromeExtensionIdentity.extensionID` is derived from it: the first 128 bits of SHA-256 over the DER key, written with the letters a–p.
 
@@ -234,7 +258,12 @@ The Chrome extension ID is fixed by the public key in `chrome/manifest.json` (`"
 
 ### Detected browsers and Set Up
 
-- `detectedBrowsers()` returns the catalog entries whose app is installed, plus non-Safari entries whose data directory exists, each with its host-registration status. These back the *Browsers on This Mac* list.
+- `detectedBrowsers()` returns, each with its host-registration status:
+  - the catalog entries whose app is installed
+  - non-Safari catalog entries whose data directory exists
+  - the discovered Chromium browsers
+
+  These back the *Browsers on This Mac* list.
 - `setUpBrowser(id:)`:
   - Chromium or Firefox: installs the host for the family, then opens the entry's extensions page in that browser (`NSWorkspace.open(_:withApplicationAt:)`, via `BrowserLauncher`). It throws `notFound` if the browser app isn't installed. The view model also reveals the bundled extension folder.
   - Safari: calls `SFSafariApplication.showPreferencesForExtension(withIdentifier: "com.nexusdm.NexusDownloadManager.SafariExtension")`.
@@ -380,7 +409,7 @@ The UI lives in a **closed shadow root** in a zero-size fixed host element (z-in
   - `nexusdm://open`
 - Its `getConfig` answer is static: capture off, media detection on (so the in-page button works), cookies off. Safari has no download takeover, cookie access or `webRequest`.
 - The app decodes `nexusdm://` with `NexusURLSchemeCodec`: at most 64 KiB and 200 `url` parameters, file names sanitized. Requests are always `explicit`, with origin `urlScheme`. A link without `browser=` counts as Safari.
-- Because of the routing rules above, a single `nexusdm://add` request always needs confirmation in a pop-up, and is rejected when no UI is attached. Multi-URL links (`addBatch`) bypass the routing and are added directly through `BrowserRequestRouter.addBatch`, which also starts them. Any page or app can open such a link, subject only to the Safari integration switch.
+- Because of the routing rules above, a single `nexusdm://add` request always needs confirmation in a pop-up, and is rejected when no UI is attached. Multi-URL links (`addBatch`) from the URL scheme open the **Download Links** pop-up (the batch list) for confirmation, and are refused when headless. Batches from the native messaging host (the Chrome/Firefox context menu "Download all links") are added directly, because the user chose them in the browser.
 
 ## Extension permissions
 
@@ -401,12 +430,12 @@ The extensions make no network requests of their own, and their only messaging t
 
 ## Tests
 
-- Swift: `swift test --filter NexusBrowserBridgeTests`, 70 tests. Covered:
+- Swift: `swift test --filter NexusBrowserBridgeTests`, 71 tests. Covered:
   - framing, validation and the header allow-list
   - capture policy and the URL scheme codec
   - IPC (permissions, uid check, limits)
   - the manifest installer (temporary home directory)
-  - the browser catalog, auto-integration (installed browsers only, the setting and a missing host executable) and Set Up with a fake launcher
+  - the browser catalog, Chromium profile discovery, auto-integration (installed browsers only, the setting and a missing host executable) and Set Up with a fake launcher
   - request routing (`AutoIntegrationTests.swift`)
   - end-to-end `nexus-native-host` → IPC → manager
 - The pop-up panels and the prefilled form are tested in `NexusUITests` (`DownloadPromptTests.swift`).

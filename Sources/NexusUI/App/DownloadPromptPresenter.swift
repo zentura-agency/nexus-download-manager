@@ -80,6 +80,13 @@ extension AppModel {
         promptPresenter.present(.addDownload(prefill), model: self, title: "Download File Info")
     }
 
+    /// Shows the batch pop-up (link list with range expansion) so links sent from a web page or the
+    /// Safari extension are confirmed before anything starts.
+    public func presentBatchPrompt(urls: [URL]) {
+        promptPresenter.present(.batchAdd(urls.map(\.absoluteString).joined(separator: "\n")), model: self,
+                                title: "Download Links")
+    }
+
     /// Shows the media pop-up (quality / rendition picker) for media found on a web page.
     public func presentMediaPrompt(_ candidate: MediaCandidate) {
         promptPresenter.present(.media(candidate), model: self, title: "Download Media")

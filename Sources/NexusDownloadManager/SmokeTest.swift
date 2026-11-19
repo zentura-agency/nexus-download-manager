@@ -24,6 +24,7 @@ enum SmokeTest {
         do {
             var options = DependencyContainer.Options()
             options.secrets = InMemorySecretStore()
+            options.autoIntegrateBrowsers = false
             options.torrentOverrides = TorrentSessionOverrides(
                 listenInterfaces: "127.0.0.1:0", disableDHT: true, disableDHTBootstrap: true,
                 disableLSD: true, disableUPnP: true, disableNATPMP: true)
