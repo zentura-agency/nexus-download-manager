@@ -589,6 +589,21 @@
     return '';
   }
 
+  /** True for MediaSource players (blob:/mediasource: sources): the browser only receives pieces. */
+  function isStreamPlayer(src) {
+    return typeof src === 'string' && /^(blob|mediasource):/i.test(src);
+  }
+
+  /** In-page panel text when nothing downloadable is listed (U11). */
+  function emptyMediaMessage(what, state) {
+    const s = state || {};
+    if (s.blobStream && s.playing) {
+      return 'This player streams the ' + what + ' in small pieces and doesn\u2019t offer a file or a standard stream, so Nexus can\u2019t save it here.';
+    }
+    if (s.blobStream) return 'No downloadable stream found yet. Play the ' + what + ' for a few seconds, then try again. DRM-protected media can\u2019t be downloaded.';
+    return 'No downloadable media found on this page yet. Play the ' + what + ', then try again.';
+  }
+
   const NexusPolicy = Object.freeze({
     DEFAULT_CONFIG,
     DEFAULT_LINK_EXTENSIONS,
@@ -633,6 +648,8 @@
     collapseStreamVariants,
     hlsPlaylistRole,
     pickMediaTitle,
+    isStreamPlayer,
+    emptyMediaMessage,
     SEGMENT_EXTENSIONS,
   });
 
