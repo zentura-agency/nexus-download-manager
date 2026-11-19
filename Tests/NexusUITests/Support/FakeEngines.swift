@@ -14,6 +14,9 @@ actor FakeDownloadEngine: DownloadEngine {
     var duplicateError: NexusError?
     var failingOperation: String?
     var verifyResult = String(repeating: "ab", count: 32)
+    /// URLs whose batch add is rejected (like a real engine whose probe got 404 / no host).
+    var batchRejectedPaths: Set<String> = []
+    func setBatchRejected(_ paths: Set<String>) { batchRejectedPaths = paths }
 
     init(items: [DownloadItem] = []) {
         self.items = items
@@ -64,7 +67,7 @@ actor FakeDownloadEngine: DownloadEngine {
     func addBatch(_ requests: [NewDownloadRequest]) async throws -> [DownloadItem] {
         try record("addBatch")
         var result: [DownloadItem] = []
-        for r in requests {
+        for r in requests where !batchRejectedPaths.contains(r.url.path) {
             addedRequests.append(r)
             let item = DownloadItem(source: .batch, url: r.url, fileName: FilenameSanitizer.fileName(from: r.url) ?? "download",
                                     destinationDirectory: "/tmp", status: .queued)

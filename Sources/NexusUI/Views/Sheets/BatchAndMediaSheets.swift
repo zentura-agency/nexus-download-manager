@@ -90,6 +90,18 @@ struct BatchAddSheet: View {
 
 /// Media sheet: choose a rendition of detected media.
 struct MediaSheet: View {
+    /// "3840×2160" — plain digits; an interpolated Text literal would be locale-formatted as "3,840" (B15).
+    nonisolated static func resolutionText(width: Int?, height: Int?) -> String {
+        guard let width, let height else { return "—" }
+        return String(width) + "×" + String(height)
+    }
+
+    /// "14998 kbps", plain digits (B15).
+    nonisolated static func bitrateText(_ bandwidth: Int?) -> String {
+        guard let bandwidth else { return "—" }
+        return String(bandwidth / 1000) + " kbps"
+    }
+
     static func kindLabel(_ kind: MediaKind) -> String {
         switch kind {
         case .hls: return "HLS"
@@ -154,11 +166,11 @@ struct MediaSheet: View {
                 }
                 .width(min: 110) // the only flexible column: absorbs spare width, so no horizontal scroller (B4)
                 TableColumn("Resolution") { v in
-                    Text(v.width.flatMap { w in v.height.map { "\(w)×\($0)" } } ?? "—").font(Typography.numeric)
+                    Text(verbatim: Self.resolutionText(width: v.width, height: v.height)).font(Typography.numeric)
                 }
                 .width(80)
                 TableColumn("Bitrate") { v in
-                    Text(v.bandwidth.map { "\($0 / 1000) kbps" } ?? "—").font(Typography.numeric)
+                    Text(verbatim: Self.bitrateText(v.bandwidth)).font(Typography.numeric)
                 }
                 .width(70)
                 TableColumn("Codecs") { v in Text(v.codecs ?? "—").lineLimit(1).help(v.codecs ?? "") }
