@@ -35,7 +35,19 @@ public enum URLValidator {
         guard downloadSchemes.contains(scheme) else { throw NexusError.unsupportedScheme(scheme) }
         guard let host = url.host, !host.isEmpty else { throw NexusError.invalidURL("missing host") }
         guard host.count <= 253 else { throw NexusError.invalidURL("host too long") }
+        guard isValidHost(host) else { throw NexusError.invalidURL("invalid host") }
         if let port = url.port, !(1...65535).contains(port) { throw NexusError.invalidURL("invalid port") }
+    }
+
+    /// Host names may contain letters (including IDN), digits, '-', '.', '_' ; IPv6 literals
+    /// (as returned by URL.host, without brackets) may contain hex digits and ':'.
+    static func isValidHost(_ host: String) -> Bool {
+        if host.contains(":") {
+            return host.unicodeScalars.allSatisfy { $0 == ":" || $0 == "." || CharacterSet(charactersIn: "0123456789abcdefABCDEF").contains($0) }
+        }
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._"))
+        guard host.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return false }
+        return !host.hasPrefix(".") && !host.contains("..")
     }
 
     /// Validates a redirect hop. Blocks scheme changes to non-HTTP(S) and HTTPS→HTTP downgrades
