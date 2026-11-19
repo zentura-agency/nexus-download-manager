@@ -39,6 +39,10 @@ public protocol DownloadEngine: Sendable {
     func snapshot(_ id: UUID) async -> DownloadProgressSnapshot?
     /// Currently active download count.
     func activeCount() async -> Int
+    /// Re-reads queues after one was created, edited or deleted, and starts downloads the new
+    /// limits allow (B24).
+    func queuesChanged() async throws
+
 }
 
 /// BitTorrent engine (implemented by NexusTorrent.TorrentManager on top of libtorrent).
@@ -103,4 +107,8 @@ public enum SchedulerEvent: Sendable, Hashable {
     /// A post-completion action needs user confirmation; it runs after `deadline` unless cancelled.
     case confirmationRequired(id: UUID, action: PostCompletionAction, deadline: Date)
     case actionCancelled(id: UUID)
+}
+
+extension DownloadEngine {
+    public func queuesChanged() async throws {}
 }
