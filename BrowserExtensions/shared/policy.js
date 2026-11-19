@@ -300,6 +300,39 @@
     return (u === 0 ? String(Math.round(v)) : v.toFixed(v >= 10 ? 0 : 1)) + ' ' + units[u];
   }
 
+  /**
+   * Media seen only on the network that is this small is interface noise (click/beep sounds,
+   * tracking pixels), not something a user wants to download. Media attached to a page's
+   * <video>/<audio> element is always kept, whatever its size.
+   */
+  const MIN_NETWORK_MEDIA_BYTES = 32 * 1024;
+
+  function isMediaNoise(candidate) {
+    if (!candidate || candidate.source === 'element') return false;
+    const size = Number(candidate.size);
+    return Number.isFinite(size) && size > 0 && size < MIN_NETWORK_MEDIA_BYTES;
+  }
+
+  /**
+   * Sites that deliver video only in a protected, player-specific format (no downloadable
+   * file is ever exposed to the browser). Nexus does not try to work around that; it says so.
+   */
+  const PROTECTED_STREAM_SITES = Object.freeze([
+    { domain: 'youtube.com', name: 'YouTube' },
+    { domain: 'youtube-nocookie.com', name: 'YouTube' },
+    { domain: 'youtu.be', name: 'YouTube' },
+  ]);
+
+  /** A user-facing explanation for pages on such sites, or '' for every other page. */
+  function protectedStreamNotice(pageURL) {
+    const host = hostOf(pageURL);
+    if (!host) return '';
+    const site = PROTECTED_STREAM_SITES.find((s) => hostMatches(host, [s.domain]));
+    if (!site) return '';
+    return site.name + ' streams video in its own protected format, so Nexus can\u2019t download it. '
+      + 'Use ' + site.name + '\u2019s own Download button where your account offers it.';
+  }
+
   const NexusPolicy = Object.freeze({
     DEFAULT_CONFIG,
     DEFAULT_LINK_EXTENSIONS,
@@ -325,6 +358,9 @@
     mediaKindLabel,
     overlayItemName,
     formatBytes,
+    MIN_NETWORK_MEDIA_BYTES,
+    isMediaNoise,
+    protectedStreamNotice,
   });
 
   if (typeof module !== 'undefined' && module.exports) {

@@ -194,6 +194,11 @@
     const reply = await send({ cmd: 'nexus:getMedia' });
     const items = Pol.overlayItems(reply && reply.items, directSource(target), targetKind);
     panel.replaceChildren(header('Download with Nexus'));
+    const siteNotice = Pol.protectedStreamNotice(location.href);
+    if (siteNotice) {
+      panel.append(note(siteNotice));
+      if (items.length === 0) return;
+    }
     if (items.length === 0) {
       const what = targetKind === 'audio' ? 'audio' : 'video';
       panel.append(note(reply && reply.blobStream

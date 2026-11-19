@@ -181,3 +181,20 @@ overlayTest('audio players get smaller thresholds, a button above them, and audi
   overlayAssert.deepEqual(items.map((i) => i.kind), ['directAudio', 'directAudio', 'hls']);
   overlayAssert.equal(OverlayPolicy.overlayItems([], 'https://cdn.example/noext', 'audio')[0].kind, 'directAudio');
 });
+
+test('B8: tiny network-only media (UI sounds) is noise; page media elements never are', () => {
+  // YouTube's voice-search sounds: open.mp3 ~6 KB, seen only on the network.
+  assert.equal(Policy.isMediaNoise({ url: 'https://www.gstatic.com/s/search/open.mp3', size: 6349, source: 'network' }), true);
+  assert.equal(Policy.isMediaNoise({ url: 'https://example.com/a.mp3', size: 32 * 1024, source: 'network' }), false);
+  assert.equal(Policy.isMediaNoise({ url: 'https://example.com/a.mp3', size: null, source: 'network' }), false, 'unknown size is kept');
+  assert.equal(Policy.isMediaNoise({ url: 'https://example.com/song.m4a', size: 15729, source: 'element' }), false, '<audio> source kept');
+});
+
+test('B9: YouTube pages get an honest explanation; other sites do not', () => {
+  for (const url of ['https://www.youtube.com/watch?v=aqz-KE-bpKQ', 'https://m.youtube.com/watch?v=x', 'https://music.youtube.com/', 'https://youtu.be/x', 'https://www.youtube-nocookie.com/embed/x']) {
+    assert.match(Policy.protectedStreamNotice(url), /YouTube streams video in its own protected format/, url);
+  }
+  for (const url of ['https://notyoutube.com/', 'https://archive.org/details/x', 'http://127.0.0.1:8766/', '', null]) {
+    assert.equal(Policy.protectedStreamNotice(url), '', String(url));
+  }
+});

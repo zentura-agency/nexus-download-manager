@@ -102,7 +102,10 @@
     list.textContent = '';
     $('media-count').textContent = String(items.length);
     $('media-empty').hidden = items.length > 0;
-    $('media-stream-note').hidden = !(reply && reply.blobStream && items.length === 0);
+    const siteNotice = Pol.protectedStreamNotice(currentTab && currentTab.url);
+    const streamNote = $('media-stream-note');
+    if (siteNotice) streamNote.textContent = siteNotice;
+    streamNote.hidden = !(siteNotice || (reply && reply.blobStream && items.length === 0));
     for (const item of items) {
       const li = document.createElement('li');
       const text = document.createElement('div');

@@ -381,7 +381,7 @@
       }
       let added = 0;
       for (const c of candidates || []) {
-        if (!c || !Pol.isCapturableURL(c.url)) continue;
+        if (!c || !Pol.isCapturableURL(c.url) || Pol.isMediaNoise(c)) continue;
         const kind = Pol.mediaKind(c.url, c.mime) || (c.source === 'element' ? 'directVideo' : '');
         if (!kind) continue;
         const existing = entry.items.find((m) => m.url === c.url);
