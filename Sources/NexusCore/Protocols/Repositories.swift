@@ -106,6 +106,8 @@ public protocol HistoryRepository: Sendable {
     func fetch(torrentID: UUID) async throws -> [HistoryEntry]
     func purge(olderThan date: Date) async throws
     func clear() async throws
+    /// Deletes the given activity entries (downloads and files are not touched).
+    func delete(ids: [Int64]) async throws
     /// Aggregate statistics: (completed downloads count, total completed bytes).
     func completionStats() async throws -> (count: Int, bytes: Int64)
     /// Bytes completed per calendar day for the last `days` days (oldest first).

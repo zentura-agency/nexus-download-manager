@@ -70,6 +70,7 @@ actor InMemoryHistoryRepository: HistoryRepository {
     func fetch(torrentID: UUID) async throws -> [HistoryEntry] { entries.filter { $0.torrentID == torrentID } }
     func purge(olderThan date: Date) async throws { entries.removeAll { $0.createdAt < date } }
     func clear() async throws { entries.removeAll() }
+    func delete(ids: [Int64]) async throws { entries.removeAll { ids.contains($0.id) } }
 
     func completionStats() async throws -> (count: Int, bytes: Int64) {
         let done = entries.filter { $0.kind == .completed }

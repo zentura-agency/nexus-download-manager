@@ -3,6 +3,12 @@ import NexusCore
 
 /// Queues, queue contents (drag to reorder) and schedules.
 struct SchedulerView: View {
+    /// Queue summary; notes when the global Settings value caps this queue (U2).
+    nonisolated static func queueLine(waiting: Int, queueLimit: Int, globalLimit: Int, running: Bool) -> String {
+        let cap = queueLimit > globalLimit ? " (Settings allows \(globalLimit) in total)" : ""
+        return "\(waiting) waiting · \(queueLimit) at a time\(cap) · \(running ? "Running" : "Stopped")"
+    }
+
     let model: AppModel
     @ViewState private var vm: SchedulerViewModel
 
@@ -81,7 +87,7 @@ struct QueueRow: View {
                         Text("Default").font(Typography.caption).foregroundStyle(Palette.secondaryLabel)
                     }
                 }
-                Text("\(count) waiting · \(queue.maxConcurrent) at a time · \(queue.isRunning ? "Running" : "Stopped")")
+                Text(verbatim: SchedulerView.queueLine(waiting: count, queueLimit: queue.maxConcurrent, globalLimit: model.settings.downloads.maxConcurrentDownloads, running: queue.isRunning))
                     .font(Typography.caption)
                     .foregroundStyle(queue.isRunning ? StatusTone.success.color : Palette.secondaryLabel)
             }

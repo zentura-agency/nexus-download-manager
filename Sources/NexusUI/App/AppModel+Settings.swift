@@ -58,6 +58,15 @@ extension AppModel {
         return await updateSettings { $0.downloads.proxy.hasPassword = value != nil }
     }
 
+    /// Removes the selected Recent Activity entries (not the downloads or their files).
+    func removeHistory(ids: Set<Int64>) async {
+        guard !ids.isEmpty else { return }
+        if await perform("Remove activity", { try await services.history.delete(ids: Array(ids)) }) {
+            await refreshHistory()
+            coordinator.inform("Activity removed", "\(ids.count) entr\(ids.count == 1 ? "y" : "ies") removed. Downloads and files were not changed.", style: .success)
+        }
+    }
+
     func clearHistory() async {
         if await perform("Clear history", { try await services.history.clear() }) {
             await refreshHistory()

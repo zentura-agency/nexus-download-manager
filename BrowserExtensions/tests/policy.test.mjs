@@ -365,3 +365,16 @@ test('B20: single-quality playlists are folded into the master by their content,
   assert.equal(Policy.mediaItemLabel(hd).title, 'Video stream (one quality)');
   assert.notEqual(Policy.mediaItemLabel(hd).detail, Policy.mediaItemLabel(ld).detail, 'distinguishable');
 });
+
+test('U6: media title priority: post > Open Graph > structured data > tab; site name skipped', () => {
+  const url = 'https://www.reddit.com/r/funny/top/?t=week';
+  assert.equal(Policy.pickMediaTitle({ post: 'Buster gets busted', openGraph: 'r/funny', document: 'funny' }, url), 'Buster gets busted');
+  assert.equal(Policy.pickMediaTitle({ post: '', openGraph: 'Big Buck Bunny', structured: 'BBB', document: 'x' }, url), 'Big Buck Bunny');
+  assert.equal(Policy.pickMediaTitle({ structured: 'Talk 3', document: 'Events' }, url), 'Talk 3');
+  assert.equal(Policy.pickMediaTitle({ document: 'funny' }, url), 'funny');
+  assert.equal(Policy.pickMediaTitle({ openGraph: 'Reddit', document: 'My clip' }, url), 'My clip', 'site name skipped');
+  assert.equal(Policy.pickMediaTitle({ post: '  Line\n\tbreak\u0007 ' }, url), 'Line break');
+  assert.equal(Policy.pickMediaTitle({ post: 'ü日本語 ✓' }, url), 'ü日本語 ✓', 'Unicode kept');
+  assert.equal(Policy.pickMediaTitle({ post: 'x'.repeat(500) }, url).length, 300, 'bounded');
+  assert.equal(Policy.pickMediaTitle({}, url), '');
+});

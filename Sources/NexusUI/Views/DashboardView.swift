@@ -1,14 +1,19 @@
 import SwiftUI
+import AppKit
 import NexusCore
 
 /// Overview of current transfer activity.
 struct DashboardView: View {
     let model: AppModel
     @ViewState private var viewModel: DashboardViewModel
+    @ViewState private var selection: Set<Int64>
+    @ViewState private var confirmClear: Bool
 
     init(model: AppModel) {
         self.model = model
         _viewModel = ViewState(initialValue: DashboardViewModel(model: model))
+        _selection = ViewState(initialValue: [])
+        _confirmClear = ViewState(initialValue: false)
     }
 
     var body: some View {
@@ -36,6 +41,17 @@ struct DashboardView: View {
                 }
                 VStack(alignment: .leading, spacing: Spacing.s) {
                     SectionHeader("Recent Activity") {
+                        if !selection.isEmpty {
+                            Button("Remove Selected (\(selection.count))", role: .destructive) {
+                                let ids = selection
+                                selection = []
+                                Task { await viewModel.model.removeHistory(ids: ids) }
+                            }
+                            .help("Remove the selected entries from Recent Activity. Downloads and files are kept.")
+                        }
+                        Button("Clear All", role: .destructive) { confirmClear = true }
+                            .disabled(viewModel.recentActivity.isEmpty)
+                            .help("Remove every Recent Activity entry. Downloads and files are kept.")
                         Button {
                             Task { await viewModel.refresh() }
                         } label: {
@@ -45,7 +61,18 @@ struct DashboardView: View {
                         .labelStyle(.iconOnly)
                         .help("Refresh recent activity")
                     }
-                    RecentActivityList(entries: viewModel.recentActivity)
+                    RecentActivityList(entries: viewModel.recentActivity, selection: $selection) { ids in
+                        selection.subtract(ids)
+                        Task { await viewModel.model.removeHistory(ids: ids) }
+                    }
+                    .confirmationDialog("Clear all recent activity?", isPresented: $confirmClear) {
+                        Button("Clear All", role: .destructive) {
+                            selection = []
+                            Task { await viewModel.model.clearHistory() }
+                        }
+                    } message: {
+                        Text("Only the activity list is cleared. Your downloads and files are not changed.")
+                    }
                 }
             }
             .padding(Spacing.xl)
@@ -83,6 +110,26 @@ struct MetricsGrid: View {
 /// History entries list used by the dashboard and torrent activity tab.
 struct RecentActivityList: View {
     let entries: [HistoryEntry]
+    @Binding var selection: Set<Int64>
+    var onRemove: (Set<Int64>) -> Void = { _ in }
+    @ViewState private var anchor: Int64?
+
+    init(entries: [HistoryEntry], selection: Binding<Set<Int64>>, onRemove: @escaping (Set<Int64>) -> Void = { _ in }) {
+        self.entries = entries
+        _selection = selection
+        self.onRemove = onRemove
+        _anchor = ViewState(initialValue: nil)
+    }
+
+    /// Click selects one row, ⌘-click adds or removes a row, ⇧-click selects a range.
+    static func select(_ id: Int64, in ids: [Int64], current: Set<Int64>, anchor: Int64?,
+                       command: Bool, shift: Bool) -> Set<Int64> {
+        if shift, let anchor, let a = ids.firstIndex(of: anchor), let b = ids.firstIndex(of: id) {
+            return current.union(ids[min(a, b)...max(a, b)])
+        }
+        if command { return current.contains(id) ? current.subtracting([id]) : current.union([id]) }
+        return current == [id] ? [] : [id]
+    }
 
     var body: some View {
         if entries.isEmpty {
@@ -95,6 +142,22 @@ struct RecentActivityList: View {
             VStack(spacing: 0) {
                 ForEach(entries) { entry in
                     HistoryRow(entry: entry)
+                        .padding(.horizontal, Spacing.xxs)
+                        .background(selection.contains(entry.id) ? Palette.accent.opacity(0.22) : Color.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            let flags = NSEvent.modifierFlags
+                            selection = Self.select(entry.id, in: entries.map(\.id), current: selection, anchor: anchor,
+                                                    command: flags.contains(.command), shift: flags.contains(.shift))
+                            anchor = entry.id
+                        }
+                        .contextMenu {
+                            let targets = selection.contains(entry.id) ? selection : [entry.id]
+                            Button(targets.count > 1 ? "Remove \(targets.count) Entries" : "Remove from Recent Activity",
+                                   role: .destructive) { onRemove(targets) }
+                        }
+                        .accessibilityAddTraits(selection.contains(entry.id) ? .isSelected : [])
+                        .accessibilityAction(named: "Remove from Recent Activity") { onRemove([entry.id]) }
                     if entry.id != entries.last?.id { Divider() }
                 }
             }

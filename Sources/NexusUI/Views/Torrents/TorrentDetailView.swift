@@ -181,7 +181,7 @@ struct TorrentActivityTab: View {
                 SectionHeader("Speed", subtitle: "Live while this tab is visible")
                 SpeedChart(samples: viewModel.speedSamples.samples, height: 140)
                 SectionHeader("History")
-                RecentActivityList(entries: viewModel.history)
+                RecentActivityList(entries: viewModel.history, selection: .constant([]))
             }
             .padding(Spacing.l)
         }
