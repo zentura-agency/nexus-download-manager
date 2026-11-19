@@ -119,6 +119,35 @@ struct QueueProcessingTests {
         try await waitUntil("released", timeout: 5) { await !m.sleepGuard.isHolding }
     }
 
+    @Test("B27: a waiting download gets a connection even when others hold every slot")
+    func fairShare() async throws {
+        let server = LocalHTTPServer()
+        try await server.start()
+        let h = try await EngineHarness(server: server, maxConcurrent: 4) {
+            $0.resources.maxTotalHTTPConnections = 4
+            $0.downloads.adaptiveConnections = false
+        }
+        defer { server.stop(); h.cleanup() }
+        let m = h.makeManager()
+        try await m.start()
+        let a = DeterministicData.bytes(count: 8 << 20, seed: 271)
+        let b = DeterministicData.bytes(count: 1 << 20, seed: 272)
+        server.register(path: "/hog.bin", data: a, options: .init(bytesPerSecond: 512 << 10))
+        server.register(path: "/late.bin", data: b, options: .init(bytesPerSecond: 512 << 10))
+        let hog = try await m.add(NewDownloadRequest(url: server.url(for: "/hog.bin"), maxConnections: 4))
+        try await waitUntil("hog holds all slots", timeout: 5) { await m.budgetInUse() == 4 }
+        let late = try await m.add(NewDownloadRequest(url: server.url(for: "/late.bin"), maxConnections: 4))
+        try await waitUntil("late download makes progress", timeout: 5) {
+            (await m.download(late.id)?.downloadedBytes ?? 0) > 0
+        }
+        #expect(await m.download(hog.id)?.status != .completed, "the late one started while the first was still running")
+        let doneA = try await waitForStatus(m, hog.id, [.completed, .failed], timeout: 60)
+        let doneB = try await waitForStatus(m, late.id, [.completed, .failed], timeout: 60)
+        #expect(doneA.status == .completed && doneB.status == .completed)
+        #expect(try EngineHarness.sha256(file: doneA.destinationURL) == EngineHarness.sha256(a))
+        #expect(try EngineHarness.sha256(file: doneB.destinationURL) == EngineHarness.sha256(b))
+    }
+
     @Test("Stopped queue holds items until started")
     func stopStartQueue() async throws {
         let server = LocalHTTPServer()
