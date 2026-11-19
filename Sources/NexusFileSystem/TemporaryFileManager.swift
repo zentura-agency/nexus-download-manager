@@ -19,8 +19,27 @@ public struct TemporaryFileManager: Sendable {
 
     /// `<destination>.nexuspart` in the destination's directory.
     public static func partialURL(for destination: URL) -> URL {
-        destination.deletingLastPathComponent()
-            .appendingPathComponent(destination.lastPathComponent + "." + partialExtension)
+        let dir = destination.deletingLastPathComponent()
+        let name = destination.lastPathComponent
+        let suffix = "." + partialExtension
+        guard name.utf8.count + suffix.utf8.count > maxNameBytes else {
+            return dir.appendingPathComponent(name + suffix)
+        }
+        // B36: a name already at the 255-byte limit leaves no room for ".nexuspart" (the file can't
+        // be created). Shorten it and add a stable hash of the full name so partials stay unique.
+        let tag = "~" + String(format: "%08x", fnv1a(name))
+        var stem = name
+        while stem.utf8.count + tag.utf8.count + suffix.utf8.count > maxNameBytes, !stem.isEmpty { stem.removeLast() }
+        return dir.appendingPathComponent(stem + tag + suffix)
+    }
+
+    /// APFS/HFS+ limit for one path component, in UTF-8 bytes.
+    static let maxNameBytes = 255
+
+    private static func fnv1a(_ s: String) -> UInt32 {
+        var h: UInt32 = 0x811C9DC5
+        for b in s.utf8 { h = (h ^ UInt32(b)) &* 0x01000193 }
+        return h
     }
 
     public static func isPartialFile(_ url: URL) -> Bool {
