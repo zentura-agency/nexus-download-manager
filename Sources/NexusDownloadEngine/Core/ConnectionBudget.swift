@@ -20,6 +20,13 @@ public actor ConnectionBudget {
     /// True while another download waits for a connection slot.
     public var hasWaiters: Bool { !waiters.isEmpty }
 
+    /// Downloads currently transferring (B35: fair share of the connection pool).
+    private var members: Set<UUID> = []
+    public func join(_ id: UUID) { members.insert(id) }
+    public func leave(_ id: UUID) { members.remove(id) }
+    /// Connections each running download may hold when the pool is shared.
+    public var fairShare: Int { max(1, capacity / max(1, members.count)) }
+
     /// Changes the cap. Lowering it never interrupts running connections; it only delays new ones.
     public func setCapacity(_ newValue: Int) {
         capacity = max(1, newValue)

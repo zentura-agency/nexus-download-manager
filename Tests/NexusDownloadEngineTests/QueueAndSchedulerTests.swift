@@ -176,6 +176,36 @@ struct QueueProcessingTests {
         }
     }
 
+    @Test("B35: a crowded connection pool is shared evenly between downloads")
+    func evenShare() async throws {
+        let server = LocalHTTPServer()
+        try await server.start()
+        let h = try await EngineHarness(server: server, maxConcurrent: 4) {
+            $0.resources.maxTotalHTTPConnections = 8
+            $0.downloads.adaptiveConnections = false
+        }
+        defer { server.stop(); h.cleanup() }
+        let m = h.makeManager()
+        try await m.start()
+        var ids: [UUID] = []
+        for i in 0..<4 {
+            server.register(path: "/e\(i).bin", data: DeterministicData.bytes(count: 8 << 20, seed: UInt64(350 + i)),
+                            options: .init(bytesPerSecond: 256 << 10))
+            ids.append(try await m.add(NewDownloadRequest(url: server.url(for: "/e\(i).bin"), maxConnections: 8)).id)
+            if i == 0 { try await waitUntil("first takes the pool", timeout: 5) { await m.budgetInUse() == 8 } }
+        }
+        try await Task.sleep(nanoseconds: 2_000_000_000)   // let connections rebalance
+        var start: [Int64] = []
+        for id in ids { start.append(await m.download(id)?.downloadedBytes ?? 0) }
+        try await Task.sleep(nanoseconds: 3_000_000_000)
+        var bytes: [Int64] = []
+        for (i, id) in ids.enumerated() { bytes.append((await m.download(id)?.downloadedBytes ?? 0) - start[i]) }
+        let lo = bytes.min() ?? 0, hi = bytes.max() ?? 0
+        #expect(lo > 0, "\(bytes)")
+        #expect(hi <= lo * 4, "uneven: \(bytes)")
+        for id in ids { try await m.cancel(id) }
+    }
+
     @Test("Stopped queue holds items until started")
     func stopStartQueue() async throws {
         let server = LocalHTTPServer()
