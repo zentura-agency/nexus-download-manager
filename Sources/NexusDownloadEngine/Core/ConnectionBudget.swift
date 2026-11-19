@@ -17,6 +17,8 @@ public actor ConnectionBudget {
     public var slotsInUse: Int { inUse }
     public var limit: Int { capacity }
     public var available: Int { max(0, capacity - inUse) }
+    /// True while another download waits for a connection slot.
+    public var hasWaiters: Bool { !waiters.isEmpty }
 
     /// Changes the cap. Lowering it never interrupts running connections; it only delays new ones.
     public func setCapacity(_ newValue: Int) {

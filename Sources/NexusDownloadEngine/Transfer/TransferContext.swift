@@ -34,6 +34,9 @@ struct TransferContext: Sendable {
 enum TransferSignal: Error, Sendable {
     /// A ranged request was answered with `200` (full body): the server ignores Range.
     case rangeIgnored
+    /// The worker gave its connection back so a waiting download can start (B27). Not an error:
+    /// the segment keeps its progress and resumes later with a range request.
+    case yielded
 }
 
 /// Events produced by the coordinator's task group.

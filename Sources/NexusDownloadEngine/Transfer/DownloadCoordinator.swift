@@ -32,6 +32,8 @@ actor DownloadCoordinator {
     private var active: Set<Int> = []
     private var nextIndex: Int
     private var targetConnections: Int
+    /// One fair-share yield at a time (B27).
+    private var yieldInFlight = false
     private var backoff = false
     private var retryAfter: [Int: TimeInterval] = [:]
     private var retries = 0
@@ -83,6 +85,7 @@ actor DownloadCoordinator {
                 switch event {
                 case .finished(let index):
                     active.remove(index)
+                    yieldInFlight = false
                 case .tick:
                     evaluateThroughput()
                     if !isComplete && targetConnections < context.maxConnections && !backoff { addTick(&group) }
@@ -261,6 +264,16 @@ actor DownloadCoordinator {
         segments[p].downloaded += Int64(bytes)
     }
 
+    /// Fair share (B27): a download with two or more connections gives one back while another
+    /// download is waiting for its first slot. Downloads with a single connection never yield.
+    fileprivate func shouldYield() async -> Bool {
+        guard context.ranged, !yieldInFlight, active.count > 1 else { return false }
+        guard await budget.hasWaiters else { return false }
+        yieldInFlight = true
+        targetConnections = max(1, min(targetConnections, active.count - 1))
+        return true
+    }
+
     fileprivate func segmentNextOffset(_ index: Int) -> Int64 {
         guard let p = position(of: index) else { return 0 }
         return segments[p].nextOffset
@@ -313,6 +326,7 @@ actor DownloadCoordinator {
                 throw NexusError.network("connection closed before the segment completed", retryable: true)
             } catch {
                 if Task.isCancelled || error is CancellationError { throw CancellationError() }
+                if case TransferSignal.yielded = error { return }
                 if error is TransferSignal { throw error }
                 let wrapped = NexusError.wrap(error)
                 if case .cancelled = wrapped { throw CancellationError() }
@@ -362,7 +376,15 @@ actor DownloadCoordinator {
         if !context.ranged, let expected = context.totalBytes, let got = validated.totalBytes, got != expected {
             throw NexusError.resourceChanged("size changed from \(expected) to \(got) bytes")
         }
+        var nextFairnessCheck = Date().addingTimeInterval(0.5)
         for try await chunk in stream.body {
+            if Date() >= nextFairnessCheck {
+                nextFairnessCheck = Date().addingTimeInterval(0.5)
+                if await shouldYield() {
+                    stream.cancel()
+                    throw TransferSignal.yielded
+                }
+            }
             try await limiter.consume(chunk.count)
             let (offset, allowed) = await claim(index, count: chunk.count)
             if allowed > 0 {

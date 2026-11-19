@@ -537,6 +537,9 @@ public actor DownloadManager: DownloadEngine {
         updateSleepGuard()
     }
 
+    /// Connection slots currently held (tests and diagnostics).
+    public func budgetInUse() async -> Int { await budget.slotsInUse }
+
     func updateSleepGuard() {
         sleepGuard.update(active: settings.downloads.keepAwakeWhileDownloading && !running.isEmpty)
     }
