@@ -100,10 +100,22 @@ enum SystemActions {
 
     private static func run(_ panel: NSOpenPanel) async -> [URL] {
         await withCheckedContinuation { continuation in
-            panel.begin { response in
+            let finish: (NSApplication.ModalResponse) -> Void = { response in
                 continuation.resume(returning: response == .OK ? panel.urls : [])
             }
+            // From a floating download pop-up, a free-standing picker opens behind it (U3):
+            // attach it to the pop-up as a sheet instead.
+            if let host = NSApp.keyWindow, attachesAsSheet(hostLevel: host.level) {
+                panel.beginSheetModal(for: host, completionHandler: finish)
+            } else {
+                panel.begin(completionHandler: finish)
+            }
         }
+    }
+
+    /// True when the window the picker is opened from floats above normal windows.
+    nonisolated static func attachesAsSheet(hostLevel: NSWindow.Level) -> Bool {
+        hostLevel.rawValue >= NSWindow.Level.floating.rawValue
     }
 }
 

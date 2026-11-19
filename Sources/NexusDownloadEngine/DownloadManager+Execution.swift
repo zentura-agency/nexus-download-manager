@@ -27,6 +27,7 @@ extension DownloadManager {
         running[id] = nil
         speed.reset(id)
         if !intended { schedule() }
+        updateSleepGuard()
     }
 
     private func handleExecutionError(_ id: UUID, _ error: any Error) async {

@@ -8,6 +8,28 @@ import Testing
 struct HTTPProbeTests {
     let payload = DeterministicData.bytes(count: 100_000, seed: 7)
 
+    @Test("B25: a probe is answered while transfers fill the per-host connection limit")
+    func probeNotBlockedByBusyHost() async throws {
+        try await withServer { server in
+            let big = DeterministicData.bytes(count: 4 << 20, seed: 25)
+            server.register(path: "/slow.bin", data: big, options: .init(bytesPerSecond: 16 << 10))
+            server.register(path: "/new.bin", data: payload)
+            let client = makeTestClient()
+            // Fill every transfer connection to this host (the limit is 32).
+            var streams: [HTTPByteStream] = []
+            for _ in 0..<HTTPClientConfiguration.minimumConnectionsPerHost + 4 {
+                let s = client.stream(HTTPRequestSpec(url: server.url(for: "/slow.bin")))
+                streams.append(s)
+            }
+            defer { for s in streams { s.cancel() } }
+            try await Task.sleep(nanoseconds: 500_000_000)
+            let started = Date()
+            let info = try await client.probe(url: server.url(for: "/new.bin"))
+            #expect(info.contentLength == Int64(payload.count))
+            #expect(Date().timeIntervalSince(started) < 5, "probe waited behind transfers")
+        }
+    }
+
     @Test("Range-supported resource: HEAD then 0-0 GET confirms ranges")
     func rangeSupported() async throws {
         try await withServer { server in

@@ -28,6 +28,7 @@ public actor DownloadManager: DownloadEngine {
     var running: [UUID: RunningDownload] = [:]
     var stopIntents: [UUID: StopIntent] = [:]
     var queues: [DownloadQueueInfo] = []
+    let sleepGuard = SleepGuard()
     var settings: AppSettings
     var httpClient: HTTPClient
     var speed = DownloadSpeedMonitor()
@@ -69,6 +70,7 @@ public actor DownloadManager: DownloadEngine {
 
     public func shutdown() async {
         guard started else { return }
+        defer { sleepGuard.update(active: false) }
         let autoResume = settings.general.autoResumeOnLaunch
         for id in Array(running.keys) {
             stopIntents[id] = .shutdown
@@ -532,6 +534,11 @@ public actor DownloadManager: DownloadEngine {
         let toStart = QueueSelector.itemsToStart(items: Array(items.values), activeIDs: Set(running.keys),
                                                  queues: queues, globalLimit: settings.downloads.maxConcurrentDownloads)
         for id in toStart { launch(id) }
+        updateSleepGuard()
+    }
+
+    func updateSleepGuard() {
+        sleepGuard.update(active: settings.downloads.keepAwakeWhileDownloading && !running.isEmpty)
     }
 
     private func launch(_ id: UUID) {

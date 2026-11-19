@@ -112,3 +112,15 @@ struct SingleQualityTests {
         #expect(MediaSheet.singleQualityNote.contains("choose a quality"))
     }
 }
+
+@Suite("Folder picker over pop-ups (U3)")
+struct FolderPickerPlacementTests {
+    @Test func floatingPopUpsGetAnAttachedPicker() {
+        #expect(SystemActions.attachesAsSheet(hostLevel: .floating))
+        #expect(SystemActions.attachesAsSheet(hostLevel: DownloadPromptPanelLevel.level))
+        #expect(!SystemActions.attachesAsSheet(hostLevel: .normal))
+    }
+}
+
+/// The level the download pop-ups use (kept in one place for the test above).
+enum DownloadPromptPanelLevel { static let level = NSWindow.Level.floating }
