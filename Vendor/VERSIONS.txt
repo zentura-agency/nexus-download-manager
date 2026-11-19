@@ -1,0 +1,6 @@
+openssl 3.5.4 sha256=[1;34m[vendor][0m downloading https://github.com/openssl/openssl/releases/download/openssl-3.5.4/openssl-3.5.4.tar.gz
+967311f84955316969bdb1d8d4b983718ef42338639c621ec4c34fddef355e99 license=Apache-2.0
+libtorrent-rasterbar 2.0.15 sha256=[1;34m[vendor][0m downloading https://github.com/arvidn/libtorrent/releases/download/v2.0.15/libtorrent-rasterbar-2.0.15.tar.gz
+5e2e79129823b7ea48721164c32b5aaf83d3fd733b5502100f6705b29f27bb02 license=BSD-3-Clause
+boost (headers) 1_92 license=BSL-1.0
+deployment-target macOS 14.0 arch arm64
