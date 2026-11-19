@@ -134,3 +134,39 @@ struct LiveStreamMessageTests {
         #expect(MediaSheet.friendlyFailure("HTTP 404").title == "Couldn't Read This Video")
     }
 }
+
+@Suite("Recent Activity selection")
+@MainActor
+struct RecentActivitySelectionTests {
+    @Test func clickCommandShift() {
+        let ids: [Int64] = [10, 9, 8, 7, 6]
+        #expect(RecentActivityList.select(9, in: ids, current: [], anchor: nil, command: false, shift: false) == [9])
+        #expect(RecentActivityList.select(9, in: ids, current: [9], anchor: 9, command: false, shift: false) == [], "click again deselects")
+        #expect(RecentActivityList.select(7, in: ids, current: [9], anchor: 9, command: true, shift: false) == [9, 7])
+        #expect(RecentActivityList.select(7, in: ids, current: [9, 7], anchor: 9, command: true, shift: false) == [9])
+        #expect(RecentActivityList.select(6, in: ids, current: [9], anchor: 9, command: false, shift: true) == [9, 8, 7, 6])
+    }
+
+    @Test func removingEntriesKeepsDownloads() async throws {
+        let entries = (1...3).map { HistoryEntry(id: Int64($0), kind: .completed, title: "f\($0).zip", createdAt: Date()) }
+        let env = TestEnvironment.make(history: entries)
+        let model = await env.startedModel()
+        defer { model.stop() }
+        await model.refreshHistory()
+        let before = model.recentHistory
+        try #require(before.count >= 2)
+        let downloadsBefore = model.downloads.rows.count
+        await model.removeHistory(ids: [before[0].id])
+        #expect(model.recentHistory.map(\.id) == before.dropFirst().map(\.id))
+        #expect(model.downloads.rows.count == downloadsBefore)
+    }
+}
+
+@Suite("Queue line (U2)")
+struct QueueLineTests {
+    @Test func notesTheGlobalCap() {
+        #expect(SchedulerView.queueLine(waiting: 2, queueLimit: 15, globalLimit: 4, running: true)
+                == "2 waiting · 15 at a time (Settings allows 4 in total) · Running")
+        #expect(SchedulerView.queueLine(waiting: 0, queueLimit: 4, globalLimit: 15, running: false) == "0 waiting · 4 at a time · Stopped")
+    }
+}

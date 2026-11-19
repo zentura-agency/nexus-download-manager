@@ -555,6 +555,32 @@
     return list.filter((i) => !(i && i.kind === 'hls' && qualityHint(i.url) && masters.has(dir(i.url))));
   }
 
+  // ---------------------------------------------------------------- media titles (U6)
+
+  function cleanTitle(value) {
+    if (typeof value !== 'string') return '';
+    const t = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+    return t.length > 300 ? t.slice(0, 300) : t;
+  }
+
+  /**
+   * Best title for a media file, most specific first:
+   *   1. the post or card the player sits in (Reddit post title, article heading),
+   *   2. Open Graph title, 3. structured data (schema.org VideoObject name), 4. the tab title.
+   * A source equal to the site's own name is skipped. Returns '' when nothing qualifies
+   * (the app then falls back to the URL's file name).
+   */
+  function pickMediaTitle(sources, pageURL) {
+    const site = (siteOf(pageURL) || '').split('.')[0].toLowerCase();
+    for (const key of ['post', 'openGraph', 'structured', 'document']) {
+      const t = cleanTitle(sources && sources[key]);
+      if (!t) continue;
+      if (site && t.toLowerCase().replace(/[^a-z0-9]/g, '') === site) continue;
+      return t;
+    }
+    return '';
+  }
+
   const NexusPolicy = Object.freeze({
     DEFAULT_CONFIG,
     DEFAULT_LINK_EXTENSIONS,
@@ -598,6 +624,7 @@
     mediaItemLabel,
     collapseStreamVariants,
     hlsPlaylistRole,
+    pickMediaTitle,
     SEGMENT_EXTENSIONS,
   });
 

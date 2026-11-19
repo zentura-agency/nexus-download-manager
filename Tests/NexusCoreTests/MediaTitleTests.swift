@@ -31,3 +31,19 @@ struct ReadableErrorTests {
         #expect(NexusError.insufficientDiskSpace(required: 0, available: 0).errorDescription == "Not enough disk space on the destination drive.")
     }
 }
+
+@Suite("Effective simultaneous downloads (U2)")
+struct EffectiveConcurrencyTests {
+    private func q(_ name: String, _ n: Int, running: Bool = true) -> DownloadQueueInfo {
+        DownloadQueueInfo(id: 1, name: name, maxConcurrent: n, isDefault: true, isRunning: running)
+    }
+    @Test func explainsTheLowerLimit() {
+        let capped = EffectiveConcurrency(globalLimit: 15, queues: [q("Main Queue", 4)])
+        #expect(capped.effective == 4)
+        #expect(capped.limitingQueue == "Main Queue")
+        #expect(capped.explanation.contains("“Main Queue” queue allows 4"))
+        let fine = EffectiveConcurrency(globalLimit: 4, queues: [q("Main Queue", 15)])
+        #expect(fine.effective == 4 && fine.limitingQueue == nil)
+        #expect(EffectiveConcurrency(globalLimit: 8, queues: [q("Main", 4, running: false)]).effective == 0)
+    }
+}

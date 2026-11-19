@@ -546,12 +546,14 @@
             // The overlay's video element source, chosen by the user on that page.
             item = { url: msg.url, mime: null, size: null };
             const page = sender.tab.url || null;
-            const response = await requestDownload({ url: item.url, referrer: page, pageURL: page, pageTitle: sender.tab.title || null, incognito: !!sender.tab.incognito }, true);
+            const title = (typeof msg.mediaTitle === 'string' && msg.mediaTitle.trim() ? msg.mediaTitle.slice(0, 300) : null) || sender.tab.title || null;
+            const response = await requestDownload({ url: item.url, referrer: page, pageURL: page, pageTitle: title, incognito: !!sender.tab.incognito }, true);
             return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
           }
           if (!item) return { ok: false, reason: 'unknown-media' };
           // Media files are named after the page (B17): content-script title, else the tab's title.
-          let pageTitle = entry.pageTitle || (sender && sender.tab && sender.tab.title) || null;
+          let pageTitle = (typeof msg.mediaTitle === 'string' && msg.mediaTitle.trim() ? msg.mediaTitle.slice(0, 300) : null)
+            || entry.pageTitle || (sender && sender.tab && sender.tab.title) || null;
           if (!pageTitle && api.tabs && api.tabs.get) {
             try { const tab = await api.tabs.get(tabId); pageTitle = (tab && tab.title) || null; } catch (_) { /* tab gone */ }
           }

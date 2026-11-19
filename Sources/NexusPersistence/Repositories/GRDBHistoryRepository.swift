@@ -72,6 +72,16 @@ public final class GRDBHistoryRepository: HistoryRepository {
         try await database.write { db in try db.execute(sql: "DELETE FROM download_history") }
     }
 
+    public func delete(ids: [Int64]) async throws {
+        guard !ids.isEmpty else { return }
+        try await database.write { db in
+            for chunk in stride(from: 0, to: ids.count, by: 500).map({ Array(ids[$0..<min($0 + 500, ids.count)]) }) {
+                let marks = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+                try db.execute(sql: "DELETE FROM download_history WHERE id IN (\(marks))", arguments: StatementArguments(chunk))
+            }
+        }
+    }
+
     /// Count of `completed` entries and the sum of their bytes.
     public func completionStats() async throws -> (count: Int, bytes: Int64) {
         let row = try await database.read { db -> CompletionTotals in

@@ -355,7 +355,8 @@
       status.className = 'status';
       status.textContent = 'Sending to Nexus…';
       panel.append(status);
-      const reply = await send({ cmd: 'nexus:downloadMedia', url: item.url, direct: item.source === 'element' });
+      const mediaTitle = Pol.pickMediaTitle(titleSources(target), location.href);
+      const reply = await send({ cmd: 'nexus:downloadMedia', url: item.url, direct: item.source === 'element', mediaTitle });
       if (reply && reply.ok) {
         status.className = 'status ok';
         status.textContent = 'Opened in Nexus \u2013 choose the quality there.';
@@ -368,6 +369,41 @@
       }
     });
     return b;
+  }
+
+  /**
+   * Title candidates for the player the user clicked (U6). Reads only visible text and meta tags;
+   * never paths. Feed pages (Reddit, news sites) have one title per post, not per tab.
+   */
+  function titleSources(el) {
+    const meta = (sel) => { const m = document.querySelector(sel); return m ? m.getAttribute('content') : ''; };
+    let post = '';
+    if (el && typeof el.closest === 'function') {
+      // Walk out of shadow roots: the player may live inside web components.
+      let node = el;
+      for (let i = 0; i < 12 && node && !post; i += 1) {
+        const r = node.closest ? node.closest('shreddit-post, article, [data-testid="post-container"], [role="article"]') : null;
+        if (r) {
+          post = r.getAttribute('post-title') || r.getAttribute('aria-label') || '';
+          if (!post) {
+            const h = r.querySelector('[slot="title"], h1, h2, h3');
+            post = h ? h.textContent : '';
+          }
+        }
+        const root = node.getRootNode ? node.getRootNode() : null;
+        node = root && root.host ? root.host : null;
+      }
+    }
+    let structured = '';
+    try {
+      for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
+        const data = JSON.parse(s.textContent || 'null');
+        const list = Array.isArray(data) ? data : [data];
+        const v = list.find((d) => d && /VideoObject|AudioObject/.test(String(d['@type'])));
+        if (v && v.name) { structured = String(v.name); break; }
+      }
+    } catch (_) { /* malformed structured data */ }
+    return { post, openGraph: meta('meta[property="og:title"]'), structured, document: document.title };
   }
 
   function directSource(video) {

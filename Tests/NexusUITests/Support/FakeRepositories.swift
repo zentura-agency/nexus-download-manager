@@ -106,6 +106,7 @@ actor FakeHistoryRepository: HistoryRepository {
         clearCount += 1
         entries.removeAll()
     }
+    func delete(ids: [Int64]) async throws { entries.removeAll { ids.contains($0.id) } }
     func completionStats() async throws -> (count: Int, bytes: Int64) { (3, 3_000_000) }
     func dailyCompletedBytes(days: Int) async throws -> [(day: Date, bytes: Int64)] {
         let today = Calendar.current.startOfDay(for: Date())

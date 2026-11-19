@@ -58,6 +58,12 @@ struct DownloadSettingsTab: View {
             Section("Connections") {
                 NumberStepperField(title: "Connections per download", value: vm.binding(\.downloads.connectionsPerDownload), range: 1...32)
                 NumberStepperField(title: "Simultaneous downloads", value: vm.binding(\.downloads.maxConcurrentDownloads), range: 1...32)
+                let limit = EffectiveConcurrency(globalLimit: vm.settings.downloads.maxConcurrentDownloads, queues: vm.model.queues)
+                Label(limit.explanation, systemImage: limit.limitingQueue == nil ? "info.circle" : "exclamationmark.circle")
+                    .font(Typography.caption)
+                    .foregroundStyle(limit.limitingQueue == nil ? Palette.secondaryLabel : StatusTone.warning.color)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(limit.explanation)
                 Toggle("Adapt connection count to throughput", isOn: vm.binding(\.downloads.adaptiveConnections))
                 RateLimitField(title: "Global speed limit", bytesPerSecond: vm.binding(\.downloads.globalSpeedLimit))
             }
