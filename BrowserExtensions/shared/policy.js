@@ -309,8 +309,11 @@
    */
   const MIN_NETWORK_MEDIA_BYTES = 32 * 1024;
 
-  function isMediaNoise(candidate) {
+  function isMediaNoise(candidate, kind) {
     if (!candidate || candidate.source === 'element') return false;
+    // Manifests are always small (a few KB) and are exactly what Nexus downloads streams from.
+    const k = kind || mediaKind(candidate.url, candidate.mime);
+    if (k !== 'directVideo' && k !== 'directAudio') return false;
     const size = Number(candidate.size);
     return Number.isFinite(size) && size > 0 && size < MIN_NETWORK_MEDIA_BYTES;
   }

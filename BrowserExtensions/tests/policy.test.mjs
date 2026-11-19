@@ -259,3 +259,9 @@ test('B13: MediaSource segments are not listed; manifests are never pushed out',
   assert.equal(trimmed.length, 50);
   assert.ok(trimmed.includes(manifest), 'oldest entry is the manifest, and it survives');
 });
+
+test('B14: small HLS/DASH manifests are never treated as noise (regression from the B8 filter)', () => {
+  assert.equal(Policy.isMediaNoise({ url: 'https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd', size: 3060, source: 'network' }, 'dash'), false);
+  assert.equal(Policy.isMediaNoise({ url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', size: 752, source: 'network' }), false, 'kind inferred from URL');
+  assert.equal(Policy.isMediaNoise({ url: 'https://www.gstatic.com/s/search/open.mp3', size: 6349, source: 'network' }), true, 'B8 still holds');
+});

@@ -381,9 +381,9 @@
       }
       let added = 0;
       for (const c of candidates || []) {
-        if (!c || !Pol.isCapturableURL(c.url) || Pol.isMediaNoise(c)) continue;
+        if (!c || !Pol.isCapturableURL(c.url)) continue;
         const kind = Pol.mediaKind(c.url, c.mime) || (c.source === 'element' ? 'directVideo' : '');
-        if (!kind || Pol.isStreamSegment(c, kind)) continue;
+        if (!kind || Pol.isStreamSegment(c, kind) || Pol.isMediaNoise(c, kind)) continue;
         const candidate = { url: c.url, kind, size: c.size };
         const existing = entry.items.find((m) => m.url === c.url || Pol.sameMediaResource(m, candidate));
         if (existing) {
