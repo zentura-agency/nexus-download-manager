@@ -11,6 +11,10 @@ if [ -d "$APP" ]; then
 fi
 osascript -e 'tell application id "com.nexusdm.NexusDownloadManager" to quit' 2>/dev/null || true
 for i in $(seq 1 30); do pgrep -f "$APP/Contents/MacOS/NexusDownloadManager" >/dev/null || break; sleep 0.5; done
+# An open dialog can refuse Quit; never replace the bundle under a running copy.
+if pgrep -f "$APP/Contents/MacOS/NexusDownloadManager" >/dev/null; then
+  echo "Nexus is still running (an open dialog may have blocked Quit); close it and run again" >&2; exit 1
+fi
 rm -rf "$APP"; ditto dist/build/NexusDownloadManager.app "$APP"
 codesign --verify --deep --strict "$APP"
 open "$APP"; sleep 3

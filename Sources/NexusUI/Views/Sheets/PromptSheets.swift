@@ -24,7 +24,7 @@ struct RenameSheet: View {
             if !trimmed.isEmpty, FilenameSanitizer.sanitize(trimmed) != trimmed {
                 Text("Will be saved as “\(FilenameSanitizer.sanitize(trimmed))”.")
                     .font(Typography.caption)
-                    .foregroundStyle(Palette.secondaryLabel)
+                    .foregroundStyle(Palette.dialogSecondaryText)
             }
         } footer: {
             Spacer()
@@ -252,7 +252,7 @@ struct AddTrackersSheet: View {
             VStack(alignment: .leading, spacing: Spacing.s) {
                 Text("One tracker URL per line (udp://, http://, https://).")
                     .font(Typography.caption)
-                    .foregroundStyle(Palette.secondaryLabel)
+                    .foregroundStyle(Palette.dialogSecondaryText)
                 TextEditor(text: $text)
                     .font(Typography.mono)
                     .frame(height: 140)

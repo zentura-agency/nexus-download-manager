@@ -75,7 +75,7 @@ struct AddTorrentSheet: View {
         Form {
             HStack {
                 LabeledContent("Save to") {
-                    Text(vm.savePath).lineLimit(1).truncationMode(.middle).foregroundStyle(Palette.secondaryLabel)
+                    Text(vm.savePath).lineLimit(1).truncationMode(.middle).foregroundStyle(Palette.dialogSecondaryText)
                 }
                 Button("Choose…") {
                     Task {
@@ -120,9 +120,9 @@ struct TorrentDraftPreview: View {
                 }
             }
             .font(Typography.caption)
-            .foregroundStyle(Palette.secondaryLabel)
+            .foregroundStyle(Palette.dialogSecondaryText)
             if let hash = draft.infoHash {
-                Text(hash).font(Typography.monoCaption).textSelection(.enabled).foregroundStyle(Palette.secondaryLabel)
+                Text(hash).font(Typography.monoCaption).textSelection(.enabled).foregroundStyle(Palette.dialogSecondaryText)
             }
             if draft.metadata != nil {
                 HStack {
@@ -136,7 +136,7 @@ struct TorrentDraftPreview: View {
             } else {
                 Text("The file list becomes available once peers send the torrent's metadata.")
                     .font(Typography.caption)
-                    .foregroundStyle(Palette.secondaryLabel)
+                    .foregroundStyle(Palette.dialogSecondaryText)
                 Spacer()
             }
         }
@@ -158,7 +158,7 @@ struct FileSelectionList: View {
                     onToggle(node)
                 } label: {
                     Image(systemName: state == .on ? "checkmark.square.fill" : state == .mixed ? "minus.square.fill" : "square")
-                        .foregroundStyle(state == .off ? Palette.secondaryLabel : Palette.accent)
+                        .foregroundStyle(state == .off ? Palette.dialogSecondaryText : Palette.accent)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(node.name)
@@ -167,7 +167,7 @@ struct FileSelectionList: View {
                 Label(node.name, systemImage: node.isFolder ? "folder" : "doc")
                     .lineLimit(1).truncationMode(.middle)
                 Spacer()
-                Text(Formatting.bytes(node.size)).font(Typography.monoCaption).foregroundStyle(Palette.secondaryLabel)
+                Text(Formatting.bytes(node.size)).font(Typography.monoCaption).foregroundStyle(Palette.dialogSecondaryText)
                 Picker("Priority", selection: Binding(
                     get: { FileTree.uniformPriority(of: node, priorities: priorities) ?? .normal },
                     set: { onPriority(node, $0) })) {
@@ -208,7 +208,7 @@ struct TorrentFileSelectionSheet: View {
                 Text(metadata.name).font(Typography.sectionTitle).lineLimit(1)
                 Text("\(Formatting.bytes(FileTree.selectedSize(metadata.files, priorities: priorities))) of \(Formatting.bytes(metadata.totalSize)) selected")
                     .font(Typography.caption)
-                    .foregroundStyle(Palette.secondaryLabel)
+                    .foregroundStyle(Palette.dialogSecondaryText)
                 HStack {
                     Button("Select All") { priorities = FileTree.setting(metadata.files.map(\.index), to: .normal, in: priorities) }
                     Button("Select None") { priorities = FileTree.setting(metadata.files.map(\.index), to: .skip, in: priorities) }

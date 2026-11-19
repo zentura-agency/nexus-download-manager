@@ -20,7 +20,7 @@ struct BatchAddSheet: View {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 Text("Paste one web address per line. A range such as file[01-20].zip becomes 20 links.")
                     .font(Typography.caption)
-                    .foregroundStyle(Palette.secondaryLabel)
+                    .foregroundStyle(Palette.dialogSecondaryText)
                 TextEditor(text: $vm.text)
                     .font(Typography.mono)
                     .frame(height: 140)
@@ -37,13 +37,13 @@ struct BatchAddSheet: View {
                         if preview.urls.count > 200 {
                             Text("…and \(preview.urls.count - 200) more")
                                 .font(Typography.caption)
-                                .foregroundStyle(Palette.secondaryLabel)
+                                .foregroundStyle(Palette.dialogSecondaryText)
                         }
                     }
                     VStack(alignment: .leading, spacing: Spacing.xs) {
                         Text("\(preview.invalid.count) invalid line\(preview.invalid.count == 1 ? "" : "s")")
                             .font(Typography.caption.weight(.semibold))
-                            .foregroundStyle(preview.invalid.isEmpty ? Palette.secondaryLabel : StatusTone.error.color)
+                            .foregroundStyle(preview.invalid.isEmpty ? Palette.dialogSecondaryText : StatusTone.error.color)
                         List(Array(preview.invalid.prefix(200).enumerated()), id: \.offset) { _, line in
                             Text(line).font(Typography.monoCaption).lineLimit(1)
                         }
@@ -55,7 +55,7 @@ struct BatchAddSheet: View {
                         LabeledContent("Save to") {
                             Text(vm.destinationEdited ? vm.destination : "Default folder")
                                 .lineLimit(1).truncationMode(.middle)
-                                .foregroundStyle(Palette.secondaryLabel)
+                                .foregroundStyle(Palette.dialogSecondaryText)
                         }
                         Button("Choose…") { Task { await vm.chooseDestination() } }
                     }
@@ -181,7 +181,7 @@ struct MediaSheet: View {
                 Text(vm.title).font(Typography.sectionTitle).lineLimit(2)
                 Text(URLValidator.redacted(vm.candidate.url))
                     .font(Typography.monoCaption)
-                    .foregroundStyle(Palette.secondaryLabel)
+                    .foregroundStyle(Palette.dialogSecondaryText)
                     .lineLimit(1).truncationMode(.middle)
                 content
                     .frame(height: 240)
@@ -219,7 +219,7 @@ struct MediaSheet: View {
                 // B21: a single-quality playlist has no resolution or bitrate to show.
                 Label(Self.singleQualityNote, systemImage: "info.circle")
                     .font(Typography.caption)
-                    .foregroundStyle(Palette.secondaryLabel)
+                    .foregroundStyle(Palette.dialogSecondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Table(variants, selection: $vm.selectedVariantID) {
