@@ -555,6 +555,13 @@
 
   function collapseStreamVariants(items) {
     let list = Array.isArray(items) ? items : [];
+    // U12: MP4 pieces fetched by a stream player (X: /amplify_video/…/vid/…/<id>.mp4 next to an
+    // HLS playlist on the same host) are parts of that stream, not separate videos.
+    const streamHosts = new Set(list.filter((i) => i && (i.kind === 'hls' || i.kind === 'dash')).map((i) => hostOf(i.url)));
+    if (streamHosts.size > 0) {
+      list = list.filter((i) => !(i && i.kind === 'directVideo' && (i.source === 'network' || i.source === 'performance') && streamHosts.has(hostOf(i.url))
+        && Number(i.size) > 0 && Number(i.size) < 2 * 1024 * 1024));
+    }
     // Known roles (the playlist was read): a master lists every quality, so its single-quality
     // playlists are the same video and are not listed again.
     if (list.some((i) => i && i.hlsRole === 'master')) list = list.filter((i) => !(i && i.hlsRole === 'media'));
