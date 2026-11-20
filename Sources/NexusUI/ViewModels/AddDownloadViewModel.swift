@@ -93,15 +93,8 @@ final class AddDownloadViewModel {
     var canSubmit: Bool { problems.isEmpty && !isSubmitting }
 
     /// K5: Return in the URL field submits when the URL came from a browser and is unchanged.
-    /// Review hardening: not within `returnGuardInterval` of the pop-up appearing, so a Return the
-    /// user was already typing elsewhere (a page can open a pop-up at any moment) can't confirm it.
-    var returnSubmitsFromURLField: Bool {
-        probeOnOpen && urlText == initialURLText && canSubmit
-            && Date().timeIntervalSince(presentedAt) >= Self.returnGuardInterval
-    }
-    /// When the form was created, i.e. when the pop-up appeared.
-    var presentedAt = Date()
-    static let returnGuardInterval: TimeInterval = 0.6
+    /// (A Return typed as the pop-up appears is ignored by `PromptPanel` itself.)
+    var returnSubmitsFromURLField: Bool { probeOnOpen && urlText == initialURLText && canSubmit }
     var isProbing: Bool { probeState == .probing }
 
     /// Category the engine will pick when `categoryID` is automatic.

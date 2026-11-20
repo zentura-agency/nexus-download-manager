@@ -35,6 +35,18 @@ struct DownloadPromptTests {
         #expect(await eventually { model.promptPresenter.openCount == 0 })
     }
 
+    @Test func panelsSheetsAndPopUpsAreNotRegularWindows() {
+        let regular = NSWindow(contentRect: .init(x: 0, y: 0, width: 10, height: 10), styleMask: [.titled], backing: .buffered, defer: true)
+        let panel = NSPanel(contentRect: .init(x: 0, y: 0, width: 10, height: 10), styleMask: [.titled], backing: .buffered, defer: true)
+        let prompt = PromptPanel(contentRect: .init(x: 0, y: 0, width: 10, height: 10), styleMask: [.titled], backing: .buffered, defer: true)
+        #expect(DownloadPromptPresenter.isDocumentWindow(regular))
+        #expect(!DownloadPromptPresenter.isDocumentWindow(panel), "open/save panels, menu-bar window")
+        #expect(!DownloadPromptPresenter.isDocumentWindow(prompt))
+        let menuBarLike = NSWindow(contentRect: .init(x: 0, y: 0, width: 10, height: 10), styleMask: [.titled], backing: .buffered, defer: true)
+        menuBarLike.level = .popUpMenu
+        #expect(!DownloadPromptPresenter.isDocumentWindow(menuBarLike), "menu-bar extra / popover-style windows")
+    }
+
     @Test func noRestoreTargetWithoutAnotherApp() async throws {
         let env = try TestEnvironment.make()
         let model = await env.startedModel()
@@ -333,18 +345,31 @@ struct KeyboardHandBackTests {
         #expect(!DownloadPromptPresenter.restoreTargetChanges(frontPID: nil, nexusPID: nexus))
     }
 
-    @Test func onlyUserInputInANexusWindowCountsAsMovingOn() {
+    @Test func onlyUserInputInARegularNexusWindowCountsAsMovingOn() {
         typealias P = DownloadPromptPresenter
-        #expect(P.countsAsMovingOn(windowIsPrompt: false, eventType: .leftMouseDown, eventWindowIsPrompt: false),
+        #expect(P.countsAsMovingOn(windowIsDocumentWindow: true, eventType: .leftMouseDown, eventWindowIsPrompt: false),
                 "click in the main window")
-        #expect(P.countsAsMovingOn(windowIsPrompt: false, eventType: .keyDown, eventWindowIsPrompt: false))
-        #expect(!P.countsAsMovingOn(windowIsPrompt: true, eventType: .leftMouseDown, eventWindowIsPrompt: true),
+        #expect(P.countsAsMovingOn(windowIsDocumentWindow: true, eventType: .keyDown, eventWindowIsPrompt: false))
+        #expect(!P.countsAsMovingOn(windowIsDocumentWindow: false, eventType: .leftMouseDown, eventWindowIsPrompt: true),
                 "click in a pop-up")
-        #expect(!P.countsAsMovingOn(windowIsPrompt: false, eventType: .keyDown, eventWindowIsPrompt: true),
+        #expect(!P.countsAsMovingOn(windowIsDocumentWindow: false, eventType: .keyDown, eventWindowIsPrompt: false),
+                "open panel / New Folder sheet / menu-bar window")
+        #expect(!P.countsAsMovingOn(windowIsDocumentWindow: true, eventType: .keyDown, eventWindowIsPrompt: true),
                 "Return in a pop-up closed it and AppKit made the main window key")
-        #expect(!P.countsAsMovingOn(windowIsPrompt: false, eventType: nil, eventWindowIsPrompt: false),
+        #expect(!P.countsAsMovingOn(windowIsDocumentWindow: true, eventType: nil, eventWindowIsPrompt: false),
                 "activation restored the main window")
-        #expect(!P.countsAsMovingOn(windowIsPrompt: false, eventType: .appKitDefined, eventWindowIsPrompt: false))
+        #expect(!P.countsAsMovingOn(windowIsDocumentWindow: true, eventType: .appKitDefined, eventWindowIsPrompt: false))
+    }
+
+    @Test func returnIsIgnoredRightAfterAPopUpGetsTheKeyboard() {
+        let g = PromptPanel.returnGuardInterval
+        #expect(PromptPanel.swallowsReturn(keyCode: 36, modifiers: [], secondsSinceKey: 0.1), "Return")
+        #expect(PromptPanel.swallowsReturn(keyCode: 76, modifiers: [], secondsSinceKey: 0.1), "keypad Enter")
+        #expect(PromptPanel.swallowsReturn(keyCode: 36, modifiers: [.shift], secondsSinceKey: 0.1))
+        #expect(!PromptPanel.swallowsReturn(keyCode: 36, modifiers: [], secondsSinceKey: g + 0.01), "after the guard")
+        #expect(!PromptPanel.swallowsReturn(keyCode: 53, modifiers: [], secondsSinceKey: 0), "Escape always works")
+        #expect(!PromptPanel.swallowsReturn(keyCode: 48, modifiers: [], secondsSinceKey: 0), "Tab always works")
+        #expect(!PromptPanel.swallowsReturn(keyCode: 36, modifiers: [.command], secondsSinceKey: 0))
     }
 }
 
@@ -357,8 +382,6 @@ struct ReturnSubmitsTests {
         defer { model.stop() }
         let browser = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(
             url: "https://files.example.com/a.zip", referrer: nil, fileName: nil, source: .browser, probeOnOpen: true))
-        #expect(!browser.returnSubmitsFromURLField, "not in the first moment after the pop-up appears")
-        browser.presentedAt = Date(timeIntervalSinceNow: -AddDownloadViewModel.returnGuardInterval - 0.1)
         #expect(browser.returnSubmitsFromURLField)
         browser.urlText = "https://files.example.com/b.zip"
         #expect(!browser.returnSubmitsFromURLField, "edited URL: Return only fills in the name")

@@ -20,6 +20,7 @@ final class DownloadPromptPresenter {
     /// (click or keystroke there); the keyboard then stays in Nexus when the pop-ups close.
     private var userMovedOn = false
     private var keyWindowObserver: (any NSObjectProtocol)?
+    private var appSwitchObserver: (any NSObjectProtocol)?
 
     /// K4: the newest prompt should receive the keyboard (Return = Download, Escape = Cancel).
     /// Opening a nexusdm:// link activates Nexus *after* the prompt appears, and activation hands
@@ -114,22 +115,44 @@ final class DownloadPromptPresenter {
         panel.makeKeyAndOrderFront(nil)
     }
 
-    /// Review fix: "moved on" is decided while the pop-up is open. When the pop-up closes it is
-    /// itself still the key window, so looking at the key window then can't tell.
+    /// Review fix: "moved on" is tracked while the pop-up is open (when a pop-up closes through its
+    /// own buttons or keys it is itself the key window, so the close-time check alone can't tell),
+    /// and real app switches while a pop-up is open update the app that gets the keyboard back.
     private func observeKeyWindows() {
-        guard keyWindowObserver == nil else { return }
-        keyWindowObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
-            let windowIsPrompt = note.object is PromptPanel
-            MainActor.assumeIsolated {
-                guard let self, !self.panels.isEmpty else { return }
-                let event = NSApp.currentEvent
-                if Self.countsAsMovingOn(windowIsPrompt: windowIsPrompt, eventType: event?.type,
-                                         eventWindowIsPrompt: event?.window is PromptPanel) {
-                    self.userMovedOn = true
+        if keyWindowObserver == nil {
+            keyWindowObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
+                let window = note.object as? NSWindow
+                MainActor.assumeIsolated {
+                    guard let self, !self.panels.isEmpty, let window else { return }
+                    let event = NSApp.currentEvent
+                    if Self.countsAsMovingOn(windowIsDocumentWindow: Self.isDocumentWindow(window), eventType: event?.type,
+                                             eventWindowIsPrompt: event?.window is PromptPanel) {
+                        self.userMovedOn = true
+                    }
                 }
             }
         }
+        if appSwitchObserver == nil {
+            appSwitchObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                let pid = app?.processIdentifier
+                MainActor.assumeIsolated {
+                    guard let self, !self.panels.isEmpty,
+                          Self.restoreTargetChanges(frontPID: pid, nexusPID: ProcessInfo.processInfo.processIdentifier)
+                    else { return }
+                    self.previousApp = app
+                    self.userMovedOn = false
+                }
+            }
+        }
+    }
+
+    /// A regular Nexus window the user works in (main window, Settings): not a pop-up, panel,
+    /// open/save panel, alert, sheet or the menu-bar window.
+    static func isDocumentWindow(_ window: NSWindow) -> Bool {
+        !(window is NSPanel) && window.sheetParent == nil && window.level == .normal
     }
 
     /// True when the app in front is another app, which then becomes the app to give the keyboard back to.
@@ -138,20 +161,23 @@ final class DownloadPromptPresenter {
         return frontPID != nexusPID
     }
 
-    /// A Nexus window other than a pop-up became key because of the user's own click or keystroke
-    /// in it. Key changes caused by activation, or by input in a pop-up (e.g. Return closing it and
-    /// AppKit picking the next window), don't count.
-    nonisolated static func countsAsMovingOn(windowIsPrompt: Bool, eventType: NSEvent.EventType?,
+    /// A regular Nexus window became key because of the user's own click or keystroke in it.
+    /// Key changes caused by activation, or by input in a pop-up (e.g. Return closing it and AppKit
+    /// picking the next window), don't count; neither do panels, sheets or the menu-bar window.
+    nonisolated static func countsAsMovingOn(windowIsDocumentWindow: Bool, eventType: NSEvent.EventType?,
                                              eventWindowIsPrompt: Bool) -> Bool {
-        guard !windowIsPrompt, !eventWindowIsPrompt, let eventType else { return false }
+        guard windowIsDocumentWindow, !eventWindowIsPrompt, let eventType else { return false }
         return [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown].contains(eventType)
     }
 
     /// Gives the keyboard back to the app that had it, if Nexus still has it and the user hasn't
-    /// moved on to another Nexus window.
+    /// moved on to another Nexus window. Two signals: a click/keystroke in a regular Nexus window
+    /// while the pop-up was open, or another visible Nexus window holding the keyboard right now
+    /// (covers moves by ⌘`, menus or the Dock, when the pop-up then closes without being key).
     private func returnKeyboard() {
         defer { previousApp = nil; userMovedOn = false }
         guard let previous = previousApp, !previous.isTerminated, NSApp.isActive, !userMovedOn else { return }
+        if let key = NSApp.keyWindow, !(key is PromptPanel), key.isVisible { return }
         previous.activate(options: [])
     }
 
@@ -173,6 +199,34 @@ final class DownloadPromptPresenter {
 final class PromptPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// R3 (review hardening): a page can open a pop-up at any moment, so a Return or Enter the
+    /// user was already typing must not confirm it. Every pop-up ignores Return/Enter for a short
+    /// moment after it receives the keyboard, whichever control has focus.
+    static let returnGuardInterval: TimeInterval = 0.6
+    private var keyedAt = Date.distantPast
+
+    override func becomeKey() {
+        super.becomeKey()
+        keyedAt = Date()
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown,
+           Self.swallowsReturn(keyCode: event.keyCode, modifiers: event.modifierFlags,
+                               secondsSinceKey: Date().timeIntervalSince(keyedAt)) {
+            return
+        }
+        super.sendEvent(event)
+    }
+
+    /// Return (36) or keypad Enter (76) without ⌘/⌃/⌥, within the guard interval.
+    nonisolated static func swallowsReturn(keyCode: UInt16, modifiers: NSEvent.ModifierFlags,
+                                           secondsSinceKey: TimeInterval) -> Bool {
+        guard keyCode == 36 || keyCode == 76 else { return false }
+        guard modifiers.intersection([.command, .control, .option]).isEmpty else { return false }
+        return secondsSinceKey < returnGuardInterval
+    }
 }
 
 extension AppModel {
