@@ -323,6 +323,31 @@ struct DetailsPanelLayoutTests {
 }
 
 
+@Suite("Keyboard hand-back after browser pop-ups (K5 review fixes)")
+struct KeyboardHandBackTests {
+    @Test func latestOtherAppBecomesTheRestoreTarget() {
+        let nexus: pid_t = 100
+        #expect(DownloadPromptPresenter.restoreTargetChanges(frontPID: 200, nexusPID: nexus), "another app in front")
+        #expect(!DownloadPromptPresenter.restoreTargetChanges(frontPID: nexus, nexusPID: nexus),
+                "Nexus in front (another pop-up has the keyboard): keep the earlier target")
+        #expect(!DownloadPromptPresenter.restoreTargetChanges(frontPID: nil, nexusPID: nexus))
+    }
+
+    @Test func onlyUserInputInANexusWindowCountsAsMovingOn() {
+        typealias P = DownloadPromptPresenter
+        #expect(P.countsAsMovingOn(windowIsPrompt: false, eventType: .leftMouseDown, eventWindowIsPrompt: false),
+                "click in the main window")
+        #expect(P.countsAsMovingOn(windowIsPrompt: false, eventType: .keyDown, eventWindowIsPrompt: false))
+        #expect(!P.countsAsMovingOn(windowIsPrompt: true, eventType: .leftMouseDown, eventWindowIsPrompt: true),
+                "click in a pop-up")
+        #expect(!P.countsAsMovingOn(windowIsPrompt: false, eventType: .keyDown, eventWindowIsPrompt: true),
+                "Return in a pop-up closed it and AppKit made the main window key")
+        #expect(!P.countsAsMovingOn(windowIsPrompt: false, eventType: nil, eventWindowIsPrompt: false),
+                "activation restored the main window")
+        #expect(!P.countsAsMovingOn(windowIsPrompt: false, eventType: .appKitDefined, eventWindowIsPrompt: false))
+    }
+}
+
 @Suite("Return in the browser pop-up's URL field (K5)")
 @MainActor
 struct ReturnSubmitsTests {
@@ -332,6 +357,8 @@ struct ReturnSubmitsTests {
         defer { model.stop() }
         let browser = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(
             url: "https://files.example.com/a.zip", referrer: nil, fileName: nil, source: .browser, probeOnOpen: true))
+        #expect(!browser.returnSubmitsFromURLField, "not in the first moment after the pop-up appears")
+        browser.presentedAt = Date(timeIntervalSinceNow: -AddDownloadViewModel.returnGuardInterval - 0.1)
         #expect(browser.returnSubmitsFromURLField)
         browser.urlText = "https://files.example.com/b.zip"
         #expect(!browser.returnSubmitsFromURLField, "edited URL: Return only fills in the name")
