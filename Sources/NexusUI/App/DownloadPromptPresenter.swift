@@ -16,6 +16,10 @@ final class DownloadPromptPresenter {
     /// K5: the app (usually the browser) that had the keyboard before a pop-up took it; it gets
     /// the keyboard back when the last pop-up closes.
     private var previousApp: NSRunningApplication?
+    /// Set when, while a pop-up is open, the user deliberately goes to another Nexus window
+    /// (click or keystroke there); the keyboard then stays in Nexus when the pop-ups close.
+    private var userMovedOn = false
+    private var keyWindowObserver: (any NSObjectProtocol)?
 
     /// K4: the newest prompt should receive the keyboard (Return = Download, Escape = Cancel).
     /// Opening a nexusdm:// link activates Nexus *after* the prompt appears, and activation hands
@@ -97,22 +101,62 @@ final class DownloadPromptPresenter {
 
     private func takeKeyboard(for panel: NSPanel) {
         let front = NSWorkspace.shared.frontmostApplication
-        if let front, front.processIdentifier != ProcessInfo.processInfo.processIdentifier, previousApp == nil {
+        let nexusPID = ProcessInfo.processInfo.processIdentifier
+        // Review fix: the most recent other app wins (pop-ups from two browsers can overlap); when
+        // Nexus itself is in front (another pop-up has the keyboard) the existing target stays.
+        if Self.restoreTargetChanges(frontPID: front?.processIdentifier, nexusPID: nexusPID) {
             previousApp = front
+            userMovedOn = false
         }
+        observeKeyWindows()
         guard !NSApp.isActive else { return }
         NSRunningApplication.current.activate(options: [])
         panel.makeKeyAndOrderFront(nil)
     }
 
+    /// Review fix: "moved on" is decided while the pop-up is open. When the pop-up closes it is
+    /// itself still the key window, so looking at the key window then can't tell.
+    private func observeKeyWindows() {
+        guard keyWindowObserver == nil else { return }
+        keyWindowObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
+            let windowIsPrompt = note.object is PromptPanel
+            MainActor.assumeIsolated {
+                guard let self, !self.panels.isEmpty else { return }
+                let event = NSApp.currentEvent
+                if Self.countsAsMovingOn(windowIsPrompt: windowIsPrompt, eventType: event?.type,
+                                         eventWindowIsPrompt: event?.window is PromptPanel) {
+                    self.userMovedOn = true
+                }
+            }
+        }
+    }
+
+    /// True when the app in front is another app, which then becomes the app to give the keyboard back to.
+    nonisolated static func restoreTargetChanges(frontPID: pid_t?, nexusPID: pid_t) -> Bool {
+        guard let frontPID else { return false }
+        return frontPID != nexusPID
+    }
+
+    /// A Nexus window other than a pop-up became key because of the user's own click or keystroke
+    /// in it. Key changes caused by activation, or by input in a pop-up (e.g. Return closing it and
+    /// AppKit picking the next window), don't count.
+    nonisolated static func countsAsMovingOn(windowIsPrompt: Bool, eventType: NSEvent.EventType?,
+                                             eventWindowIsPrompt: Bool) -> Bool {
+        guard !windowIsPrompt, !eventWindowIsPrompt, let eventType else { return false }
+        return [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown].contains(eventType)
+    }
+
     /// Gives the keyboard back to the app that had it, if Nexus still has it and the user hasn't
     /// moved on to another Nexus window.
     private func returnKeyboard() {
-        defer { previousApp = nil }
-        guard let previous = previousApp, !previous.isTerminated, NSApp.isActive else { return }
-        if let key = NSApp.keyWindow, !(key is PromptPanel), key.isVisible { return }
+        defer { previousApp = nil; userMovedOn = false }
+        guard let previous = previousApp, !previous.isTerminated, NSApp.isActive, !userMovedOn else { return }
         previous.activate(options: [])
     }
+
+    /// Test hook: whether closing the last pop-up would keep the keyboard in Nexus.
+    var keepsKeyboardInNexus: Bool { userMovedOn }
 
     /// Test hook: the app that will get the keyboard back.
     var appToRestore: NSRunningApplication? { previousApp }
