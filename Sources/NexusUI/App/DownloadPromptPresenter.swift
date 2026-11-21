@@ -21,6 +21,9 @@ final class DownloadPromptPresenter {
     private var userMovedOn = false
     private var keyWindowObserver: (any NSObjectProtocol)?
     private var appSwitchObserver: (any NSObjectProtocol)?
+    /// The Nexus window AppKit made key only because a pop-up closed (input was in the pop-up);
+    /// that is not the user moving on, so the close-time check ignores it.
+    private var windowKeyedByPromptClose: ObjectIdentifier?
 
     /// K4: the newest prompt should receive the keyboard (Return = Download, Escape = Cancel).
     /// Opening a nexusdm:// link activates Nexus *after* the prompt appears, and activation hands
@@ -105,7 +108,8 @@ final class DownloadPromptPresenter {
         let nexusPID = ProcessInfo.processInfo.processIdentifier
         // Review fix: the most recent other app wins (pop-ups from two browsers can overlap); when
         // Nexus itself is in front (another pop-up has the keyboard) the existing target stays.
-        if Self.restoreTargetChanges(frontPID: front?.processIdentifier, nexusPID: nexusPID) {
+        if Self.restoreTargetChanges(frontPID: front?.processIdentifier, nexusPID: nexusPID,
+                                     frontIsRegularApp: front?.activationPolicy == .regular) {
             previousApp = front
             userMovedOn = false
         }
@@ -126,9 +130,16 @@ final class DownloadPromptPresenter {
                 MainActor.assumeIsolated {
                     guard let self, !self.panels.isEmpty, let window else { return }
                     let event = NSApp.currentEvent
-                    if Self.countsAsMovingOn(windowIsDocumentWindow: Self.isDocumentWindow(window), eventType: event?.type,
-                                             eventWindowIsPrompt: event?.window is PromptPanel) {
+                    let isDocument = Self.isDocumentWindow(window)
+                    let fromPrompt = event?.window is PromptPanel
+                    if Self.countsAsMovingOn(windowIsDocumentWindow: isDocument, eventType: event?.type,
+                                             eventWindowIsPrompt: fromPrompt) {
                         self.userMovedOn = true
+                        self.windowKeyedByPromptClose = nil
+                    } else if !(window is PromptPanel) {
+                        // AppKit picked this window (a pop-up closed, or activation); remember it so
+                        // the close-time check doesn't mistake it for the user moving on.
+                        self.windowKeyedByPromptClose = ObjectIdentifier(window)
                     }
                 }
             }
@@ -138,9 +149,13 @@ final class DownloadPromptPresenter {
                 forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
                 let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 let pid = app?.processIdentifier
+                let isRegular = app?.activationPolicy == .regular
                 MainActor.assumeIsolated {
+                    // Only regular apps: clipboard managers, launchers and menu-bar agents activate
+                    // briefly and have no window to give the keyboard back to.
                     guard let self, !self.panels.isEmpty,
-                          Self.restoreTargetChanges(frontPID: pid, nexusPID: ProcessInfo.processInfo.processIdentifier)
+                          Self.restoreTargetChanges(frontPID: pid, nexusPID: ProcessInfo.processInfo.processIdentifier,
+                                                    frontIsRegularApp: isRegular)
                     else { return }
                     self.previousApp = app
                     self.userMovedOn = false
@@ -149,15 +164,20 @@ final class DownloadPromptPresenter {
         }
     }
 
-    /// A regular Nexus window the user works in (main window, Settings): not a pop-up, panel,
-    /// open/save panel, alert, sheet or the menu-bar window.
+    /// A regular Nexus window the user works in (main window, Settings), or a sheet on one (Add
+    /// Download, Add Torrent): judged by the window at the root of the sheet chain. Pop-ups, other
+    /// panels (and sheets on them, such as the Choose… picker and New Folder) and the menu-bar
+    /// window don't count.
     static func isDocumentWindow(_ window: NSWindow) -> Bool {
-        !(window is NSPanel) && window.sheetParent == nil && window.level == .normal
+        var root = window
+        while let parent = root.sheetParent { root = parent }
+        return !(root is NSPanel) && root.level == .normal
     }
 
-    /// True when the app in front is another app, which then becomes the app to give the keyboard back to.
-    nonisolated static func restoreTargetChanges(frontPID: pid_t?, nexusPID: pid_t) -> Bool {
-        guard let frontPID else { return false }
+    /// True when the app in front is another regular app, which then becomes the app to give the
+    /// keyboard back to.
+    nonisolated static func restoreTargetChanges(frontPID: pid_t?, nexusPID: pid_t, frontIsRegularApp: Bool) -> Bool {
+        guard let frontPID, frontIsRegularApp else { return false }
         return frontPID != nexusPID
     }
 
@@ -175,9 +195,10 @@ final class DownloadPromptPresenter {
     /// while the pop-up was open, or another visible Nexus window holding the keyboard right now
     /// (covers moves by ⌘`, menus or the Dock, when the pop-up then closes without being key).
     private func returnKeyboard() {
-        defer { previousApp = nil; userMovedOn = false }
+        defer { previousApp = nil; userMovedOn = false; windowKeyedByPromptClose = nil }
         guard let previous = previousApp, !previous.isTerminated, NSApp.isActive, !userMovedOn else { return }
-        if let key = NSApp.keyWindow, !(key is PromptPanel), key.isVisible { return }
+        if let key = NSApp.keyWindow, !(key is PromptPanel), key.isVisible,
+           ObjectIdentifier(key) != windowKeyedByPromptClose { return }
         previous.activate(options: [])
     }
 
@@ -202,30 +223,33 @@ final class PromptPanel: NSPanel {
 
     /// R3 (review hardening): a page can open a pop-up at any moment, so a Return or Enter the
     /// user was already typing must not confirm it. Every pop-up ignores Return/Enter for a short
-    /// moment after it receives the keyboard, whichever control has focus.
+    /// moment after it first receives the keyboard, whichever control has focus, and always
+    /// ignores an auto-repeating (held) Return. Later key changes (back from the folder picker,
+    /// a click into the pop-up) don't re-arm it.
     static let returnGuardInterval: TimeInterval = 0.6
-    private var keyedAt = Date.distantPast
+    private var firstKeyedAt: Date?
 
     override func becomeKey() {
         super.becomeKey()
-        keyedAt = Date()
+        if firstKeyedAt == nil { firstKeyedAt = Date() }
     }
 
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown,
-           Self.swallowsReturn(keyCode: event.keyCode, modifiers: event.modifierFlags,
-                               secondsSinceKey: Date().timeIntervalSince(keyedAt)) {
+           Self.swallowsReturn(keyCode: event.keyCode, modifiers: event.modifierFlags, isRepeat: event.isARepeat,
+                               secondsSinceFirstKey: Date().timeIntervalSince(firstKeyedAt ?? Date())) {
             return
         }
         super.sendEvent(event)
     }
 
-    /// Return (36) or keypad Enter (76) without ⌘/⌃/⌥, within the guard interval.
-    nonisolated static func swallowsReturn(keyCode: UInt16, modifiers: NSEvent.ModifierFlags,
-                                           secondsSinceKey: TimeInterval) -> Bool {
+    /// Return (36) or keypad Enter (76) without ⌘/⌃/⌥: held down (repeat), or within the guard
+    /// interval of the pop-up first getting the keyboard.
+    nonisolated static func swallowsReturn(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, isRepeat: Bool,
+                                           secondsSinceFirstKey: TimeInterval) -> Bool {
         guard keyCode == 36 || keyCode == 76 else { return false }
         guard modifiers.intersection([.command, .control, .option]).isEmpty else { return false }
-        return secondsSinceKey < returnGuardInterval
+        return isRepeat || secondsSinceFirstKey < returnGuardInterval
     }
 }
 

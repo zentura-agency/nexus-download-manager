@@ -338,11 +338,14 @@ struct DetailsPanelLayoutTests {
 @Suite("Keyboard hand-back after browser pop-ups (K5 review fixes)")
 struct KeyboardHandBackTests {
     @Test func latestOtherAppBecomesTheRestoreTarget() {
+        typealias P = DownloadPromptPresenter
         let nexus: pid_t = 100
-        #expect(DownloadPromptPresenter.restoreTargetChanges(frontPID: 200, nexusPID: nexus), "another app in front")
-        #expect(!DownloadPromptPresenter.restoreTargetChanges(frontPID: nexus, nexusPID: nexus),
+        #expect(P.restoreTargetChanges(frontPID: 200, nexusPID: nexus, frontIsRegularApp: true), "another app in front")
+        #expect(!P.restoreTargetChanges(frontPID: nexus, nexusPID: nexus, frontIsRegularApp: true),
                 "Nexus in front (another pop-up has the keyboard): keep the earlier target")
-        #expect(!DownloadPromptPresenter.restoreTargetChanges(frontPID: nil, nexusPID: nexus))
+        #expect(!P.restoreTargetChanges(frontPID: nil, nexusPID: nexus, frontIsRegularApp: true))
+        #expect(!P.restoreTargetChanges(frontPID: 300, nexusPID: nexus, frontIsRegularApp: false),
+                "clipboard manager / launcher / menu-bar agent: no window to give the keyboard back to")
     }
 
     @Test func onlyUserInputInARegularNexusWindowCountsAsMovingOn() {
@@ -363,13 +366,17 @@ struct KeyboardHandBackTests {
 
     @Test func returnIsIgnoredRightAfterAPopUpGetsTheKeyboard() {
         let g = PromptPanel.returnGuardInterval
-        #expect(PromptPanel.swallowsReturn(keyCode: 36, modifiers: [], secondsSinceKey: 0.1), "Return")
-        #expect(PromptPanel.swallowsReturn(keyCode: 76, modifiers: [], secondsSinceKey: 0.1), "keypad Enter")
-        #expect(PromptPanel.swallowsReturn(keyCode: 36, modifiers: [.shift], secondsSinceKey: 0.1))
-        #expect(!PromptPanel.swallowsReturn(keyCode: 36, modifiers: [], secondsSinceKey: g + 0.01), "after the guard")
-        #expect(!PromptPanel.swallowsReturn(keyCode: 53, modifiers: [], secondsSinceKey: 0), "Escape always works")
-        #expect(!PromptPanel.swallowsReturn(keyCode: 48, modifiers: [], secondsSinceKey: 0), "Tab always works")
-        #expect(!PromptPanel.swallowsReturn(keyCode: 36, modifiers: [.command], secondsSinceKey: 0))
+        func swallows(_ code: UInt16, _ mods: NSEvent.ModifierFlags = [], repeat r: Bool = false, after t: TimeInterval) -> Bool {
+            PromptPanel.swallowsReturn(keyCode: code, modifiers: mods, isRepeat: r, secondsSinceFirstKey: t)
+        }
+        #expect(swallows(36, after: 0.1), "Return")
+        #expect(swallows(76, after: 0.1), "keypad Enter")
+        #expect(swallows(36, [.shift], after: 0.1))
+        #expect(!swallows(36, after: g + 0.01), "after the guard")
+        #expect(swallows(36, repeat: true, after: 10), "a held (auto-repeating) Return never confirms a pop-up")
+        #expect(!swallows(53, after: 0), "Escape always works")
+        #expect(!swallows(48, after: 0), "Tab always works")
+        #expect(!swallows(36, [.command], after: 0))
     }
 }
 
