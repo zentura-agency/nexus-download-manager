@@ -61,3 +61,17 @@ struct SecurityReviewFixTests {
         #expect((try root.resourceValues(forKeys: [.isExcludedFromBackupKey])).isExcludedFromBackup == true)
     }
 }
+
+@Suite("Tool downloads: GitHub rate limit (found in live testing)")
+struct ToolRateLimitTests {
+    @Test func plainMessageWithTheTimeToRetry() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let msg = URLSessionToolFetcher.rateLimitMessage(status: 403, remaining: "0", reset: "1001800", retryAfter: nil, now: now)
+        #expect(msg?.contains("limiting requests from this network") == true)
+        #expect(msg?.contains("Try again after") == true)
+        #expect(URLSessionToolFetcher.rateLimitMessage(status: 429, remaining: nil, reset: nil, retryAfter: "60", now: now) != nil)
+        #expect(URLSessionToolFetcher.rateLimitMessage(status: 403, remaining: "57", reset: "1001800", retryAfter: nil, now: now) == nil,
+                "a 403 that isn't the rate limit stays an ordinary error")
+        #expect(URLSessionToolFetcher.rateLimitMessage(status: 404, remaining: "0", reset: nil, retryAfter: nil, now: now) == nil)
+    }
+}

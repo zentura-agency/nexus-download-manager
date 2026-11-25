@@ -82,7 +82,33 @@ public final class URLSessionToolFetcher: NSObject, ToolFetching, URLSessionTask
 
     private static func checkStatus(_ response: URLResponse) throws {
         guard let http = response as? HTTPURLResponse else { throw NexusError.network("no HTTP response", retryable: true) }
-        guard (200..<300).contains(http.statusCode) else { throw NexusError.httpStatus(http.statusCode) }
+        guard (200..<300).contains(http.statusCode) else {
+            if let message = rateLimitMessage(status: http.statusCode,
+                                              remaining: http.value(forHTTPHeaderField: "X-RateLimit-Remaining"),
+                                              reset: http.value(forHTTPHeaderField: "X-RateLimit-Reset"),
+                                              retryAfter: http.value(forHTTPHeaderField: "Retry-After")) {
+                throw NexusError.siteMedia(.rateLimited, message)
+            }
+            throw NexusError.httpStatus(http.statusCode)
+        }
+    }
+
+    /// GitHub allows 60 unauthenticated API requests per hour per network address. When that is used
+    /// up (by any app on the network) it answers 403/429; say so plainly, with the time to try again,
+    /// instead of a bare "HTTP 403". Nil for other failures.
+    static func rateLimitMessage(status: Int, remaining: String?, reset: String?, retryAfter: String?,
+                                 now: Date = Date()) -> String? {
+        guard status == 403 || status == 429 else { return nil }
+        var when: Date?
+        if let reset, let epoch = TimeInterval(reset) { when = Date(timeIntervalSince1970: epoch) }
+        if when == nil, let retryAfter, let seconds = TimeInterval(retryAfter) { when = now.addingTimeInterval(seconds) }
+        guard remaining == "0" || (status == 429 && when != nil) || (retryAfter != nil && when != nil) else { return nil }
+        let base = "GitHub, where the site tools come from, is limiting requests from this network right now."
+        guard let when, when > now else { return base + " Try again in a few minutes." }
+        let formatter = DateFormatter()
+        formatter.timeStyle = .short
+        formatter.dateStyle = .none
+        return base + " Try again after \(formatter.string(from: when))."
     }
 
     public func data(from url: URL, maxBytes: Int) async throws -> Data {
