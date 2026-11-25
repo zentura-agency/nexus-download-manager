@@ -181,6 +181,7 @@ struct DownloadFilterMenu: View {
         case .ftp: return "FTP"
         case .hls: return "HLS Streams"
         case .dash: return "DASH Streams"
+        case .site: return "Site Videos"
         }
     }
 }

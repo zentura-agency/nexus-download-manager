@@ -10,6 +10,12 @@ final class MediaSheetViewModel {
         case loaded([MediaVariant])
         case protected
         case failed(String)
+        /// Site page: the site tools (yt-dlp, Deno, ffmpeg) are not installed yet; shows the consent text.
+        case needsInstall
+        /// Site page: downloading and verifying the site tools.
+        case installing
+        /// Site page: qualities read by the site engine.
+        case site(SiteMediaInfo)
     }
 
     let model: AppModel
@@ -17,6 +23,12 @@ final class MediaSheetViewModel {
     var state: State = .loading
     var selectedVariantID: String?
     var isSubmitting = false
+    // Site pages (see MediaSheetViewModel+Site.swift)
+    var siteMode: SiteFormatRow.Mode = .video
+    var selectedSiteRowID: String?
+    var siteFailureKind: SiteFailureKind?
+    /// The user's own browser session was used for this page (only after they allowed it).
+    var usedSession = false
 
     static let protectedMessage = "This media is DRM-protected and can't be downloaded."
 
@@ -54,6 +66,10 @@ final class MediaSheetViewModel {
     }
 
     func load() async {
+        if candidate.kind == .sitePage {
+            await loadSite()
+            return
+        }
         state = .loading
         do {
             let found = try await model.services.media.inspect(url: candidate.url, headers: headers)
@@ -93,6 +109,7 @@ final class MediaSheetViewModel {
         case .hls: return .hls
         case .dash: return .dash
         case .directVideo, .directAudio: return .http
+        case .sitePage: return .site
         }
     }
 
@@ -125,6 +142,7 @@ final class MediaSheetViewModel {
 
     /// Adds the selected variant. Returns true when the sheet should close.
     func download() async -> Bool {
+        if case .site(let info) = state { return await downloadSite(info) }
         guard let variant = selectedVariant, !isSubmitting else { return false }
         isSubmitting = true
         defer { isSubmitting = false }

@@ -1,0 +1,122 @@
+import Foundation
+import NexusCore
+
+/// Reads a site page's qualities with `yt-dlp -J` (90 s timeout, stdout ≤ 64 MiB, stderr ring
+/// 256 KiB) and plans the picker rows.
+///
+/// Cookies: YouTube runs without them first (logged-in runs can hit a DRM-only experiment) and
+/// retries with them only after a login, bot-check or private-video error; other sites use them
+/// from the start when the caller passes them (the user opted in). A run that found no formats
+/// with cookies is retried once without. "Site changed" errors update the engine once and retry.
+public struct SiteMediaResolver: SiteMediaResolving {
+    private let toolchains: any SiteToolchainProviding
+    private let temporaryRoot: URL
+    private let options: @Sendable () async -> SiteRunOptions
+    private let capabilities: @Sendable (SiteToolchain) async -> SitePlannerCapabilities
+    private let updater: (any SiteEngineUpdating)?
+    private let timeout: TimeInterval
+    private let termination: ChildTerminationPolicy
+
+    public static let maxJSONBytes = 64 << 20
+
+    /// - Parameters:
+    ///   - temporaryRoot: `AppPaths.temporaryDirectory`; each run gets a private `resolve-<uuid>` folder.
+    ///   - capabilities: planner settings for a toolchain (default: ffmpeg/JS from the toolchain,
+    ///     compatible MP4 preferred).
+    public init(toolchains: any SiteToolchainProviding, temporaryRoot: URL,
+                options: @escaping @Sendable () async -> SiteRunOptions = { SiteRunOptions() },
+                capabilities: (@Sendable (SiteToolchain) async -> SitePlannerCapabilities)? = nil,
+                updater: (any SiteEngineUpdating)? = nil, timeout: TimeInterval = 90,
+                termination: ChildTerminationPolicy = .standard) {
+        self.toolchains = toolchains
+        self.temporaryRoot = temporaryRoot
+        self.options = options
+        self.capabilities = capabilities ?? { toolchain in
+            SitePlannerCapabilities(hasFFmpeg: toolchain.hasFFmpeg, preferCompatibleMP4: true,
+                                    hasJSRuntime: toolchain.jsRuntime != nil)
+        }
+        self.updater = updater
+        self.timeout = timeout
+        self.termination = termination
+    }
+
+    public func resolve(pageURL: URL, cookieHeader: String?, userAgent: String?) async throws -> SiteMediaInfo {
+        let page = try YtDlpArgumentBuilder.validatedPage(pageURL)
+        let cookies = cookieHeader?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        var useCookies = cookies != nil && page.site != .youtube
+        var updated = false
+        var lastError: (any Error)?
+        for _ in 0..<4 {
+            do {
+                return try await attempt(page, cookies: useCookies ? cookies : nil, userAgent: userAgent)
+            } catch NexusError.siteMedia(let kind, let message) {
+                lastError = NexusError.siteMedia(kind, message)
+                switch kind {
+                case .loginRequired, .botCheck, .noAccess:
+                    guard !useCookies, cookies != nil else { throw NexusError.siteMedia(kind, message) }
+                    useCookies = true
+                    continue
+                case .noFormats:
+                    guard useCookies else { throw NexusError.siteMedia(kind, message) }
+                    useCookies = false
+                    continue
+                case .siteChanged where !updated:
+                    updated = true
+                    if let updater, await updater.refreshEngineAfterSiteChange() { continue }
+                    throw NexusError.siteMedia(.siteChanged, Self.siteChangedFinalMessage)
+                case .siteChanged:
+                    throw NexusError.siteMedia(.siteChanged, Self.siteChangedFinalMessage)
+                default:
+                    throw NexusError.siteMedia(kind, message)
+                }
+            }
+        }
+        throw lastError ?? NexusError.siteMedia(.unknown, StderrClassifier.message(for: .unknown, site: page.site))
+    }
+
+    static let siteChangedFinalMessage = "The site changed and the site engine can't read it yet. Try again later."
+
+    private func attempt(_ page: SitePageMatch, cookies: String?, userAgent: String?) async throws -> SiteMediaInfo {
+        let toolchain = try await toolchains.toolchain()
+        try toolchain.prepareRuntimeDirectories()
+        try SiteFiles.makePrivateDirectory(temporaryRoot)
+        let work = temporaryRoot.appendingPathComponent("resolve-\(UUID().uuidString)", isDirectory: true)
+        let tmp = work.appendingPathComponent("tmp", isDirectory: true)
+        try SiteFiles.makePrivateDirectory(work)
+        try SiteFiles.makePrivateDirectory(tmp)
+        defer {
+            NetscapeCookieWriter.remove(in: work)
+            try? FileManager.default.removeItem(at: work)
+        }
+        let cookieFile = try cookies.map { try NetscapeCookieWriter.write(cookieHeader: $0, site: page.site, in: work) }
+        let runOptions = await options()
+        let args = try YtDlpArgumentBuilder.resolveArguments(pageURL: page.canonicalURL, toolchain: toolchain,
+                                                             cookieFile: cookieFile, userAgent: userAgent, options: runOptions)
+        NexusLog.siteMedia.info("resolve \(YtDlpArgumentBuilder.logSummary(hasCookies: cookieFile != nil, hasProxy: runOptions.proxyURL != nil, hasRateLimit: false, mode: "resolve", engineVersion: toolchain.ytDlpVersion), privacy: .public)")
+        let config = ChildProcessConfiguration(
+            executable: toolchain.ytDlp, arguments: args, environment: toolchain.environment(temporaryDirectory: tmp),
+            workingDirectory: work, timeout: timeout, stdout: .capture(maxBytes: Self.maxJSONBytes),
+            termination: termination)
+        let result = try await ChildProcess.run(config)
+        if result.stdoutOverflow {
+            throw NexusError.siteMedia(.unknown, "The site engine returned more data than Nexus accepts.")
+        }
+        if result.timedOut {
+            throw NexusError.siteMedia(.network, "\(page.site.displayName) took too long to answer. Try again.")
+        }
+        guard result.exitCode == 0 else {
+            throw StderrClassifier.classify(stderr: result.stderrText, exitCode: result.exitCode, site: page.site).error
+        }
+        var info = try SiteFormatPlanner.plan(json: result.stdout, pageURL: page.canonicalURL, site: page.site,
+                                              capabilities: await capabilities(toolchain),
+                                              engineVersion: toolchain.ytDlpVersion)
+        for notice in StderrClassifier.notices(stderr: result.stderrText, site: page.site) where !info.notices.contains(notice) {
+            info.notices.insert(notice, at: 0)
+        }
+        return info
+    }
+}
+
+extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}

@@ -7,6 +7,7 @@ import NexusDownloadEngine
 import NexusTorrent
 import NexusMedia
 import NexusBrowserBridge
+import NexusSiteMedia
 import os
 
 /// Late-bound hand-off from browser requests (actor/background context) to the UI pop-ups.
@@ -75,10 +76,26 @@ final class DependencyContainer: Sendable {
         let monitor = NetworkReachabilityMonitor()
         reachability = monitor
 
+        // Site videos: yt-dlp, Deno and ffmpeg are downloaded on first use into Tools/, verified, and
+        // run as separate programs (nothing is bundled or linked). See docs/SITE_VIDEO_DESIGN.md.
+        let siteSettingsService = settings
+        let siteTools = ToolInstaller(paths: paths, settings: { await siteSettingsService.current.siteVideo })
+        let siteRunOptions: @Sendable () async -> SiteRunOptions = {
+            let s = await siteSettingsService.current
+            return SiteRunOptions(limitRateBytesPerSecond: s.downloads.globalSpeedLimit > 0 ? s.downloads.globalSpeedLimit : nil,
+                                  preferCompatibleMP4: s.siteVideo.preferCompatibleMP4)
+        }
+        let siteHandler = SiteMediaDownloadHandler(
+            toolchains: siteTools, options: siteRunOptions,
+            muxer: { video, audio, output in try await MediaMuxer().mux(videoURL: video, audioURL: audio, outputURL: output) },
+            updater: siteTools)
+        let siteResolver = SiteMediaResolver(toolchains: siteTools, temporaryRoot: paths.temporaryDirectory,
+                                             options: siteRunOptions, updater: siteTools)
+
         let engine = DownloadManager(dependencies: DownloadEngineDependencies(
             repository: downloadRepository, queues: queues, history: history, categories: categories,
             settings: settings, paths: paths, secretStore: secretStore, hasher: HashingService(),
-            mediaHandlers: [HLSDownloadHandler(fetcher: mediaClient), DASHDownloadHandler(fetcher: mediaClient)],
+            mediaHandlers: [HLSDownloadHandler(fetcher: mediaClient), DASHDownloadHandler(fetcher: mediaClient), siteHandler],
             reachability: monitor))
         downloads = engine
 
@@ -126,7 +143,8 @@ final class DependencyContainer: Sendable {
             paths: paths, settings: settings, downloads: engine, torrents: torrents, scheduler: scheduler,
             categories: categories, queues: queues, schedules: schedules, history: history, browser: browser,
             media: MediaDetector(fetcher: mediaClient), database: DatabaseMaintenanceService(database: database),
-            archives: ZipExtractor(), hasher: HashingService(), updater: updater)
+            archives: ZipExtractor(), hasher: HashingService(), updater: updater,
+            siteMedia: siteResolver, siteTools: siteTools)
     }
 
     /// Loads settings and starts engines and listeners. Failures of optional subsystems are logged

@@ -384,23 +384,63 @@
   }
 
   /**
-   * Sites that deliver video only in a protected, player-specific format (no downloadable
-   * file is ever exposed to the browser). Nexus does not try to work around that; it says so.
+   * Video sites Nexus reads through its site engine after the user sends the page: YouTube,
+   * Dailymotion, Facebook, Instagram and X. Their players stream through MediaSource, so network
+   * sniffing finds nothing usable; what Nexus needs is the video's own page (permalink).
    */
-  const PROTECTED_STREAM_SITES = Object.freeze([
-    { domain: 'youtube.com', name: 'YouTube' },
-    { domain: 'youtube-nocookie.com', name: 'YouTube' },
-    { domain: 'youtu.be', name: 'YouTube' },
+  const SITE_VIDEO_SITES = Object.freeze([
+    { name: 'YouTube', domains: ['youtube.com', 'youtu.be', 'youtube-nocookie.com'], shortHost: 'youtu.be',
+      paths: [/^\/watch\/?$/, /^\/shorts\/[\w-]+/, /^\/live\/[\w-]+/, /^\/embed\/[\w-]+/] },
+    { name: 'Dailymotion', domains: ['dailymotion.com', 'dai.ly'], shortHost: 'dai.ly',
+      paths: [/^\/video\/[a-z0-9]+/i, /^\/embed\/video\/[a-z0-9]+/i, /^\/player(?:\/[\w-]+)?\.html$/] },
+    { name: 'Facebook', domains: ['facebook.com', 'fb.watch'], shortHost: 'fb.watch',
+      paths: [/^\/reel\/\d+/, /\/videos\/(?:[\w.-]+\/)?\d+/, /^\/watch\/?$/, /^\/share\/[vr]\/[\w-]+/] },
+    { name: 'Instagram', domains: ['instagram.com'],
+      paths: [/^\/(?:[\w.]+\/)?(?:reel|reels|p|tv)\/[\w-]+/] },
+    { name: 'X', domains: ['x.com', 'twitter.com'],
+      paths: [/^\/\w+\/status\/\d+/, /^\/i\/status\/\d+/, /^\/i\/spaces\/\w+/] },
   ]);
 
-  /** A user-facing explanation for pages on such sites, or '' for every other page. */
-  function protectedStreamNotice(pageURL) {
-    const host = hostOf(pageURL);
-    if (!host) return '';
-    const site = PROTECTED_STREAM_SITES.find((s) => hostMatches(host, [s.domain]));
-    if (!site) return '';
-    return site.name + ' streams video in its own protected format, so Nexus can\u2019t download it. '
-      + 'Use ' + site.name + '\u2019s own Download button where your account offers it.';
+  function siteVideoSite(url) {
+    const host = hostOf(url);
+    if (!host) return null;
+    return SITE_VIDEO_SITES.find((s) => hostMatches(host, s.domains)) || null;
+  }
+
+  /** True when `url` is the page of one video or post on a supported video site. */
+  function isSiteVideoPage(url) {
+    const u = parseURL(url);
+    if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) return false;
+    const site = siteVideoSite(u.href);
+    if (!site) return false;
+    if (site.shortHost && hostMatches(u.hostname, [site.shortHost])) return u.pathname.length > 1;
+    if (site.name === 'YouTube' && /^\/watch\/?$/.test(u.pathname)) return !!u.searchParams.get('v');
+    if (site.name === 'Facebook' && /^\/watch\/?$/.test(u.pathname)) return !!u.searchParams.get('v');
+    if (site.name === 'Dailymotion' && /\.html$/.test(u.pathname)) return !!u.searchParams.get('video');
+    return site.paths.some((re) => re.test(u.pathname));
+  }
+
+  /**
+   * The video the user is looking at on a supported site, as `{ name, url }`, or null.
+   * `nearbyLinks` are links around the player: feed posts (X, Instagram, Facebook) carry their own
+   * permalink there, while the page URL is the feed. The URL is returned without its #fragment.
+   */
+  function siteVideoTarget(pageURL, nearbyLinks) {
+    const site = siteVideoSite(pageURL);
+    if (!site) return null;
+    const clean = (value) => { const u = parseURL(value); if (!u) return null; u.hash = ''; return u.href; };
+    for (const href of Array.isArray(nearbyLinks) ? nearbyLinks.slice(0, 200) : []) {
+      if (siteVideoSite(href) === site && isSiteVideoPage(href)) return { name: site.name, url: clean(href) };
+    }
+    if (isSiteVideoPage(pageURL)) return { name: site.name, url: clean(pageURL) };
+    return null;
+  }
+
+  /** A hint for supported sites when no single video is in view (home page, search…), else ''. */
+  function siteVideoHint(pageURL) {
+    const site = siteVideoSite(pageURL);
+    if (!site || isSiteVideoPage(pageURL)) return '';
+    return 'Open the ' + site.name + ' video itself (its own page), then use Download with Nexus there.';
   }
 
   /**
@@ -640,7 +680,9 @@
     formatBytes,
     MIN_NETWORK_MEDIA_BYTES,
     isMediaNoise,
-    protectedStreamNotice,
+    isSiteVideoPage,
+    siteVideoTarget,
+    siteVideoHint,
     queryAllDeep,
     mediaFileName,
     sameMediaResource,

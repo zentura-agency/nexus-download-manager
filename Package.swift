@@ -76,6 +76,9 @@ let package = Package(
             swiftSettings: strictSwift
         ),
         .target(name: "NexusMedia", dependencies: ["NexusCore"], swiftSettings: strictSwift),
+        // Site videos (YouTube, Dailymotion, Facebook, Instagram, X): runs the separately downloaded
+        // yt-dlp as a hardened child process. Depends on NexusCore only (nothing GPL is linked).
+        .target(name: "NexusSiteMedia", dependencies: ["NexusCore"], swiftSettings: strictSwift),
         .target(name: "NexusBrowserBridge", dependencies: ["NexusCore"], swiftSettings: strictSwift),
 
         // MARK: Presentation
@@ -87,6 +90,7 @@ let package = Package(
             dependencies: [
                 "NexusCore", "NexusPersistence", "NexusNetworking", "NexusFileSystem",
                 "NexusDownloadEngine", "NexusTorrent", "NexusMedia", "NexusBrowserBridge", "NexusUI",
+                "NexusSiteMedia",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
             swiftSettings: strictSwift,
@@ -118,6 +122,11 @@ let package = Package(
         ),
         .testTarget(name: "NexusTorrentTests", dependencies: ["NexusCore", "NexusTorrent", "NexusTestSupport"]),
         .testTarget(name: "NexusMediaTests", dependencies: ["NexusCore", "NexusMedia", "NexusTestSupport"]),
+        .testTarget(
+            name: "NexusSiteMediaTests",
+            dependencies: ["NexusCore", "NexusSiteMedia", "NexusMedia", "NexusTestSupport"],
+            exclude: ["Fixtures"]
+        ),
         .testTarget(name: "NexusBrowserBridgeTests", dependencies: ["NexusCore", "NexusBrowserBridge"]),
         .testTarget(name: "NexusUITests", dependencies: ["NexusCore", "NexusUI"]),
     ]

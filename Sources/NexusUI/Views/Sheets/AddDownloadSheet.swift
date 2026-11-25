@@ -98,7 +98,21 @@ struct AddDownloadSheet: View {
 
     private func submit(allowDuplicate: Bool) {
         Task {
-            if await vm.submit(allowDuplicate: allowDuplicate) { dismiss() }
+            guard await vm.submit(allowDuplicate: allowDuplicate) else { return }
+            let site = vm.pendingSitePage
+            let inPrompt = promptClose != nil
+            let cookies = vm.capturedCookies
+            let userAgent = vm.capturedUserAgent
+            let model = self.model
+            dismiss()
+            guard let site else { return }
+            if inPrompt {
+                model.openSitePage(site.canonicalURL, cookieHeader: cookies, userAgent: userAgent, asPrompt: true)
+            } else {
+                // Let this sheet finish closing before the quality picker opens in its place.
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                model.openSitePage(site.canonicalURL, cookieHeader: cookies, userAgent: userAgent)
+            }
         }
     }
 
@@ -113,6 +127,11 @@ struct AddDownloadSheet: View {
                     if vm.returnSubmitsFromURLField { submit(allowDuplicate: vm.duplicateMessage != nil) }
                 }
                 .accessibilityHint("The address of the file to download")
+            if let site = vm.sitePage {
+                Label("\(site.site.displayName) page: Download shows its video and audio qualities.", systemImage: "play.rectangle")
+                    .font(Typography.caption)
+                    .foregroundStyle(Palette.dialogSecondaryText)
+            }
             if let clip = vm.clipboardURL {
                 HStack {
                     Label("Clipboard contains a link", systemImage: "doc.on.clipboard")

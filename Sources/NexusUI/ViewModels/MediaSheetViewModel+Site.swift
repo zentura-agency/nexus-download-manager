@@ -1,0 +1,163 @@
+import Foundation
+import NexusCore
+
+/// Site pages (YouTube, Dailymotion, Facebook, Instagram, X) in the media sheet: first-use install
+/// with consent, quality picker (Video | Audio), the user's own session only after they allow it.
+extension MediaSheetViewModel {
+    /// Shown before anything is installed (spec section 3, "Consent and licensing").
+    static let siteNotice =
+        "To download from YouTube, Dailymotion, Facebook, Instagram and X, Nexus installs three free tools "
+        + "once, from their official releases: yt-dlp (the site engine, GPLv3+), Deno (the JavaScript "
+        + "runtime YouTube needs, MIT) and ffmpeg (joins video and audio, makes MP3, GPL). They run as "
+        + "separate programs and are checked against their published checksums before use. About 130 MB."
+    static let siteTermsNotice =
+        "Only download what you're allowed to save; many sites' terms limit downloading. DRM-protected "
+        + "video is never downloaded, and your browser session is used only if you allow it and stays on this Mac."
+
+    var site: SiteKind? { SitePageClassifier.classify(candidate.url)?.site }
+
+    var siteInfo: SiteMediaInfo? {
+        if case .site(let info) = state { return info }
+        return nil
+    }
+
+    var siteRows: [SiteFormatRow] {
+        guard let info = siteInfo else { return [] }
+        return siteMode == .video ? info.videoRows : info.audioRows
+    }
+
+    var selectedSiteRow: SiteFormatRow? {
+        siteRows.first { $0.id == selectedSiteRowID && $0.isAvailable }
+    }
+
+    /// "Retry using my browser session": only for sign-in style failures, when the browser sent the
+    /// session for this page, the user hasn't turned the feature off, and it wasn't already used.
+    var canRetryWithSession: Bool {
+        guard let kind = siteFailureKind, !usedSession, candidate.cookieHeader != nil,
+              model.settings.siteVideo.cookiesMode != .off else { return false }
+        return Self.sessionHelps(kind)
+    }
+
+    nonisolated static func sessionHelps(_ kind: SiteFailureKind) -> Bool {
+        [.loginRequired, .botCheck, .noAccess, .rateLimited].contains(kind)
+    }
+
+    /// Default row: the best video at or under the preferred height, or the preferred audio format.
+    /// Rows come best first.
+    nonisolated static func defaultSiteRow(_ rows: [SiteFormatRow], mode: SiteFormatRow.Mode, maxHeight: Int?,
+                                           audioFormat: SiteAudioFormat) -> String? {
+        let available = rows.filter(\.isAvailable)
+        switch mode {
+        case .video:
+            if let maxHeight, let row = available.first(where: { ($0.height ?? 0) <= maxHeight }) { return row.id }
+            return available.first?.id
+        case .audio:
+            let wantMP3 = audioFormat == .mp3
+            return (available.first { ($0.variant.audioConvert == "mp3") == wantMP3 } ?? available.first)?.id
+        }
+    }
+
+    func selectDefaultSiteRow() {
+        let prefs = model.settings.siteVideo
+        selectedSiteRowID = Self.defaultSiteRow(siteRows, mode: siteMode, maxHeight: prefs.defaultVideoQuality.maxHeight,
+                                                audioFormat: prefs.defaultAudioFormat)
+    }
+
+    /// Resolves the page. `useSession` is set only by the user's "Retry using my browser session".
+    func loadSite(useSession: Bool = false) async {
+        state = .loading
+        siteFailureKind = nil
+        guard let resolver = model.services.siteMedia, let tools = model.services.siteTools else {
+            state = .failed("Site video support isn't available in this build.")
+            return
+        }
+        guard await tools.toolsStatus().isReady else {
+            state = .needsInstall
+            return
+        }
+        let prefs = model.settings.siteVideo
+        let allowedAlways = prefs.cookiesMode == .always && site.map { prefs.cookieSites.contains($0) } == true
+        usedSession = (useSession || allowedAlways) && candidate.cookieHeader != nil
+        do {
+            let info = try await resolver.resolve(pageURL: candidate.url,
+                                                  cookieHeader: usedSession ? candidate.cookieHeader : nil,
+                                                  userAgent: usedSession ? candidate.userAgent : nil)
+            if info.isProtected {
+                state = .protected
+                return
+            }
+            if info.isLive {
+                state = .failed("This is a live stream. Live video has no end, so it can't be saved as a file.")
+                return
+            }
+            let hasVideo = info.videoRows.contains(where: \.isAvailable)
+            siteMode = hasVideo && prefs.defaultMode == .video ? .video : .audio
+            state = .site(info)
+            selectDefaultSiteRow()
+        } catch NexusError.protectedContent {
+            state = .protected
+        } catch let NexusError.siteMedia(kind, message) {
+            siteFailureKind = kind
+            state = .failed(message)
+            NexusLog.media.error("Site page could not be read: \(kind.rawValue, privacy: .public)")
+        } catch {
+            state = .failed((error as? NexusError)?.errorDescription ?? error.localizedDescription)
+        }
+    }
+
+    func setSiteMode(_ mode: SiteFormatRow.Mode) {
+        guard mode != siteMode else { return }
+        siteMode = mode
+        selectDefaultSiteRow()
+    }
+
+    /// Downloads and verifies yt-dlp, Deno and ffmpeg, then reads the page.
+    func installSiteTools() async {
+        guard let tools = model.services.siteTools else { return }
+        state = .installing
+        do {
+            try await tools.install([.ytDlp, .deno, .ffmpeg])
+            await model.updateSettings {
+                $0.siteVideo.enabled = true
+                $0.siteVideo.noticeAcknowledged = true
+            }
+            await loadSite()
+        } catch {
+            let why = (error as? NexusError)?.errorDescription ?? error.localizedDescription
+            state = .failed("Installing site video support failed: \(why)")
+        }
+    }
+
+    /// File name: "<clean title> [<height>p].<ext>"; audio has no resolution part.
+    nonisolated static func siteFileName(title: String, row: SiteFormatRow) -> String {
+        var variant = row.variant
+        if row.mode == .audio { variant.height = nil }
+        return fileName(title: title, variant: variant)
+    }
+
+    func makeSiteRequest(info: SiteMediaInfo, row: SiteFormatRow) throws -> NewDownloadRequest {
+        let json = try JSONEncoder().encode(row.variant)
+        guard let text = String(data: json, encoding: .utf8) else { throw NexusError.invalidArgument("variant encoding") }
+        let name = MediaTitle.clean(info.title, pageURL: info.pageURL) ?? title
+        return NewDownloadRequest(url: info.pageURL, kind: .site, source: .media,
+                                  fileName: Self.siteFileName(title: name, row: row),
+                                  categoryID: row.mode == .audio ? CategoryClassifier.musicID : CategoryClassifier.videosID,
+                                  cookies: usedSession ? candidate.cookieHeader : nil,
+                                  userAgent: usedSession ? candidate.userAgent : nil,
+                                  allowDuplicate: true, mediaVariantJSON: text)
+    }
+
+    func downloadSite(_ info: SiteMediaInfo) async -> Bool {
+        guard let row = selectedSiteRow, !isSubmitting else { return false }
+        isSubmitting = true
+        defer { isSubmitting = false }
+        do {
+            let item = try await model.services.downloads.add(makeSiteRequest(info: info, row: row))
+            model.downloads.insertIfAbsent(item)
+            return true
+        } catch {
+            model.coordinator.report(error, context: "Download video")
+            return false
+        }
+    }
+}

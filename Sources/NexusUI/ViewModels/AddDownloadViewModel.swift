@@ -32,6 +32,8 @@ final class AddDownloadViewModel {
     var password = ""
     var startNow = true
     var probeState: ProbeState = .idle
+    /// Set by `submit` for a video site page; the sheet opens the picker after it closes.
+    var pendingSitePage: SitePageMatch?
     /// Set when the engine reports a duplicate; the sheet then offers "Add anyway".
     var duplicateMessage: String?
     var submitError: String?
@@ -133,9 +135,15 @@ final class AddDownloadViewModel {
         if fileName.isEmpty, let name = FilenameSanitizer.fileName(from: url) { fileName = name }
     }
 
-    /// HEAD/GET probe for size, name and resumability.
+    /// The URL is a page on a supported video site: Download opens the quality picker instead.
+    var sitePage: SitePageMatch? {
+        SitePageClassifier.classify(urlText.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// HEAD/GET probe for size, name and resumability (not for video site pages, which are read by
+    /// the site engine).
     func probe() async {
-        guard let url = parsedURL else { return }
+        guard let url = parsedURL, sitePage == nil else { return }
         let clean = URLValidator.extractCredentials(url).0
         probeState = .probing
         do {
@@ -161,7 +169,7 @@ final class AddDownloadViewModel {
     }
 
     /// User-Agent forwarded by the browser (servers sometimes require the browser's own).
-    private var capturedUserAgent: String? {
+    var capturedUserAgent: String? {
         capturedHeaders.first { $0.name.lowercased() == "user-agent" }?.value
     }
 
@@ -193,6 +201,11 @@ final class AddDownloadViewModel {
 
     /// Adds the download. Returns true when the sheet should close.
     func submit(allowDuplicate: Bool = false) async -> Bool {
+        if let match = sitePage {
+            // Closes this form; the sheet opens the quality picker once it is gone.
+            pendingSitePage = match
+            return true
+        }
         guard canSubmit else { return false }
         isSubmitting = true
         defer { isSubmitting = false }

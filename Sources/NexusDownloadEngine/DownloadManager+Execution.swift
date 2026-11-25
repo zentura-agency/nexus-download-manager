@@ -13,7 +13,7 @@ extension DownloadManager {
             switch kind {
             case .http: try await runHTTP(id)
             case .ftp: try await runFTP(id)
-            case .hls, .dash: try await runMedia(id)
+            case .hls, .dash, .site: try await runMedia(id)
             }
             try Task.checkCancellation()
             try await complete(id)
@@ -284,12 +284,22 @@ extension DownloadManager {
         let headers = (try? await deps.repository.fetchHeaders(for: id)) ?? []
         let chain = RateLimiterChain([limiter(for: id), globalLimiter])
         let reachability = deps.reachability
-        try await MediaThrottle.$isOnline.withValue({ reachability?.isSatisfied ?? true }) {
-        try await MediaThrottle.$consume.withValue({ bytes in try await chain.consume(bytes) }) {
-            try await handler.download(item: item, headers: headers, workingDirectory: work, outputURL: partial) { done, total in
+        if let siteHandler = handler as? any SiteMediaDownloadHandling {
+            // Site downloads run in a separate engine process; cookies go to it through a 0600
+            // file the handler deletes on every path (never argv or logs).
+            let cookies = item.hasCookies ? try CookieManager(store: deps.secretStore).cookies(for: id) : nil
+            try await siteHandler.download(item: item, headers: headers, cookies: cookies, workingDirectory: work,
+                                           outputURL: partial) { done, total in
                 box.set(done: done, total: total)
             }
-        }
+        } else {
+            try await MediaThrottle.$isOnline.withValue({ reachability?.isSatisfied ?? true }) {
+            try await MediaThrottle.$consume.withValue({ bytes in try await chain.consume(bytes) }) {
+                try await handler.download(item: item, headers: headers, workingDirectory: work, outputURL: partial) { done, total in
+                    box.set(done: done, total: total)
+                }
+            }
+            }
         }
         let size = (try? FileManager.default.attributesOfItem(atPath: partial.path)[.size] as? Int64) ?? box.value.done
         items[id]?.totalBytes = size

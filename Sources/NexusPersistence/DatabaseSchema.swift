@@ -14,10 +14,10 @@ import Foundation
 ///   piece availability) are JSON `TEXT`.
 public enum DatabaseSchema {
     /// Number of migrations shipped with this build (schema version).
-    public static let currentVersion = 1
+    public static let currentVersion = 2
 
     /// Migration identifiers in application order (append-only).
-    public static let migrationIdentifiers: [String] = ["v1_initial"]
+    public static let migrationIdentifiers: [String] = ["v1_initial", "v2_site_kind"]
 
     /// Identifier of the most recent migration.
     public static var latestMigration: String { migrationIdentifiers.last ?? "" }
@@ -51,7 +51,7 @@ public enum DatabaseSchema {
         Table.schemaMigrations,
     ]
 
-    /// Index names (all created by `v1_initial`).
+    /// Index names (created by `v1_initial`; the `downloads` ones are recreated by `v2_site_kind`).
     public enum Index {
         public static let downloadsStatus = "idx_downloads_status"
         public static let downloadsCreatedAt = "idx_downloads_created_at"
@@ -79,7 +79,8 @@ public enum DatabaseSchema {
         public static let browser = "browser"
         public static let privacy = "privacy"
         public static let resources = "resources"
-        public static let all: [String] = [general, downloads, torrents, browser, privacy, resources]
+        public static let siteVideo = "siteVideo"
+        public static let all: [String] = [general, downloads, torrents, browser, privacy, resources, siteVideo]
     }
 
     /// Name of the default queue seeded by `v1_initial`.

@@ -19,6 +19,11 @@ public struct AppServices: Sendable {
     public let archives: any ArchiveExtracting
     public let hasher: any FileHashing
     public let updater: any UpdateChecking
+    /// Site videos (YouTube, Dailymotion, Facebook, Instagram, X): reads qualities through the
+    /// separately installed site engine. Nil when the app is built without it (tests).
+    public let siteMedia: (any SiteMediaResolving)?
+    /// Installs, updates and reports the site tools (yt-dlp, Deno, ffmpeg).
+    public let siteTools: (any SiteToolStatusProviding)?
 
     public init(paths: AppPaths, settings: SettingsService, downloads: any DownloadEngine,
                 torrents: any TorrentEngine, scheduler: any DownloadScheduling,
@@ -26,7 +31,8 @@ public struct AppServices: Sendable {
                 schedules: any ScheduleRepository, history: any HistoryRepository,
                 browser: any BrowserIntegrationControlling, media: any MediaInspecting,
                 database: any DatabaseMaintenance, archives: any ArchiveExtracting,
-                hasher: any FileHashing, updater: any UpdateChecking) {
+                hasher: any FileHashing, updater: any UpdateChecking,
+                siteMedia: (any SiteMediaResolving)? = nil, siteTools: (any SiteToolStatusProviding)? = nil) {
         self.paths = paths
         self.settings = settings
         self.downloads = downloads
@@ -42,6 +48,8 @@ public struct AppServices: Sendable {
         self.archives = archives
         self.hasher = hasher
         self.updater = updater
+        self.siteMedia = siteMedia
+        self.siteTools = siteTools
     }
 }
 

@@ -1,0 +1,26 @@
+{
+ "id": "liveLIVE001",
+ "title": "Live stream (scrubbed)",
+ "_type": "video",
+ "extractor_key": "Youtube",
+ "is_live": true,
+ "live_status": "is_live",
+ "formats": [
+  {
+   "format_id": "95",
+   "ext": "mp4",
+   "protocol": "m3u8_native",
+   "url": "https://media.example.invalid/scrubbed/95",
+   "vcodec": "avc1.4d401f",
+   "acodec": "mp4a.40.2",
+   "width": 1280,
+   "height": 720,
+   "fps": 30,
+   "tbr": 2500.0,
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  }
+ ]
+}

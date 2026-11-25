@@ -40,6 +40,8 @@ public struct MediaDetector: MediaInspecting {
             return try await inspectHLS(try await loader.load(url, headers: headers), headers: headers)
         case .dash?:
             return try inspectDASH(try await loader.load(url, headers: headers))
+        case .sitePage?:
+            throw NexusError.unsupported("site video pages are read by the site engine")
         case nil:
             let loaded = try await loader.load(url, headers: headers)
             switch MediaClassifier.sniff(loaded.text) ?? MediaClassifier.classify(mimeType: loaded.mimeType) {
@@ -47,7 +49,7 @@ public struct MediaDetector: MediaInspecting {
             case .dash?: return try inspectDASH(loaded)
             case .directVideo?: return [MediaVariantFactory.direct(url: url, kind: .directVideo, mimeType: loaded.mimeType)]
             case .directAudio?: return [MediaVariantFactory.direct(url: url, kind: .directAudio, mimeType: loaded.mimeType)]
-            case nil: throw NexusError.unsupported("not a recognized media resource")
+            case nil, .sitePage?: throw NexusError.unsupported("not a recognized media resource")
             }
         }
     }

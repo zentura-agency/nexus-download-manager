@@ -42,7 +42,7 @@ struct SettingsRepositoryTests {
         s.general.theme = .light
         try await repo.save(s)
         #expect(try await repo.load().general.theme == .light)
-        #expect(try db.rawRead { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM application_settings") } == 6)
+        #expect(try db.rawRead { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM application_settings") } == 7)
     }
 
     @Test("Tolerant decode: missing section, missing members, unknown keys and rows, corrupt section")

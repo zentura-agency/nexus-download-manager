@@ -560,6 +560,19 @@
           const response = await requestDownload({ url: item.url, mime: item.mime, fileSize: item.size, filename: item.fileName || undefined, referrer: entry.pageURL, pageURL: entry.pageURL, pageTitle }, true);
           return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
         }
+        case 'nexus:sendSiteVideo': {
+          // "Download this video with Nexus" on YouTube, Dailymotion, Facebook, Instagram, X: the
+          // video's own page goes to Nexus, which reads its qualities. Only real video permalinks.
+          if (!Pol.isSiteVideoPage(msg.url)) return { ok: false, reason: 'invalid' };
+          const tab = sender && sender.tab ? sender.tab
+            : (typeof msg.tabId === 'number' ? await api.tabs.get(msg.tabId) : await activeTab());
+          const page = (tab && tab.url) || null;
+          const title = (typeof msg.mediaTitle === 'string' && msg.mediaTitle.trim() ? msg.mediaTitle.slice(0, 300) : null)
+            || (tab && tab.title) || null;
+          const response = await requestDownload({ url: msg.url, referrer: page, pageURL: page, pageTitle: title,
+            incognito: !!(tab && tab.incognito) }, true);
+          return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
+        }
         case 'nexus:sendUrl': {
           if (!Pol.isCapturableURL(msg.url)) return { ok: false, reason: 'invalid' };
           const response = await requestDownload({ url: msg.url, referrer: msg.referrer, pageURL: msg.pageURL, incognito: msg.incognito === true }, true);

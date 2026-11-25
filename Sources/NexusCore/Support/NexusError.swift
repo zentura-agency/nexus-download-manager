@@ -33,6 +33,8 @@ public enum NexusError: Error, Sendable, Hashable, LocalizedError {
     case ipc(String)
     case unsupported(String)
     case invalidArgument(String)
+    /// A site video (yt-dlp) failure, already classified; the message is user-facing and plain.
+    case siteMedia(SiteFailureKind, String)
 
     public var errorDescription: String? {
         switch self {
@@ -71,6 +73,7 @@ public enum NexusError: Error, Sendable, Hashable, LocalizedError {
         case .ipc(let s): return "Browser bridge error: \(s)"
         case .unsupported(let s): return "Unsupported: \(s)"
         case .invalidArgument(let s): return "Invalid argument: \(s)"
+        case .siteMedia(_, let message): return message
         }
     }
 
@@ -80,6 +83,7 @@ public enum NexusError: Error, Sendable, Hashable, LocalizedError {
         case .network(_, let retryable): return retryable
         case .timeout: return true
         case .httpStatus(let code): return RetryPolicy.retryableHTTPStatusCodes.contains(code)
+        case .siteMedia(let kind, _): return kind == .rateLimited || kind == .network
         default: return false
         }
     }

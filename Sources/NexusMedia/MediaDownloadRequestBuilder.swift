@@ -27,6 +27,7 @@ public enum MediaDownloadRequestBuilder {
         case .hls: kind = .hls
         case .dash: kind = .dash
         case .directVideo, .directAudio: kind = .http
+        case .sitePage: kind = .site
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

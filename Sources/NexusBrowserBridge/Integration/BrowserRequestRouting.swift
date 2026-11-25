@@ -4,6 +4,7 @@ import NexusCore
 /// Decides what the app does with a validated browser download request (pure, unit tested).
 ///
 /// IDM-like behaviour:
+/// - Pages on supported video sites sent on purpose open the site quality picker.
 /// - HLS/DASH streams, and media the user picked from the in-page "Download this video" panel,
 ///   open the media pop-up (quality / rendition list).
 /// - Requests that arrive through the `nexusdm://` URL scheme always open the download pop-up,
@@ -22,6 +23,18 @@ public enum BrowserRequestRouting {
 
     public static func decide(_ request: BrowserDownloadRequest, mediaKind: MediaKind?, showDownloadPrompt: Bool,
                               uiAvailable: Bool) -> Decision {
+        // A page on a supported video site (YouTube, Dailymotion, Facebook, Instagram, X) the user
+        // sent on purpose ("Download with Nexus"): the quality picker reads it through the site engine.
+        // The user's session (cookies, User-Agent) rides along at runtime only, and only from the
+        // extension in a normal (not private) window; the picker uses it only if the user allows it.
+        if uiAvailable, request.explicit || request.origin == .urlScheme, let match = SitePageClassifier.classify(request.url) {
+            let session = request.origin == .nativeMessaging && !request.incognito
+            let userAgent = request.headers.first { $0.name.lowercased() == "user-agent" }?.value
+            return .mediaPrompt(MediaCandidate(url: match.canonicalURL, kind: .sitePage, pageURL: match.canonicalURL,
+                                               pageTitle: MediaTitle.clean(request.pageTitle, pageURL: match.canonicalURL),
+                                               cookieHeader: session ? request.cookies : nil,
+                                               userAgent: session ? userAgent : nil))
+        }
         let isStream = mediaKind == .hls || mediaKind == .dash
         let pickedMedia = request.explicit && mediaKind != nil && request.origin == .nativeMessaging
         if uiAvailable, let kind = mediaKind, isStream || pickedMedia {

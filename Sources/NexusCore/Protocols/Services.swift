@@ -14,6 +14,8 @@ public protocol HTTPFetching: Sendable {
 
 public enum MediaKind: String, Codable, Sendable, Hashable, CaseIterable {
     case directVideo, directAudio, hls, dash
+    /// A page on a supported video site (see ``SitePageClassifier``); resolved by ``SiteMediaResolving``.
+    case sitePage
 }
 
 /// A media resource detected by the browser extension or by URL inspection.
@@ -25,8 +27,21 @@ public struct MediaCandidate: Codable, Sendable, Hashable, Identifiable {
     public var pageTitle: String?
     public var sizeBytes: Int64?
     public var detectedAt: Date
+    /// Site pages only: the user's own browser session (Cookie header) for that site, sent by the
+    /// extension when the user allowed cookies. Runtime only: never encoded or persisted.
+    public var cookieHeader: String?
+    /// Site pages only: the browser's exact User-Agent (sent together with the cookies). Runtime only.
+    public var userAgent: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case url, kind, mimeType, pageURL, pageTitle, sizeBytes, detectedAt
+    }
+
     public init(url: URL, kind: MediaKind, mimeType: String? = nil, pageURL: URL? = nil,
-                pageTitle: String? = nil, sizeBytes: Int64? = nil, detectedAt: Date = Date()) {
+                pageTitle: String? = nil, sizeBytes: Int64? = nil, detectedAt: Date = Date(),
+                cookieHeader: String? = nil, userAgent: String? = nil) {
+        self.cookieHeader = cookieHeader
+        self.userAgent = userAgent
         self.url = url
         self.kind = kind
         self.mimeType = mimeType
@@ -59,10 +74,38 @@ public struct MediaVariant: Codable, Sendable, Hashable, Identifiable {
     public var outputExtension: String
     public var label: String
 
+    // MARK: Site video selections (kind `.sitePage`; nil for every other kind, so old rows decode as before)
+
+    /// Canonical page URL the site engine downloads from.
+    public var pageURL: URL?
+    /// yt-dlp extractor key (e.g. "Youtube"), informational.
+    public var extractorKey: String?
+    /// Complete `-f` selector: exact format IDs first, then the semantic fallback.
+    public var formatSelector: String?
+    /// The semantic part of ``formatSelector`` (used when exact IDs disappear between runs).
+    public var fallbackSelector: String?
+    public var videoFormatID: String?
+    public var audioFormatID: String?
+    /// How video and audio are combined.
+    public var mux: SiteMuxMode?
+    public var audioOnly: Bool?
+    /// `mp3`, `opus` or `m4a` when audio is converted by ffmpeg (`-x --audio-format`).
+    public var audioConvert: String?
+    /// `mp4`, `mkv` or `webm` for `--merge-output-format`.
+    public var mergeFormat: String?
+    /// Site engine version that produced the selection.
+    public var engineVersion: String?
+    /// 1-based item of a multi-item post (carousel); nil for single videos.
+    public var playlistIndex: Int?
+
     public init(id: String, kind: MediaKind, url: URL, representationID: String? = nil, audioURL: URL? = nil,
                 audioRepresentationID: String? = nil, width: Int? = nil, height: Int? = nil, bandwidth: Int? = nil,
                 codecs: String? = nil, durationSeconds: Double? = nil, estimatedSizeBytes: Int64? = nil,
-                outputExtension: String, label: String) {
+                outputExtension: String, label: String,
+                pageURL: URL? = nil, extractorKey: String? = nil, formatSelector: String? = nil,
+                fallbackSelector: String? = nil, videoFormatID: String? = nil, audioFormatID: String? = nil,
+                mux: SiteMuxMode? = nil, audioOnly: Bool? = nil, audioConvert: String? = nil,
+                mergeFormat: String? = nil, engineVersion: String? = nil, playlistIndex: Int? = nil) {
         self.id = id
         self.kind = kind
         self.url = url
@@ -77,6 +120,18 @@ public struct MediaVariant: Codable, Sendable, Hashable, Identifiable {
         self.estimatedSizeBytes = estimatedSizeBytes
         self.outputExtension = outputExtension
         self.label = label
+        self.pageURL = pageURL
+        self.extractorKey = extractorKey
+        self.formatSelector = formatSelector
+        self.fallbackSelector = fallbackSelector
+        self.videoFormatID = videoFormatID
+        self.audioFormatID = audioFormatID
+        self.mux = mux
+        self.audioOnly = audioOnly
+        self.audioConvert = audioConvert
+        self.mergeFormat = mergeFormat
+        self.engineVersion = engineVersion
+        self.playlistIndex = playlistIndex
     }
 
     public var resolutionLabel: String? {
@@ -100,6 +155,40 @@ public protocol MediaDownloadHandling: Sendable {
     /// `progress(done, total?)` reports bytes. Must honor task cancellation.
     func download(item: DownloadItem, headers: [HTTPHeader], workingDirectory: URL, outputURL: URL,
                   progress: @escaping @Sendable (Int64, Int64?) -> Void) async throws
+}
+
+/// A media handler that also receives the download's cookies (site downloads need the user's
+/// browser session for some videos). The engine calls this variant when the handler conforms.
+/// Cookies are a raw `Cookie` header value from the Keychain; they must never be logged or put
+/// in a child process's argv.
+public protocol SiteMediaDownloadHandling: MediaDownloadHandling {
+    func download(item: DownloadItem, headers: [HTTPHeader], cookies: String?, workingDirectory: URL,
+                  outputURL: URL, progress: @escaping @Sendable (Int64, Int64?) -> Void) async throws
+}
+
+// MARK: - Site video (YouTube, Dailymotion, Facebook, Instagram, X)
+
+/// Reads the available qualities of a supported site page through the site engine.
+public protocol SiteMediaResolving: Sendable {
+    /// - Parameters:
+    ///   - pageURL: a URL accepted by ``SitePageClassifier`` (rejected otherwise).
+    ///   - cookieHeader: the user's own session for that site, only when they opted in.
+    ///   - userAgent: the browser's exact User-Agent (sent with cookies so session and UA match).
+    /// - Throws: ``NexusError/protectedContent(_:)`` for DRM, ``NexusError/siteMedia(_:_:)`` otherwise.
+    func resolve(pageURL: URL, cookieHeader: String?, userAgent: String?) async throws -> SiteMediaInfo
+}
+
+/// Installs, updates and reports the separately downloaded site tools (yt-dlp, Deno, ffmpeg).
+public protocol SiteToolStatusProviding: Sendable {
+    func toolsStatus() async -> SiteToolsStatus
+    /// Downloads and verifies the given tools (already installed and current tools are skipped).
+    func install(_ tools: Set<SiteTool>) async throws
+    /// Updates installed tools; returns true when anything changed.
+    func checkForUpdates() async throws -> Bool
+    /// Switches a tool back to the previous installed version.
+    func rollback(_ tool: SiteTool) async throws
+    /// Deletes a tool's installed versions.
+    func remove(_ tool: SiteTool) async throws
 }
 
 // MARK: - Files

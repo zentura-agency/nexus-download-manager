@@ -191,13 +191,43 @@ test('B8: tiny network-only media (UI sounds) is noise; page media elements neve
   assert.equal(Policy.isMediaNoise({ url: 'https://example.com/song.m4a', size: 15729, source: 'element' }), false, '<audio> source kept');
 });
 
-test('B9: YouTube pages get an honest explanation; other sites do not', () => {
-  for (const url of ['https://www.youtube.com/watch?v=aqz-KE-bpKQ', 'https://m.youtube.com/watch?v=x', 'https://music.youtube.com/', 'https://youtu.be/x', 'https://www.youtube-nocookie.com/embed/x']) {
-    assert.match(Policy.protectedStreamNotice(url), /YouTube streams video in its own protected format/, url);
+test('Site videos: video permalinks on YouTube, Dailymotion, Facebook, Instagram and X are recognised', () => {
+  const pages = [
+    'https://www.youtube.com/watch?v=jNQXAC9IVRw', 'https://m.youtube.com/watch?v=x', 'https://youtu.be/jNQXAC9IVRw',
+    'https://www.youtube.com/shorts/abc_DEF-1', 'https://www.youtube-nocookie.com/embed/jNQXAC9IVRw',
+    'https://www.dailymotion.com/video/x5kesuj', 'https://dai.ly/x5kesuj', 'https://geo.dailymotion.com/player.html?video=x89eyek',
+    'https://www.facebook.com/cnn/videos/10155529876156509/', 'https://www.facebook.com/reel/1234567890',
+    'https://www.facebook.com/watch/?v=274175099429670', 'https://fb.watch/abcDEF/',
+    'https://www.instagram.com/reel/Chunk8-jurw/', 'https://www.instagram.com/p/BQ0eAlwhDrw/', 'https://www.instagram.com/marvelskies.fc/reel/CWqAgUZgCku/',
+    'https://x.com/CTVJLaidlaw/status/1600649710662213632', 'https://twitter.com/starwars/status/665052190608723968/video/1',
+  ];
+  for (const url of pages) {
+    assert.equal(Policy.isSiteVideoPage(url), true, url);
+    const target = Policy.siteVideoTarget(url, []);
+    assert.ok(target && target.url.startsWith('https://'), url);
+    assert.equal(Policy.siteVideoHint(url), '', url);
   }
-  for (const url of ['https://notyoutube.com/', 'https://archive.org/details/x', 'http://127.0.0.1:8766/', '', null]) {
-    assert.equal(Policy.protectedStreamNotice(url), '', String(url));
+  for (const url of ['https://www.youtube.com/', 'https://www.youtube.com/watch', 'https://www.youtube.com/results?search_query=x',
+    'https://www.facebook.com/', 'https://www.facebook.com/watch/', 'https://www.instagram.com/', 'https://x.com/home', 'https://www.dailymotion.com/']) {
+    assert.equal(Policy.isSiteVideoPage(url), false, url);
+    assert.equal(Policy.siteVideoTarget(url, []), null, url);
+    assert.match(Policy.siteVideoHint(url), /Open the .* video itself/, url);
   }
+  for (const url of ['https://youtube.com.evil.example/watch?v=x', 'https://notyoutube.com/watch?v=x', 'https://archive.org/details/x',
+    'http://127.0.0.1:8766/', 'javascript:alert(1)', 'file:///etc/passwd', '', null]) {
+    assert.equal(Policy.isSiteVideoPage(url), false, String(url));
+    assert.equal(Policy.siteVideoTarget(url, []), null, String(url));
+    assert.equal(Policy.siteVideoHint(url), '', String(url));
+  }
+});
+
+test('Site videos: in a feed the post\'s own permalink near the player wins; links to other sites are ignored', () => {
+  const feed = 'https://x.com/home';
+  const links = ['https://evil.example/x/status/1', 'https://x.com/someone', 'https://x.com/someone/status/1600649710662213632#m', 'https://x.com/other/status/2'];
+  assert.deepEqual(Policy.siteVideoTarget(feed, links), { name: 'X', url: 'https://x.com/someone/status/1600649710662213632' });
+  assert.deepEqual(Policy.siteVideoTarget('https://www.instagram.com/', ['https://www.instagram.com/reel/Chunk8-jurw/']),
+    { name: 'Instagram', url: 'https://www.instagram.com/reel/Chunk8-jurw/' });
+  assert.equal(Policy.siteVideoTarget('https://archive.org/', ['https://x.com/a/status/1']), null, 'only on supported sites');
 });
 
 test('B10: one file reached through a stable link and its mirrors is listed once', () => {
