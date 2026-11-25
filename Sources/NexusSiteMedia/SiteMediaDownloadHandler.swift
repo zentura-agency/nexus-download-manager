@@ -50,7 +50,9 @@ public struct SiteMediaDownloadHandler: SiteMediaDownloadHandling {
         let selection = try Self.selection(of: item)
         let page = try YtDlpArgumentBuilder.validatedPage(selection.pageURL ?? item.url)
         let cookieHeader = cookies?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-        var useCookies = cookieHeader != nil
+        // Like the resolver: YouTube runs without the session first (logged-in runs can be served
+        // DRM-only formats, yt-dlp #17812); the session is added only after a sign-in style error.
+        var useCookies = cookieHeader != nil && page.site != .youtube
         var updated = false
         var retried403 = false
         for _ in 0..<4 {
@@ -63,6 +65,10 @@ public struct SiteMediaDownloadHandler: SiteMediaDownloadHandling {
                 switch kind {
                 case .forbidden where !retried403:
                     retried403 = true
+                    continue
+                case .loginRequired, .botCheck, .noAccess:
+                    guard !useCookies, cookieHeader != nil else { throw NexusError.siteMedia(kind, message) }
+                    useCookies = true
                     continue
                 case .noFormats where useCookies:
                     useCookies = false
@@ -79,6 +85,11 @@ public struct SiteMediaDownloadHandler: SiteMediaDownloadHandling {
             }
         }
         throw NexusError.siteMedia(.unknown, StderrClassifier.message(for: .unknown, site: page.site))
+    }
+
+    /// The lower of the global and the per-download speed limit (nil or 0 = unlimited).
+    static func effectiveLimit(global: Int64?, item: Int64?) -> Int64? {
+        [global, item].compactMap { $0 }.filter { $0 > 0 }.min()
     }
 
     /// The stored site selection (kind `.sitePage` with a format selector).
@@ -107,7 +118,8 @@ public struct SiteMediaDownloadHandler: SiteMediaDownloadHandling {
         defer { NetscapeCookieWriter.remove(in: work) }
         let cookieFile = try cookies.map { try NetscapeCookieWriter.write(cookieHeader: $0, site: page.site, in: work) }
 
-        let runOptions = await options()
+        var runOptions = await options()
+        runOptions.limitRateBytesPerSecond = Self.effectiveLimit(global: runOptions.limitRateBytesPerSecond, item: item.speedLimit)
         let args = try YtDlpArgumentBuilder.downloadArguments(
             pageURL: page.canonicalURL, selection: selection, workDirectory: work, toolchain: toolchain,
             cookieFile: cookieFile, userAgent: cookieFile != nil ? item.userAgent : nil, options: runOptions)

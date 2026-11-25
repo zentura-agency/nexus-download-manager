@@ -78,7 +78,10 @@ struct SitePageClassifierTests {
         #expect(canonical("https://x.com/NASA/status/1712345678901234567") == c)
         #expect(canonical("https://twitter.com/NASA/status/1712345678901234567?s=20") == c)
         #expect(canonical("https://mobile.twitter.com/NASA/status/1712345678901234567") == c)
-        #expect(canonical("https://x.com/NASA/status/1712345678901234567/video/1") == c)
+        // "/video/<n>" is kept so yt-dlp downloads that video of a multi-video post (review finding).
+        #expect(canonical("https://x.com/NASA/status/1712345678901234567/video/2") == c + "/video/2")
+        #expect(canonical(c + "/video/2") == c + "/video/2", "canonical URLs classify to themselves")
+        #expect(canonical("https://x.com/NASA/status/1712345678901234567/photo/1") == c)
         #expect(canonical("https://x.com/i/status/1712345678901234567") == "https://x.com/i/status/1712345678901234567")
         #expect(canonical("https://twitter.com/i/web/status/1712345678901234567") == "https://x.com/i/status/1712345678901234567")
         #expect(canonical("https://x.com/i/spaces/1YqKDoLzVNjxV") == "https://x.com/i/spaces/1YqKDoLzVNjxV")

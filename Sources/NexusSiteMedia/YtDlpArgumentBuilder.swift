@@ -5,6 +5,9 @@ import NexusCore
 public struct SiteRunOptions: Sendable, Hashable {
     /// `--proxy` URL (http, https or socks), nil for none.
     public var proxyURL: String?
+    /// Set when the user's proxy can't be passed safely (it needs a password, which would show in
+    /// the process list): site runs are refused instead of bypassing the proxy.
+    public var proxyRefusal: String?
     /// `--limit-rate` in bytes per second, nil for unlimited.
     public var limitRateBytesPerSecond: Int64?
     /// Prefer H.264/AAC MP4 rows in the picker.
@@ -13,8 +16,9 @@ public struct SiteRunOptions: Sendable, Hashable {
     public var concurrentFragments: Int
 
     public init(proxyURL: String? = nil, limitRateBytesPerSecond: Int64? = nil, preferCompatibleMP4: Bool = true,
-                concurrentFragments: Int = 4) {
+                concurrentFragments: Int = 4, proxyRefusal: String? = nil) {
         self.proxyURL = proxyURL
+        self.proxyRefusal = proxyRefusal
         self.limitRateBytesPerSecond = limitRateBytesPerSecond
         self.preferCompatibleMP4 = preferCompatibleMP4
         self.concurrentFragments = concurrentFragments
@@ -106,9 +110,16 @@ public enum YtDlpArgumentBuilder {
                 args += ["--user-agent", userAgent]
             }
         }
+        if let refusal = options.proxyRefusal {
+            throw NexusError.siteMedia(.network, refusal)
+        }
         if let proxy = options.proxyURL {
-            try checkProxy(proxy)
-            args += ["--proxy", proxy]
+            if proxy.isEmpty {
+                args += ["--proxy", ""] // Nexus is set to "no proxy": connect directly, ignore the system proxy
+            } else {
+                try checkProxy(proxy)
+                args += ["--proxy", proxy]
+            }
         }
         if let limit = options.limitRateBytesPerSecond, limit > 0 {
             args += ["--limit-rate", String(limit)]
@@ -229,5 +240,32 @@ public enum YtDlpArgumentBuilder {
     public static func logSummary(hasCookies: Bool, hasProxy: Bool, hasRateLimit: Bool, mode: String,
                                   engineVersion: String) -> String {
         "mode=\(mode) engine=\(engineVersion) cookies=\(hasCookies) proxy=\(hasProxy) rateLimit=\(hasRateLimit)"
+    }
+}
+
+extension SiteRunOptions {
+    /// Maps Nexus's proxy settings to yt-dlp: nil = use the system proxy, "" = direct.
+    /// A proxy that needs a password is refused rather than bypassed or put on the command line.
+    public static func proxy(from settings: ProxySettings) -> (url: String?, refusal: String?) {
+        switch settings.kind {
+        case .system: return (nil, nil)
+        case .none: return ("", nil)
+        case .http, .https, .socks5:
+            let host = settings.host.trimmingCharacters(in: .whitespaces)
+            guard !host.isEmpty, (1...65_535).contains(settings.port) else {
+                return (nil, "Site videos can't start: the proxy in Settings > Network has no host or port.")
+            }
+            if settings.hasPassword {
+                return (nil, "Site videos can't use a proxy that needs a password yet. Use a proxy without a password, or the system proxy.")
+            }
+            let scheme = settings.kind == .socks5 ? "socks5" : settings.kind.rawValue
+            var comps = URLComponents()
+            comps.scheme = scheme
+            comps.host = host
+            comps.port = settings.port
+            let user = settings.username.trimmingCharacters(in: .whitespaces)
+            if !user.isEmpty { comps.user = user }
+            return (comps.string, nil)
+        }
     }
 }

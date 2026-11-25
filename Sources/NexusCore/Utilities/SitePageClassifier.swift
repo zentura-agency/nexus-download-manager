@@ -236,13 +236,16 @@ public enum SitePageClassifier {
     private static func x(segments: [String]) -> SitePageMatch? {
         func status(_ user: String, _ id: String, rest: ArraySlice<String>) -> SitePageMatch? {
             guard isNumericID(id) else { return nil }
-            // Optional "/video/<n>" or "/photo/<n>" after the id.
+            // Optional "/video/<n>" or "/photo/<n>" after the id. "/video/<n>" is kept: yt-dlp then
+            // downloads that video of a multi-video post instead of the first one.
+            var suffix = ""
             if !rest.isEmpty {
                 let r = Array(rest)
                 guard r.count == 2, r[0] == "video" || r[0] == "photo", r[1].count <= 2,
                       r[1].allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+                if r[0] == "video", let n = Int(r[1]), n >= 1 { suffix = "/video/\(n)" }
             }
-            return make(.x, "https://x.com/\(user)/status/\(id)", id: id)
+            return make(.x, "https://x.com/\(user)/status/\(id)\(suffix)", id: id)
         }
         guard segments.count >= 3 else { return nil }
         if segments[0] == "i" {

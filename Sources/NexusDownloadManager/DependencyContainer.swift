@@ -82,15 +82,23 @@ final class DependencyContainer: Sendable {
         let siteTools = ToolInstaller(paths: paths, settings: { await siteSettingsService.current.siteVideo })
         let siteRunOptions: @Sendable () async -> SiteRunOptions = {
             let s = await siteSettingsService.current
-            return SiteRunOptions(limitRateBytesPerSecond: s.downloads.globalSpeedLimit > 0 ? s.downloads.globalSpeedLimit : nil,
-                                  preferCompatibleMP4: s.siteVideo.preferCompatibleMP4)
+            let proxy = SiteRunOptions.proxy(from: s.downloads.proxy)
+            return SiteRunOptions(proxyURL: proxy.url,
+                                  limitRateBytesPerSecond: s.downloads.globalSpeedLimit > 0 ? s.downloads.globalSpeedLimit : nil,
+                                  preferCompatibleMP4: s.siteVideo.preferCompatibleMP4, proxyRefusal: proxy.refusal)
         }
         let siteHandler = SiteMediaDownloadHandler(
             toolchains: siteTools, options: siteRunOptions,
             muxer: { video, audio, output in try await MediaMuxer().mux(videoURL: video, audioURL: audio, outputURL: output) },
             updater: siteTools)
-        let siteResolver = SiteMediaResolver(toolchains: siteTools, temporaryRoot: paths.temporaryDirectory,
-                                             options: siteRunOptions, updater: siteTools)
+        let siteResolver = SiteMediaResolver(
+            toolchains: siteTools, temporaryRoot: paths.temporaryDirectory, options: siteRunOptions,
+            capabilities: { toolchain in
+                SitePlannerCapabilities(hasFFmpeg: toolchain.hasFFmpeg,
+                                        preferCompatibleMP4: await siteSettingsService.current.siteVideo.preferCompatibleMP4,
+                                        hasJSRuntime: toolchain.jsRuntime != nil)
+            },
+            updater: siteTools)
 
         let engine = DownloadManager(dependencies: DownloadEngineDependencies(
             repository: downloadRepository, queues: queues, history: history, categories: categories,
@@ -151,6 +159,8 @@ final class DependencyContainer: Sendable {
     /// and reported; the app keeps running with the rest.
     func startServices() async -> [String] {
         var problems: [String] = []
+        // Before any site run: remove cookie files and page-reading folders an interrupted run left.
+        SiteMediaCleanup.sweep(temporaryRoot: paths.temporaryDirectory)
         do { try await settings.load() } catch {
             problems.append("Settings could not be loaded (defaults in use): \(error.localizedDescription)")
         }
