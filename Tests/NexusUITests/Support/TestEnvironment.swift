@@ -20,7 +20,9 @@ struct TestEnvironment {
                      settings: AppSettings = .default, history: [HistoryEntry] = [],
                      media: FakeMediaInspector = FakeMediaInspector(),
                      inspectResult: TorrentMetadataInfo? = nil,
-                     updaterAvailable: Bool = false) -> TestEnvironment {
+                     updaterAvailable: Bool = false,
+                     siteMedia: (any SiteMediaResolving)? = nil,
+                     siteTools: (any SiteToolStatusProviding)? = nil) -> TestEnvironment {
         let root = URL(fileURLWithPath: "/tmp/nexus-ui-tests-\(UUID().uuidString.prefix(8))", isDirectory: true)
         let settingsRepository = RecordingSettingsRepository(settings)
         let downloadEngine = FakeDownloadEngine(items: downloads)
@@ -37,7 +39,8 @@ struct TestEnvironment {
             downloads: downloadEngine, torrents: torrentEngine, scheduler: scheduler,
             categories: FakeCategoryRepository(), queues: queues, schedules: FakeScheduleRepository(),
             history: historyRepo, browser: browser, media: media, database: database,
-            archives: FakeArchiveExtractor(), hasher: FakeHasher(), updater: updater)
+            archives: FakeArchiveExtractor(), hasher: FakeHasher(), updater: updater,
+            siteMedia: siteMedia, siteTools: siteTools)
         return TestEnvironment(services: services, downloads: downloadEngine, torrents: torrentEngine,
                                scheduler: scheduler, settingsRepository: settingsRepository, queues: queues,
                                history: historyRepo, browser: browser, database: database, updater: updater, root: root)

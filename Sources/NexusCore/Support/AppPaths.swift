@@ -36,6 +36,10 @@ public struct AppPaths: Sendable, Hashable {
     /// Unix domain socket used by the native messaging host. Must stay < 104 bytes.
     public var ipcSocketURL: URL { ipcDirectory.appendingPathComponent("nexus.sock") }
     public var temporaryDirectory: URL { root.appendingPathComponent("Temp", isDirectory: true) }
+    /// Separately downloaded site tools (yt-dlp, Deno, ffmpeg), one folder per tool and version.
+    public var toolsDirectory: URL { root.appendingPathComponent("Tools", isDirectory: true) }
+    /// Private HOME, cache and temp folders for site tool child processes.
+    public var toolsRuntimeDirectory: URL { root.appendingPathComponent("ToolsRuntime", isDirectory: true) }
 
     /// Default user download directory (`~/Downloads`).
     public static var defaultDownloadsDirectory: URL {
@@ -46,7 +50,8 @@ public struct AppPaths: Sendable, Hashable {
     /// Creates all application directories with owner-only permissions (0700).
     public func createDirectories() throws {
         let fm = FileManager.default
-        for dir in [root, backupsDirectory, torrentsDirectory, logsDirectory, ipcDirectory, temporaryDirectory] {
+        for dir in [root, backupsDirectory, torrentsDirectory, logsDirectory, ipcDirectory, temporaryDirectory,
+                    toolsDirectory, toolsRuntimeDirectory] {
             do {
                 try fm.createDirectory(at: dir, withIntermediateDirectories: true,
                                        attributes: [.posixPermissions: 0o700])

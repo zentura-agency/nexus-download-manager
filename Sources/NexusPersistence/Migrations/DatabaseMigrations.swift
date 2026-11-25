@@ -12,7 +12,8 @@ public enum DatabaseMigrations {
     public static func makeMigrator() -> DatabaseMigrator {
         var migrator = DatabaseMigrator()
         register(&migrator, V1InitialSchema.identifier, V1InitialSchema.migrate)
-        // Append future migrations here, e.g. register(&migrator, "v2_…") { db in … }
+        register(&migrator, V2SiteKind.identifier, V2SiteKind.migrate)
+        // Append future migrations here, e.g. register(&migrator, "v3_…") { db in … }
         return migrator
     }
 
@@ -21,7 +22,8 @@ public enum DatabaseMigrations {
         _ identifier: String,
         _ body: @escaping @Sendable (Database) throws -> Void
     ) {
-        migrator.registerMigration(identifier) { db in
+        // Deferred foreign key checks: disabled while a migration rebuilds a table, verified at the end.
+        migrator.registerMigration(identifier, foreignKeyChecks: .deferred) { db in
             try body(db)
             try db.execute(
                 sql: "INSERT OR REPLACE INTO schema_migrations (identifier, applied_at) VALUES (?, ?)",

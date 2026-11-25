@@ -1,0 +1,78 @@
+{
+ "id": "1153342359184467",
+ "title": "Facebook reel (scrubbed)",
+ "_type": "video",
+ "extractor": "facebook",
+ "extractor_key": "Facebook",
+ "webpage_url": "https://www.facebook.com/reel/1153342359184467",
+ "duration": 14.2,
+ "uploader": "scrubbed",
+ "formats": [
+  {
+   "format_id": "sd",
+   "ext": "mp4",
+   "protocol": "https",
+   "url": "https://media.example.invalid/scrubbed/sd",
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  },
+  {
+   "format_id": "hd",
+   "ext": "mp4",
+   "protocol": "https",
+   "url": "https://media.example.invalid/scrubbed/hd",
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  },
+  {
+   "format_id": "1153342359184467a",
+   "ext": "m4a",
+   "protocol": "https",
+   "url": "https://media.example.invalid/scrubbed/1153342359184467a",
+   "vcodec": "none",
+   "acodec": "mp4a.40.5",
+   "tbr": 47.0,
+   "abr": 47.0,
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  },
+  {
+   "format_id": "1153342359184467v-540",
+   "ext": "mp4",
+   "protocol": "https",
+   "url": "https://media.example.invalid/scrubbed/1153342359184467v-540",
+   "vcodec": "avc1.4d401f",
+   "acodec": "none",
+   "width": 540,
+   "height": 960,
+   "fps": 30,
+   "tbr": 600.0,
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  },
+  {
+   "format_id": "1153342359184467v-720",
+   "ext": "mp4",
+   "protocol": "https",
+   "url": "https://media.example.invalid/scrubbed/1153342359184467v-720",
+   "vcodec": "avc1.4d401f",
+   "acodec": "none",
+   "width": 720,
+   "height": 1280,
+   "fps": 30,
+   "tbr": 1100.0,
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  }
+ ]
+}

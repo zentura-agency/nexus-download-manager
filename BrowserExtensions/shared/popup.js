@@ -122,12 +122,27 @@
       showMessage(summary.text, summary.ok);
       all.disabled = false;
     };
-    const siteNotice = Pol.protectedStreamNotice(currentTab && currentTab.url);
-    // A site notice replaces the generic "start playback" hint, which would contradict it.
-    $('media-empty').hidden = items.length > 0 || !!siteNotice;
+    // YouTube, Dailymotion, Facebook, Instagram, X: send the video's own page to Nexus.
+    const pageURL = currentTab && currentTab.url;
+    const site = Pol.siteVideoTarget(pageURL, []);
+    const siteNotice = site ? '' : Pol.siteVideoHint(pageURL);
+    const siteRow = $('media-site');
+    siteRow.hidden = !site;
+    if (site) {
+      const siteButton = $('media-site-button');
+      siteButton.textContent = 'Download this ' + site.name + ' video';
+      siteButton.onclick = async () => {
+        siteButton.disabled = true;
+        const result = await command('nexus:sendSiteVideo', { tabId: currentTab.id, url: site.url });
+        showMessage(result.ok ? 'Opened in Nexus \u2013 choose video or audio there.' : reasonText(result.reason), result.ok);
+        siteButton.disabled = false;
+      };
+    }
+    // A site button or hint replaces the generic "start playback" hint, which would contradict it.
+    $('media-empty').hidden = items.length > 0 || !!site || !!siteNotice;
     const streamNote = $('media-stream-note');
     if (siteNotice) streamNote.textContent = siteNotice;
-    streamNote.hidden = !(siteNotice || (reply && reply.blobStream && items.length === 0));
+    streamNote.hidden = !!site || !(siteNotice || (reply && reply.blobStream && items.length === 0));
     for (const item of items) {
       const li = document.createElement('li');
       const text = document.createElement('div');

@@ -6,6 +6,8 @@ public enum DownloadKind: String, Codable, Sendable, CaseIterable, Hashable {
     case ftp       // FTP (single connection, REST resume)
     case hls       // HLS (m3u8) media stream, segment list
     case dash      // MPEG-DASH (mpd) media stream
+    case site      // Video/audio from a supported site page (YouTube, Dailymotion, Facebook, Instagram, X),
+                   // downloaded by the separately installed site engine
 }
 
 /// Where a download request originated.

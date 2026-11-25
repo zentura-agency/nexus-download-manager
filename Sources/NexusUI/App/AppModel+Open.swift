@@ -83,8 +83,28 @@ extension AppModel {
     }
 
     /// Opens the Add Download sheet prefilled with `url` (used by the browser bridge and URL scheme).
+    /// Pages on supported video sites (YouTube, Dailymotion, Facebook, Instagram, X) open the
+    /// quality picker instead, which reads the page through the site engine.
     public func presentAddDownload(url: URL, referrer: URL?, fileName: String?) {
+        if let match = SitePageClassifier.classify(url) {
+            openSitePage(match.canonicalURL)
+            return
+        }
         coordinator.present(.addDownload(AddDownloadPrefill(url: url.absoluteString, referrer: referrer, fileName: fileName)))
+    }
+
+    /// Shows the quality picker for a supported video site page. `cookieHeader`/`userAgent` are the
+    /// user's own browser session for that site (used only if they allow it); `asPrompt` shows it as
+    /// a floating pop-up (browser) instead of a sheet on the main window.
+    public func openSitePage(_ url: URL, title: String? = nil, cookieHeader: String? = nil, userAgent: String? = nil,
+                             asPrompt: Bool = false) {
+        let candidate = MediaCandidate(url: url, kind: .sitePage, pageURL: url, pageTitle: title,
+                                       cookieHeader: cookieHeader, userAgent: userAgent)
+        if asPrompt {
+            presentMediaPrompt(candidate)
+        } else {
+            coordinator.present(.media(candidate))
+        }
     }
 
     /// Handles text dropped onto the window or pasted.

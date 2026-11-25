@@ -159,6 +159,78 @@ public struct ResourceSettings: Codable, Sendable, Hashable {
     public init() {}
 }
 
+/// Release channel of the site engine (yt-dlp).
+public enum SiteEngineChannel: String, Codable, Sendable, CaseIterable, Hashable {
+    case stable, nightly
+}
+
+/// JavaScript runtime YouTube needs for full quality.
+public enum SiteJSRuntimeChoice: Codable, Sendable, Hashable {
+    /// Deno downloaded and verified by Nexus (default; runs without file or network access).
+    case managedDeno
+    /// A Node.js 22+ already installed on the Mac.
+    case systemNode(path: String)
+    case none
+}
+
+/// Where ffmpeg comes from.
+public enum SiteFFmpegSource: String, Codable, Sendable, CaseIterable, Hashable {
+    case managed, homebrew, none
+}
+
+public enum SiteDownloadMode: String, Codable, Sendable, CaseIterable, Hashable {
+    case video, audio
+}
+
+public enum SiteVideoQuality: String, Codable, Sendable, CaseIterable, Hashable {
+    case best
+    case p2160 = "2160", p1440 = "1440", p1080 = "1080", p720 = "720", p480 = "480"
+    /// Height limit, nil for best.
+    public var maxHeight: Int? { Int(rawValue) }
+}
+
+public enum SiteAudioFormat: String, Codable, Sendable, CaseIterable, Hashable {
+    case m4a, mp3
+}
+
+/// When the user's own browser session (cookies) is used for site videos.
+public enum SiteCookiesMode: String, Codable, Sendable, CaseIterable, Hashable {
+    case off
+    /// Offer "Retry using my browser session" after login, bot-check or rate-limit errors.
+    case askOnLoginErrors
+    /// Always for the sites in ``SiteVideoSettings/cookieSites``.
+    case always
+}
+
+/// Site video support (YouTube, Dailymotion, Facebook, Instagram, X). Settings key `siteVideo`.
+public struct SiteVideoSettings: Codable, Sendable, Hashable {
+    /// Turned on once the site tools are installed.
+    public var enabled: Bool = false
+    public var channel: SiteEngineChannel = .stable
+    public var autoUpdate: Bool = true
+    /// When the site changed and the newest stable engine still fails, try the newest nightly once.
+    public var autoEscalateToNightly: Bool = true
+    public var jsRuntime: SiteJSRuntimeChoice = .managedDeno
+    public var ffmpegSource: SiteFFmpegSource = .managed
+    public var defaultMode: SiteDownloadMode = .video
+    public var defaultVideoQuality: SiteVideoQuality = .p1080
+    /// Prefer H.264/AAC MP4 files that play everywhere.
+    public var preferCompatibleMP4: Bool = true
+    public var defaultAudioFormat: SiteAudioFormat = .m4a
+    public var cookiesMode: SiteCookiesMode = .askOnLoginErrors
+    /// Sites where the browser session may be used (``SiteCookiesMode/always``, or after the user agreed).
+    public var cookieSites: [SiteKind] = []
+    public var maxConcurrentSiteJobs: Int = 2
+    /// Advanced: a yt-dlp the user installed (for example with Homebrew). Empty = the one Nexus installs.
+    public var customYtDlpPath: String = ""
+    /// Advanced: allow yt-dlp to read the browser's cookie store directly. Off.
+    public var allowBrowserCookieStore: Bool = false
+    /// The first-use notice (licences, DRM, terms) was shown and accepted.
+    public var noticeAcknowledged: Bool = false
+    public var lastUpdateCheck: Date?
+    public init() {}
+}
+
 /// All user-configurable settings. Persisted in the `application_settings` table
 /// (one row per top-level section, JSON encoded). Unknown/missing keys fall back to defaults.
 public struct AppSettings: Codable, Sendable, Hashable {
@@ -168,6 +240,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
     public var browser = BrowserSettings()
     public var privacy = PrivacySettings()
     public var resources = ResourceSettings()
+    public var siteVideo = SiteVideoSettings()
 
     public init() {}
 
@@ -196,6 +269,7 @@ public struct AppSettings: Codable, Sendable, Hashable {
         s.browser.capturedExtensions = s.browser.capturedExtensions.map { $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ". ")) }
         s.browser.excludedExtensions = s.browser.excludedExtensions.map { $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ". ")) }
         s.browser.excludedDomains = s.browser.excludedDomains.map { $0.lowercased().trimmingCharacters(in: .whitespaces) }
+        s.siteVideo.maxConcurrentSiteJobs = min(4, max(1, s.siteVideo.maxConcurrentSiteJobs))
         return s
     }
 }
@@ -365,5 +439,37 @@ extension AppSettings {
         browser = try c.decodeIfPresent(BrowserSettings.self, forKey: .browser) ?? browser
         privacy = try c.decodeIfPresent(PrivacySettings.self, forKey: .privacy) ?? privacy
         resources = try c.decodeIfPresent(ResourceSettings.self, forKey: .resources) ?? resources
+        siteVideo = try c.decodeIfPresent(SiteVideoSettings.self, forKey: .siteVideo) ?? siteVideo
+    }
+}
+
+extension SiteVideoSettings {
+    /// Tolerant: missing members use defaults, and so do values this build does not know
+    /// (for example a channel added by a newer version).
+    public init(from decoder: any Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ type: T.Type, _ key: CodingKeys) -> T? {
+            (try? c.decodeIfPresent(T.self, forKey: key)) ?? nil
+        }
+        enabled = value(Bool.self, .enabled) ?? enabled
+        channel = value(SiteEngineChannel.self, .channel) ?? channel
+        autoUpdate = value(Bool.self, .autoUpdate) ?? autoUpdate
+        autoEscalateToNightly = value(Bool.self, .autoEscalateToNightly) ?? autoEscalateToNightly
+        jsRuntime = value(SiteJSRuntimeChoice.self, .jsRuntime) ?? jsRuntime
+        ffmpegSource = value(SiteFFmpegSource.self, .ffmpegSource) ?? ffmpegSource
+        defaultMode = value(SiteDownloadMode.self, .defaultMode) ?? defaultMode
+        defaultVideoQuality = value(SiteVideoQuality.self, .defaultVideoQuality) ?? defaultVideoQuality
+        preferCompatibleMP4 = value(Bool.self, .preferCompatibleMP4) ?? preferCompatibleMP4
+        defaultAudioFormat = value(SiteAudioFormat.self, .defaultAudioFormat) ?? defaultAudioFormat
+        cookiesMode = value(SiteCookiesMode.self, .cookiesMode) ?? cookiesMode
+        if let raw = value([String].self, .cookieSites) {
+            cookieSites = raw.compactMap(SiteKind.init(rawValue:))
+        }
+        maxConcurrentSiteJobs = value(Int.self, .maxConcurrentSiteJobs) ?? maxConcurrentSiteJobs
+        customYtDlpPath = value(String.self, .customYtDlpPath) ?? customYtDlpPath
+        allowBrowserCookieStore = value(Bool.self, .allowBrowserCookieStore) ?? allowBrowserCookieStore
+        noticeAcknowledged = value(Bool.self, .noticeAcknowledged) ?? noticeAcknowledged
+        lastUpdateCheck = value(Date.self, .lastUpdateCheck)
     }
 }

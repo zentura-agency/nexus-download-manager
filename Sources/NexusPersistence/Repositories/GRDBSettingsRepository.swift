@@ -5,7 +5,7 @@ import NexusCore
 /// SQLite implementation of ``SettingsRepository``.
 ///
 /// ``AppSettings`` is stored as one `application_settings` row per top-level section
-/// (`general`, `downloads`, `torrents`, `browser`, `privacy`, `resources`), each a JSON
+/// (`general`, `downloads`, `torrents`, `browser`, `privacy`, `resources`, `siteVideo`), each a JSON
 /// document. Loading is tolerant: a missing row yields that section's defaults, unknown
 /// keys are ignored (rows and JSON members), missing members use defaults (via the
 /// tolerant `Decodable` implementations in NexusCore), and a section whose JSON cannot
@@ -34,10 +34,11 @@ public final class GRDBSettingsRepository: SettingsRepository {
         settings.browser = Self.section(BrowserSettings.self, Key.browser, rows) ?? settings.browser
         settings.privacy = Self.section(PrivacySettings.self, Key.privacy, rows) ?? settings.privacy
         settings.resources = Self.section(ResourceSettings.self, Key.resources, rows) ?? settings.resources
+        settings.siteVideo = Self.section(SiteVideoSettings.self, Key.siteVideo, rows) ?? settings.siteVideo
         return settings
     }
 
-    /// Writes all six sections in one transaction.
+    /// Writes all sections in one transaction.
     public func save(_ settings: AppSettings) async throws {
         typealias Key = DatabaseSchema.SettingsKey
         let sections: [(String, String)] = [
@@ -47,6 +48,7 @@ public final class GRDBSettingsRepository: SettingsRepository {
             (Key.browser, try DBValue.json(settings.browser)),
             (Key.privacy, try DBValue.json(settings.privacy)),
             (Key.resources, try DBValue.json(settings.resources)),
+            (Key.siteVideo, try DBValue.json(settings.siteVideo)),
         ]
         let now = Date()
         try await database.write { db in

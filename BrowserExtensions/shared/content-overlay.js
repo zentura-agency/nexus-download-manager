@@ -300,10 +300,20 @@
     const reply = await send({ cmd: 'nexus:getMedia' });
     const items = Pol.overlayItems(reply && reply.items, directSource(target), targetKind);
     panel.replaceChildren(header('Download with Nexus'));
-    const siteNotice = Pol.protectedStreamNotice(location.href);
-    if (siteNotice) {
-      panel.append(note(siteNotice));
-      if (items.length === 0) return;
+    // YouTube, Dailymotion, Facebook, Instagram, X: Nexus reads the video's own page.
+    const site = Pol.siteVideoTarget(location.href, nearbyLinks(target));
+    if (site) {
+      panel.append(siteButton(site));
+      if (items.length === 0) {
+        panel.append(note('Next, you choose video or audio and the quality.'));
+        return;
+      }
+    } else {
+      const hint = Pol.siteVideoHint(location.href);
+      if (hint) {
+        panel.append(note(hint));
+        if (items.length === 0) return;
+      }
     }
     if (items.length === 0) {
       const what = targetKind === 'audio' ? 'audio' : 'video';
@@ -337,6 +347,55 @@
     div.className = 'note';
     div.textContent = text;
     return div;
+  }
+
+  /** Links around the player (a feed post's own permalink), nearest first, at most 200. */
+  function nearbyLinks(el) {
+    const links = [];
+    let node = el;
+    for (let depth = 0; node && depth < 12 && links.length < 200; depth += 1, node = node.parentElement) {
+      if (!node.querySelectorAll) continue;
+      for (const a of node.querySelectorAll('a[href]')) {
+        if (links.length >= 200) break;
+        if (a.href && !links.includes(a.href)) links.push(a.href);
+      }
+      if (node.tagName === 'ARTICLE') break;
+    }
+    return links;
+  }
+
+  function siteButton(site) {
+    const b = document.createElement('button');
+    b.className = 'item';
+    b.type = 'button';
+    const kind = document.createElement('span');
+    kind.className = 'kind';
+    kind.textContent = site.name;
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = 'Download this video';
+    name.title = site.url;
+    b.append(kind, name);
+    b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const status = document.createElement('div');
+      status.className = 'status';
+      status.textContent = 'Sending to Nexus…';
+      panel.append(status);
+      const mediaTitle = Pol.pickMediaTitle(titleSources(target), location.href);
+      const reply = await send({ cmd: 'nexus:sendSiteVideo', url: site.url, mediaTitle });
+      if (reply && reply.ok) {
+        status.className = 'status ok';
+        status.textContent = 'Opened in Nexus \u2013 choose video or audio there.';
+        setTimeout(hide, 1500);
+      } else {
+        status.className = 'status err';
+        status.textContent = reply && reply.reason === 'app-unavailable'
+          ? 'Nexus isn’t running or isn’t connected to this browser.'
+          : 'Nexus couldn’t take this video (' + ((reply && reply.reason) || 'error') + ').';
+      }
+    });
+    return b;
   }
 
   function itemButton(item) {

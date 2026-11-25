@@ -1,0 +1,112 @@
+{
+ "id": "1712345678901234567",
+ "title": "NASA - Launch (scrubbed)",
+ "_type": "video",
+ "extractor": "twitter",
+ "extractor_key": "Twitter",
+ "webpage_url": "https://x.com/NASA/status/1712345678901234567",
+ "duration": 30.03,
+ "uploader": "NASA",
+ "formats": [
+  {
+   "format_id": "hls-audio-128000-Audio",
+   "ext": "mp4",
+   "protocol": "m3u8_native",
+   "url": "https://media.example.invalid/scrubbed/hls-audio-128000-Audio",
+   "vcodec": "none",
+   "acodec": "mp4a.40.2",
+   "tbr": 128.0,
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  },
+  {
+   "format_id": "hls-256",
+   "ext": "mp4",
+   "protocol": "m3u8_native",
+   "url": "https://media.example.invalid/scrubbed/hls-256",
+   "vcodec": "avc1.4D401E",
+   "acodec": "none",
+   "width": 480,
+   "height": 270,
+   "fps": 30,
+   "tbr": 256.0,
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  },
+  {
+   "format_id": "http-256",
+   "ext": "mp4",
+   "protocol": "https",
+   "url": "https://media.example.invalid/scrubbed/http-256",
+   "width": 480,
+   "height": 270,
+   "tbr": 256.0,
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  },
+  {
+   "format_id": "hls-832",
+   "ext": "mp4",
+   "protocol": "m3u8_native",
+   "url": "https://media.example.invalid/scrubbed/hls-832",
+   "vcodec": "avc1.4D401F",
+   "acodec": "none",
+   "width": 640,
+   "height": 360,
+   "fps": 30,
+   "tbr": 832.0,
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  },
+  {
+   "format_id": "http-832",
+   "ext": "mp4",
+   "protocol": "https",
+   "url": "https://media.example.invalid/scrubbed/http-832",
+   "width": 640,
+   "height": 360,
+   "tbr": 832.0,
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  },
+  {
+   "format_id": "hls-2176",
+   "ext": "mp4",
+   "protocol": "m3u8_native",
+   "url": "https://media.example.invalid/scrubbed/hls-2176",
+   "vcodec": "avc1.640020",
+   "acodec": "none",
+   "width": 1280,
+   "height": 720,
+   "fps": 30,
+   "tbr": 2176.0,
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  },
+  {
+   "format_id": "http-2176",
+   "ext": "mp4",
+   "protocol": "https",
+   "url": "https://media.example.invalid/scrubbed/http-2176",
+   "width": 1280,
+   "height": 720,
+   "tbr": 2176.0,
+   "http_headers": {
+    "User-Agent": "Mozilla/5.0 (scrubbed)",
+    "Accept": "*/*"
+   }
+  }
+ ]
+}

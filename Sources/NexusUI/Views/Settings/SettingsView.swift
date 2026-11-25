@@ -3,7 +3,7 @@ import NexusCore
 
 /// Tabs of the Settings window.
 enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
-    case general, downloads, network, bittorrent, browser, privacy, advanced
+    case general, downloads, network, bittorrent, browser, siteVideo, privacy, advanced
     var id: String { rawValue }
 
     var title: String {
@@ -13,6 +13,7 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .network: return "Network"
         case .bittorrent: return "BitTorrent"
         case .browser: return "Browser"
+        case .siteVideo: return "Site Video"
         case .privacy: return "Privacy"
         case .advanced: return "Advanced"
         }
@@ -25,6 +26,7 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .network: return "network"
         case .bittorrent: return "point.3.connected.trianglepath.dotted"
         case .browser: return "puzzlepiece.extension"
+        case .siteVideo: return "play.rectangle"
         case .privacy: return "hand.raised"
         case .advanced: return "slider.horizontal.3"
         }
@@ -77,6 +79,7 @@ struct SettingsTabContent: View {
         case .network: NetworkSettingsTab(vm: vm)
         case .bittorrent: TorrentSettingsTab(vm: vm)
         case .browser: BrowserSettingsTab(vm: vm)
+        case .siteVideo: SiteVideoSettingsTab(vm: vm)
         case .privacy: PrivacySettingsTab(vm: vm)
         case .advanced: AdvancedSettingsTab(vm: vm)
         }

@@ -36,7 +36,7 @@ struct SchemaTests {
         #expect(try await GRDBDownloadRepository(database: second).fetch(id: item.id) == item)
         #expect(try await GRDBDownloadRepository(database: third).fetchAll().count == 1)
         let rows = try second.rawRead { try Row.fetchAll($0, sql: "SELECT identifier, applied_at FROM schema_migrations") }
-        #expect(rows.count == 1)
+        #expect(rows.count == 2) // v1_initial + v2_site_kind, each recorded once
         #expect(try rows.first?.value("identifier") as String? == "v1_initial")
         #expect(try second.rawRead { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM download_queue") } == 1)
         #expect(try second.rawRead { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM download_categories") } == 6)

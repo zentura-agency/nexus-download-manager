@@ -161,6 +161,7 @@ struct MediaSheet: View {
         case .dash: return "DASH"
         case .directVideo: return "Video"
         case .directAudio: return "Audio"
+        case .sitePage: return "Site Video"
         }
     }
 
@@ -188,29 +189,52 @@ struct MediaSheet: View {
             }
         } footer: {
             Button("Reload Qualities") { Task { await vm.load() } }
-                .disabled(vm.state == .loading)
+                .disabled(vm.state == .loading || vm.state == .installing || vm.state == .needsInstall)
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
                 .keyboardShortcut(.cancelAction)
-            Button("Download") {
-                Task { if await vm.download() { dismiss() } }
+            if vm.state == .needsInstall {
+                Button("Install and Continue") { Task { await vm.installSiteTools() } }
+                    .keyboardShortcut(.defaultAction)
+            } else {
+                Button("Download") {
+                    Task { if await vm.download() { dismiss() } }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canDownload || vm.isSubmitting)
             }
-            .keyboardShortcut(.defaultAction)
-            .disabled(vm.selectedVariant == nil || vm.isSubmitting)
         }
         .task { await vm.load() }
+    }
+
+    private var canDownload: Bool {
+        if vm.siteInfo != nil { return vm.selectedSiteRow != nil }
+        return vm.selectedVariant != nil
     }
 
     @ViewBuilder
     private var content: some View {
         switch vm.state {
         case .loading:
-            LoadingStateView(message: "Inspecting media…")
+            LoadingStateView(message: vm.candidate.kind == .sitePage ? "Reading the video page…" : "Inspecting media…")
+        case .needsInstall:
+            SiteInstallNotice()
+        case .installing:
+            LoadingStateView(message: "Downloading and checking yt-dlp, Deno and ffmpeg…")
+        case .site(let info):
+            SiteQualityPicker(vm: vm, info: info)
         case .protected:
             EmptyStateView("Protected Media", systemImage: "lock.shield", message: MediaSheetViewModel.protectedMessage)
         case .failed(let message):
             let friendly = Self.friendlyFailure(message)
-            EmptyStateView(friendly.title, systemImage: friendly.icon, message: friendly.message)
+            if vm.canRetryWithSession {
+                EmptyStateView(friendly.title, systemImage: friendly.icon, message: friendly.message,
+                               actionTitle: "Retry Using My Browser Session") {
+                    Task { await vm.loadSite(useSession: true) }
+                }
+            } else {
+                EmptyStateView(friendly.title, systemImage: friendly.icon, message: friendly.message)
+            }
         case .loaded(let variants) where variants.isEmpty:
             EmptyStateView("No Renditions", systemImage: "film", message: "No downloadable renditions were found.")
         case .loaded(let variants):
@@ -241,6 +265,75 @@ struct MediaSheet: View {
                     .width(70)
 
             }
+            }
+        }
+    }
+}
+
+
+/// First-use notice for site videos: what is installed, from where, and the terms (spec section 3).
+struct SiteInstallNotice: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                Label("Install site video support", systemImage: "square.and.arrow.down.on.square")
+                    .font(Typography.sectionTitle)
+                Text(MediaSheetViewModel.siteNotice)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(MediaSheetViewModel.siteTermsNotice)
+                    .font(Typography.caption)
+                    .foregroundStyle(Palette.dialogSecondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Video | Audio choice and the list of qualities read by the site engine.
+struct SiteQualityPicker: View {
+    @Bindable var vm: MediaSheetViewModel
+    let info: SiteMediaInfo
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            HStack {
+                Picker("Download", selection: Binding(get: { vm.siteMode }, set: { vm.setSiteMode($0) })) {
+                    Text("Video").tag(SiteFormatRow.Mode.video)
+                    Text("Audio only").tag(SiteFormatRow.Mode.audio)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 220)
+                Spacer()
+                Text(info.site.displayName).font(Typography.caption).foregroundStyle(Palette.dialogSecondaryText)
+            }
+            ForEach(info.notices, id: \.self) { notice in
+                Label(notice, systemImage: "info.circle")
+                    .font(Typography.caption)
+                    .foregroundStyle(Palette.dialogSecondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if vm.siteRows.isEmpty {
+                EmptyStateView("Nothing to Download", systemImage: "film",
+                               message: vm.siteMode == .video ? "This page has no downloadable video." : "This page has no downloadable audio.")
+            } else {
+                List(vm.siteRows, selection: Binding(get: { vm.selectedSiteRowID }, set: { id in
+                    if let id, vm.siteRows.first(where: { $0.id == id })?.isAvailable == true { vm.selectedSiteRowID = id }
+                })) { row in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.label)
+                            Text(row.isAvailable ? row.detail : (row.unavailableReason ?? row.detail))
+                                .font(Typography.caption)
+                                .foregroundStyle(Palette.dialogSecondaryText)
+                        }
+                        Spacer()
+                        Text(Formatting.bytes(row.sizeBytes)).font(Typography.numeric)
+                    }
+                    .opacity(row.isAvailable ? 1 : 0.45)
+                    .tag(row.id)
+                }
             }
         }
     }
