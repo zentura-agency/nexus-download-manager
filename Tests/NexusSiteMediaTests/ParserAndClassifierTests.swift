@@ -109,6 +109,8 @@ struct StderrClassifierTests {
             ("ERROR: [youtube] abc: Only images are available for download. use --list-formats to see them", .noFormats),
             ("ERROR: [youtube] abc: This live event will begin in 3 hours.", .live),
             ("ERROR: [youtube] abc: Unable to download API page: <urlopen error [Errno 60] Operation timed out>", .network),
+            ("ERROR: [dailymotion] x2iuewm: Not found.", .unavailable),
+            ("ERROR: [youtube] aaaaaaaaaaa: Video unavailable. This video is unavailable", .unavailable),
             ("ERROR: something nobody has seen before", .unknown),
         ]
         for (stderr, expected) in cases {

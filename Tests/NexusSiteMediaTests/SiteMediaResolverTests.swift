@@ -45,7 +45,7 @@ struct SiteMediaResolverTests {
         #expect(runs.count == 2)
         #expect(!runs[0].contains("--cookies"))
         #expect(runs[1].contains("--cookies"))
-        #expect(runs[1][runs[1].firstIndex(of: "--user-agent")! + 1] == "UA")
+        #expect(runs[1][runs[1].firstIndex(of: "--add-headers")! + 1] == "User-Agent:UA")
 
         // Without opted-in cookies the sign-in error is final.
         let engine2 = try FakeEngine()

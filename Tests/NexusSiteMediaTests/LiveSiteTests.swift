@@ -10,7 +10,12 @@ import NexusMedia
 /// the user's Nexus data, settings, browser or cookies. Results are printed as `LIVE|…` lines.
 enum Live {
     static let enabled = ProcessInfo.processInfo.environment["NEXUS_LIVE_TESTS"] == "1"
-    static let root = URL(fileURLWithPath: "/tmp/nexus-live-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+    /// Throwaway folder; `NEXUS_LIVE_ROOT` reuses one across runs (fewer GitHub requests), and
+    /// `NEXUS_LIVE_CLEANUP=1` deletes it at the end.
+    static let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["NEXUS_LIVE_ROOT"]
+                            ?? "/tmp/nexus-live-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+    static let cleanupAtEnd = ProcessInfo.processInfo.environment["NEXUS_LIVE_ROOT"] == nil
+        || ProcessInfo.processInfo.environment["NEXUS_LIVE_CLEANUP"] == "1"
     static let paths = AppPaths(root: root)
 
     static func log(_ parts: Any...) {
@@ -94,7 +99,8 @@ struct LiveSiteTests {
         ("YouTube", "https://www.youtube.com/watch?v=jNQXAC9IVRw"),
         ("Dailymotion", "https://www.dailymotion.com/video/x5kesuj"),
         ("Facebook", "https://www.facebook.com/cnn/videos/10155529876156509/"),
-        ("Instagram", "https://www.instagram.com/p/BQ0eAlwhDrw/"),
+        ("Instagram", "https://www.instagram.com/reel/CDUMkliABpa/"),
+        ("Instagram (silent)", "https://www.instagram.com/p/BQ0eAlwhDrw/"),
         ("X", "https://x.com/CTVJLaidlaw/status/1600649710662213632"),
     ]
 
@@ -139,7 +145,7 @@ struct LiveSiteTests {
         #expect(!available.isEmpty, "\(site) has downloadable video")
         // Smallest video at or under 480p (keeps the test light), else the smallest offered.
         guard let row = available.filter({ ($0.height ?? 9999) <= 480 }).first ?? available.last else { return }
-        let out = Live.paths.root.appendingPathComponent("Downloads/\(site)-video.mp4")
+        let out = Live.paths.root.appendingPathComponent("Downloads/\(site.replacingOccurrences(of: " ", with: "_"))-video.\(row.variant.outputExtension)")
         try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
         let work = Live.paths.temporaryDirectory.appendingPathComponent("media-\(UUID().uuidString)", isDirectory: true)
         let last = LockedProgress()
@@ -153,11 +159,13 @@ struct LiveSiteTests {
         #expect(result.video != nil)
         #expect(result.duration > 0)
         #expect(result.size > 0)
+        if site.contains("silent") { #expect(result.audio == nil && row.detail.contains("no sound")) }
     }
 
-    @Test("3. Audio: M4A as is and MP3 through ffmpeg (YouTube, X, Facebook)",
+    @Test("3. Audio: M4A and MP3 (through ffmpeg) on every site",
           arguments: ["https://www.youtube.com/watch?v=jNQXAC9IVRw", "https://x.com/CTVJLaidlaw/status/1600649710662213632",
-                      "https://www.facebook.com/cnn/videos/10155529876156509/"])
+                      "https://www.facebook.com/cnn/videos/10155529876156509/", "https://www.dailymotion.com/video/x5kesuj",
+                      "https://www.instagram.com/reel/CDUMkliABpa/"])
     func audio(_ url: String) async throws {
         let site = Self.samples.first { $0.url == url }!.site
         let info = try await Live.resolver.resolve(pageURL: URL(string: url)!, cookieHeader: nil, userAgent: nil)
@@ -305,7 +313,9 @@ struct LiveSiteTests {
     @Test("7. Clean up the throwaway folder")
     func cleanup() throws {
         let left = Live.runningEngineArgs()
-        Live.log("cleanup", "engine-processes-left=\(left.count)")
+        Live.log("cleanup", "engine-processes-left=\(left.count)", "delete=\(Live.cleanupAtEnd)")
+        #expect(left.isEmpty)
+        guard Live.cleanupAtEnd else { return }
         try FileManager.default.removeItem(at: Live.root)
         #expect(!FileManager.default.fileExists(atPath: Live.root.path))
     }

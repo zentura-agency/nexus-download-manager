@@ -238,6 +238,20 @@ public enum SiteFormatPlanner {
             let options = atHeight.flatMap { options(for: $0, audios: audios, ctx) }
             if let row = makeVideoRow(options, height: height, ctx) { rows.append(row) }
         }
+        // Complete files (video and audio) whose resolution the site doesn't report, next to formats
+        // that do (Facebook's "sd"/"hd" progressive MP4s, seen live): one row each, best first. They
+        // need no ffmpeg, so they keep the page downloadable without it.
+        let unsized = videos.filter { $0.displayHeight == nil && $0.isMuxed }.sorted { $0.order > $1.order }
+        for v in unsized {
+            guard var row = makeVideoRow(options(for: v, audios: audios, ctx), height: nil, ctx) else { continue }
+            let id = v.id.filter { $0.isLetter || $0.isNumber || $0 == "-" }
+            let name = (1...3).contains(id.count) && id.allSatisfy(\.isLetter) ? id.uppercased() + " (single file)" : "Single file"
+            row.id = "v-file-\(id.isEmpty ? String(rows.count) : id)"
+            row.variant.id = row.id
+            row.label = name
+            row.variant.label = name
+            rows.append(row)
+        }
         return rows
     }
 
@@ -256,7 +270,14 @@ public enum SiteFormatPlanner {
                                 rank: v.isCompatibleVideo ? (ffmpeg ? 1 : 0) : 4)]
         }
         // Video-only: pair with the best matching audio.
-        guard let audio = bestAudio(for: v, audios: audios, ffmpeg: ffmpeg) else { return [] }
+        guard let audio = bestAudio(for: v, audios: audios, ffmpeg: ffmpeg) else {
+            // The page has no sound at all (silent clips, e.g. Instagram posts, seen live): offer the
+            // video as it is instead of nothing. HLS without ffmpeg stays a .ts file.
+            guard audios.isEmpty else { return [] }
+            let ts = v.isHLS && !ffmpeg
+            return [VideoOption(video: v, audio: nil, mux: .none, merge: nil, ext: ts ? "ts" : (v.ext == "ts" ? "mp4" : v.ext),
+                                isTS: ts, needsFFmpeg: false, rank: v.isCompatibleVideo ? 6 : 7)]
+        }
         if ffmpeg {
             let merge = mergeFormat(video: v, audio: audio)
             return [VideoOption(video: v, audio: audio, mux: .ffmpeg, merge: merge, ext: merge, isTS: false,
@@ -339,6 +360,7 @@ public enum SiteFormatPlanner {
         let label = height.map { "\($0)p" } ?? "Best available"
         var detail = "\(containerName(best.isTS ? "ts" : best.ext)) · \(codecName(v.video))"
         if let fps = v.format.fps, fps > 30.5 { detail += " · \(Int(fps.rounded())) fps" }
+        if best.audio == nil, !v.hasAudio { detail += " · no sound" }
         let codecs = [v.format.vcodec, best.audio?.format.acodec ?? (v.isMuxed ? v.format.acodec : nil)]
             .compactMap { $0 }.filter { $0 != "none" }.joined(separator: ",")
         let variant = MediaVariant(

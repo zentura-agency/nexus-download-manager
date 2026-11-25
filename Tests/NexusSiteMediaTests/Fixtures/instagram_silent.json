@@ -1,0 +1,61 @@
+{
+ "_type": "video",
+ "id": "BQ0dSaohpPW",
+ "title": "Silent clip",
+ "extractor_key": "Instagram",
+ "duration": null,
+ "formats": [
+  {
+   "format_id": "0",
+   "ext": "mp4",
+   "vcodec": null,
+   "acodec": "none",
+   "height": null,
+   "width": null,
+   "protocol": "https",
+   "format_note": null,
+   "filesize": null,
+   "tbr": null,
+   "url": "https://scontent.example/v.mp4"
+  },
+  {
+   "format_id": "1",
+   "ext": "mp4",
+   "vcodec": null,
+   "acodec": "none",
+   "height": null,
+   "width": null,
+   "protocol": "https",
+   "format_note": null,
+   "filesize": null,
+   "tbr": null,
+   "url": "https://scontent.example/v.mp4"
+  },
+  {
+   "format_id": "2",
+   "ext": "mp4",
+   "vcodec": null,
+   "acodec": "none",
+   "height": null,
+   "width": null,
+   "protocol": "https",
+   "format_note": null,
+   "filesize": null,
+   "tbr": null,
+   "url": "https://scontent.example/v.mp4"
+  },
+  {
+   "format_id": "dash-975165557122390v",
+   "ext": "mp4",
+   "vcodec": "avc1.4d401e",
+   "acodec": "none",
+   "height": 640,
+   "width": 640,
+   "protocol": "https",
+   "format_note": "DASH video",
+   "filesize": null,
+   "tbr": 79.426,
+   "url": "https://scontent.example/v.mp4"
+  }
+ ]
+}

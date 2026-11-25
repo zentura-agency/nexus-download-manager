@@ -90,7 +90,7 @@ public enum YtDlpArgumentBuilder {
         var args = [
             "--ignore-config", "--no-plugin-dirs", "--no-exec", "--no-batch-file", "--no-cookies-from-browser",
             "--cache-dir", toolchain.ytDlpCacheDirectory.path,
-            "--encoding", "utf-8", "--no-color", "--newline",
+            "--encoding", "utf-8", "--color", "never", "--newline",
         ]
         switch toolchain.jsRuntime {
         case .deno(let url)?: args += ["--js-runtimes", "deno:" + url.path]
@@ -107,7 +107,8 @@ public enum YtDlpArgumentBuilder {
             args += ["--cookies", cookieFile.path]
             if let userAgent {
                 try checkValue(userAgent, maxLength: 512, what: "user agent")
-                args += ["--user-agent", userAgent]
+                // `--user-agent` is a deprecated alias in current yt-dlp (not in --help); use the header form.
+                args += ["--add-headers", "User-Agent:" + userAgent]
             }
         }
         if let refusal = options.proxyRefusal {
@@ -181,7 +182,7 @@ public enum YtDlpArgumentBuilder {
 
     /// `--version`, `--help` and `--list-impersonate-targets` for the install-time check.
     public static func capabilityArguments(_ query: String) -> [String] {
-        ["--ignore-config", "--no-plugin-dirs", "--no-color", "--encoding", "utf-8", query]
+        ["--ignore-config", "--no-plugin-dirs", "--color", "never", "--encoding", "utf-8", query]
     }
 
     // MARK: Denylist
@@ -212,6 +213,14 @@ public enum YtDlpArgumentBuilder {
         }
         for argument in argv[..<separator] where isDenied(argument) {
             throw NexusError.siteMedia(.internalError, "Internal error: unsafe site engine arguments.")
+        }
+        // The only header Nexus passes on the command line is the browser's User-Agent; cookies and
+        // other secrets never go in argv (visible to `ps`).
+        for (i, argument) in argv[..<separator].enumerated() where argument == "--add-headers" {
+            let value = i + 1 < separator ? argv[i + 1] : ""
+            guard value.lowercased().hasPrefix("user-agent:") else {
+                throw NexusError.siteMedia(.internalError, "Internal error: unsafe site engine arguments.")
+            }
         }
     }
 

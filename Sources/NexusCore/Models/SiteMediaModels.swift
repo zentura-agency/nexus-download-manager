@@ -42,6 +42,8 @@ public enum SiteFailureKind: String, Codable, Sendable, Hashable, CaseIterable {
     case siteChanged, botCheck, loginRequired, noAccess, drm, geo, unsupported, forbidden, rateLimited
     case needsFFmpeg, needsJSRuntime, noFormats, live, network, internalError, engineMissing
     case outputRejected, unknown
+    /// Removed, deleted, private-and-hidden or never existed ("Video unavailable", "Not found").
+    case unavailable
 }
 
 /// One choice in the site quality picker.

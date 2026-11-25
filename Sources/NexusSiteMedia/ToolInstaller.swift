@@ -362,14 +362,26 @@ public actor ToolInstaller: SiteToolStatusProviding, SiteToolchainProviding, Sit
     public func installFFmpeg() async throws -> ToolInstallOutcome {
         let base = policy.ffmpegBaseURL.appendingPathComponent("redirect/latest/macos/arm64/release")
         var archives: [(URL, [String])] = []
+        var builds = Set<String>()
         for name in ["ffmpeg", "ffprobe"] {
-            let zipURL = base.appendingPathComponent("\(name).zip")
-            let shaURL = base.appendingPathComponent("\(name).zip.sha256")
+            // The "latest" link redirects to one build (…/download/macos/arm64/<build>/<name>.zip); the
+            // checksum only exists next to that file. Pin the build first so file and checksum match.
+            let zipURL = try await fetcher.finalURL(for: base.appendingPathComponent("\(name).zip"))
+            guard zipURL.lastPathComponent == "\(name).zip" else {
+                throw NexusError.siteMedia(.engineMissing, "The \(name) download address looks wrong.")
+            }
+            builds.insert(zipURL.deletingLastPathComponent().path)
+            guard let shaURL = URL(string: zipURL.absoluteString + ".sha256") else {
+                throw NexusError.siteMedia(.engineMissing, "The \(name) checksum address looks wrong.")
+            }
             let text = String(decoding: try await fetcher.data(from: shaURL, maxBytes: 64 << 10), as: UTF8.self)
             guard let digest = ToolVerifier.digestFromChecksumFile(text) else {
                 throw NexusError.siteMedia(.engineMissing, "The \(name) checksum file is unreadable.")
             }
             archives.append((zipURL, [digest]))
+        }
+        guard builds.count == 1 else {
+            throw NexusError.siteMedia(.engineMissing, "ffmpeg and ffprobe came from different builds; try again in a moment.")
         }
         let version = "sha-" + archives[0].1[0].prefix(12)
         let state = loadState()
@@ -411,9 +423,26 @@ public actor ToolInstaller: SiteToolStatusProviding, SiteToolchainProviding, Sit
 
     // MARK: Shared install pipeline
 
-    private func latestRelease(_ repo: String) async throws -> GitHubRelease {
+    func latestRelease(_ repo: String) async throws -> GitHubRelease {
         let api = policy.apiBaseURL.appendingPathComponent("repos/\(repo)/releases/latest")
-        let data = try await fetcher.data(from: api, maxBytes: 4 << 20)
+        // Conditional request: an unchanged release answers 304, which doesn't use up GitHub's
+        // 60-requests-per-hour limit for this network (found in live testing). The cached answer is
+        // only reused after GitHub itself said it is still current.
+        let cacheFile = toolsRoot.appendingPathComponent(".release-\(repo.replacingOccurrences(of: "/", with: "_")).json")
+        struct Cached: Codable { var etag: String; var body: Data }
+        let cached = (try? Data(contentsOf: cacheFile)).flatMap { try? JSONDecoder().decode(Cached.self, from: $0) }
+        let answer = try await fetcher.conditionalData(from: api, etag: cached?.etag, maxBytes: 4 << 20)
+        let data: Data
+        if let fresh = answer.data {
+            data = fresh
+            if let etag = answer.etag, !etag.isEmpty, let encoded = try? JSONEncoder().encode(Cached(etag: etag, body: fresh)) {
+                try? encoded.write(to: cacheFile, options: .atomic)
+            }
+        } else if let cached {
+            data = cached.body
+        } else {
+            throw NexusError.siteMedia(.engineMissing, "The release information couldn't be read.")
+        }
         do {
             let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
             guard release.draft != true else { throw NexusError.siteMedia(.engineMissing, "The release is a draft.") }

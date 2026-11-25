@@ -91,7 +91,7 @@ struct SiteMediaDownloadHandlerTests {
         #expect(engine.records("cookies-mode").first?.hasPrefix("-rw-------") == true)
         let argv = try #require(engine.argvRuns().first)
         #expect(argv[argv.firstIndex(of: "--cookies")! + 1] == d.work.appendingPathComponent("c/cookies.txt").path)
-        #expect(argv[argv.firstIndex(of: "--user-agent")! + 1] == "Mozilla/5.0 (Test)")
+        #expect(argv[argv.firstIndex(of: "--add-headers")! + 1] == "User-Agent:Mozilla/5.0 (Test)")
         #expect(!argv.contains { $0.contains("topsecret") })
         #expect(!FileManager.default.fileExists(atPath: d.work.appendingPathComponent("c/cookies.txt").path))
     }
