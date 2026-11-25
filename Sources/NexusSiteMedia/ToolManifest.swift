@@ -143,9 +143,11 @@ public final class URLSessionToolFetcher: NSObject, ToolFetching, URLSessionTask
     }
 
     public func finalURL(for url: URL) async throws -> URL {
-        var head = try request(url)
-        head.httpMethod = "HEAD"
-        let (_, response) = try await session.data(for: head, delegate: self)
+        // A one-byte GET, not HEAD: ffmpeg.martin-riedl.de's "latest" redirect answers HEAD with 404
+        // for many User-Agents (seen live), but always redirects GET requests.
+        var probe = try request(url)
+        probe.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        let (_, response) = try await session.data(for: probe, delegate: self)
         try Self.checkStatus(response)
         guard let final = response.url else { throw NexusError.network("no final address", retryable: true) }
         try policy.check(final)
