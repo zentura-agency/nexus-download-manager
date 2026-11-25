@@ -35,6 +35,11 @@ public enum StderrClassifier {
         (.needsFFmpeg, ["ffmpeg is not installed", "ffprobe and ffmpeg not found", "ffmpeg not found"]),
         (.needsJSRuntime, ["without a js runtime", "no supported javascript runtime"]),
         (.noFormats, ["only images are available", "requested format is not available", "no video formats found"]),
+        // Seen live: Dailymotion "x2iuewm: Not found.", YouTube "This video is unavailable".
+        (.unavailable, ["video unavailable", "this video is unavailable", "this video has been removed",
+                        "has been removed", "no longer available", "video has been deleted", ": not found",
+                        "http error 404", "this post is unavailable", "this page isn't available",
+                        "sent an empty media response"]),
         (.unsupported, ["unsupported url"]),
         (.forbidden, ["http error 403"]),
         (.rateLimited, ["http error 429", "too many requests"]),
@@ -95,6 +100,7 @@ public enum StderrClassifier {
         case .engineMissing: return "Site video support isn't installed. Install it in Settings."
         case .outputRejected: return "The site engine wrote a file outside its folder; it was not used."
         case .unknown: return "The site engine stopped with an error."
+        case .unavailable: return "This video isn't available. It may have been removed or made private, or the link is wrong."
         }
     }
 

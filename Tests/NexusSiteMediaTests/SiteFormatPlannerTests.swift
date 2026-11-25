@@ -143,7 +143,14 @@ struct SiteFormatPlannerTests {
     func facebook() throws {
         let info = try plan("facebook.json", site: .facebook, Self.compatible,
                             page: "https://www.facebook.com/reel/1153342359184467")
-        #expect(info.videoRows.map(\.label) == ["720p", "540p"])
+        // Live finding: the "sd"/"hd" complete files report no resolution; they get their own rows
+        // (they need no ffmpeg), after the numbered ones.
+        #expect(info.videoRows.map(\.label) == ["720p", "540p", "HD (single file)", "SD (single file)"])
+        let hd = try #require(info.videoRows.first { $0.label == "HD (single file)" })
+        #expect(hd.isAvailable)
+        #expect(hd.variant.mux == SiteMuxMode.none)
+        #expect(hd.variant.formatSelector?.hasPrefix("hd/") == true)
+        #expect(Set(info.videoRows.map(\.id)).count == info.videoRows.count, "row ids are unique")
         let p720 = try #require(row(info, "720p"))
         #expect(p720.variant.mux == .avfoundation)
         #expect(p720.variant.formatSelector == "1153342359184467v-720/bv[height<=1280][ext=mp4][vcodec^=avc1],1153342359184467a/ba[ext=m4a]")
@@ -223,6 +230,23 @@ struct SiteFormatPlannerTests {
         #expect(throws: NexusError.self) {
             _ = try SiteFormatPlanner.plan(json: Data(#"{"formats":[{"format_id":"x","ext":"mp4","protocol":"sabr","vcodec":"avc1","acodec":"mp4a","height":720}]}"#.utf8),
                                            pageURL: page, site: .youtube, capabilities: Self.withFFmpeg)
+        }
+    }
+}
+
+@Suite("Planner: silent videos (live finding)")
+struct SilentVideoPlannerTests {
+    @Test func silentClipsAreOfferedWithoutSound() throws {
+        let data = try Fixture.data("instagram_silent.json")
+        for hasFFmpeg in [true, false] {
+            let info = try SiteFormatPlanner.plan(json: data, pageURL: URL(string: "https://www.instagram.com/p/BQ0eAlwhDrw/")!,
+                                                  site: .instagram,
+                                                  capabilities: SitePlannerCapabilities(hasFFmpeg: hasFFmpeg, preferCompatibleMP4: true,
+                                                                                        hasJSRuntime: true))
+            let available = info.videoRows.filter(\.isAvailable)
+            #expect(!available.isEmpty, "ffmpeg: \(hasFFmpeg)")
+            #expect(available.allSatisfy { $0.detail.contains("no sound") })
+            #expect(available.allSatisfy { $0.variant.mux == SiteMuxMode.none && $0.variant.audioFormatID == nil })
         }
     }
 }

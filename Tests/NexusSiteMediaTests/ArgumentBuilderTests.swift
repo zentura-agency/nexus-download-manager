@@ -30,7 +30,7 @@ struct ArgumentBuilderTests {
         #expect(args.suffix(3) == ["-J", "--", "https://www.youtube.com/watch?v=BaW_jenozKc"])
         #expect(args.contains("--cache-dir"))
         #expect(args[args.firstIndex(of: "--cache-dir")! + 1] == runtime.appendingPathComponent("cache/yt-dlp").path)
-        for flag in ["--encoding", "--no-color", "--newline", "--no-playlist", "--socket-timeout", "--retries",
+        for flag in ["--encoding", "--color", "--newline", "--no-playlist", "--socket-timeout", "--retries",
                      "--fragment-retries", "--abort-on-unavailable-fragments", "--no-mtime"] {
             #expect(args.contains(flag), "missing \(flag)")
         }
@@ -81,12 +81,12 @@ struct ArgumentBuilderTests {
             pageURL: page, selection: selection(), workDirectory: work, toolchain: toolchain(),
             cookieFile: cookieFile, userAgent: "Mozilla/5.0 (Macintosh)")
         #expect(args[args.firstIndex(of: "--cookies")! + 1] == cookieFile.path)
-        #expect(args[args.firstIndex(of: "--user-agent")! + 1] == "Mozilla/5.0 (Macintosh)")
+        #expect(args[args.firstIndex(of: "--add-headers")! + 1] == "User-Agent:Mozilla/5.0 (Macintosh)")
         #expect(!args.contains { $0.contains("SID=") || $0.lowercased().hasPrefix("cookie:") })
         #expect(!args.contains("--add-header"))
         // A User-Agent alone (no cookies) is not passed.
         let noCookies = try YtDlpArgumentBuilder.resolveArguments(pageURL: page, toolchain: toolchain(), userAgent: "UA")
-        #expect(!noCookies.contains("--user-agent"))
+        #expect(!noCookies.contains("--add-headers"))
     }
 
     @Test("Unsupported, lookalike or option-like URLs are rejected before anything runs")
@@ -203,7 +203,7 @@ struct ArgumentBuilderTests {
     func requiredFlags() {
         let flags = YtDlpArgumentBuilder.requiredHelpFlags
         for flag in ["--ignore-config", "--no-plugin-dirs", "--js-runtimes", "--no-js-runtimes", "--ffmpeg-location",
-                     "--cookies", "--user-agent", "--proxy", "--limit-rate", "--merge-output-format", "--audio-format",
+                     "--cookies", "--add-headers", "--proxy", "--limit-rate", "--merge-output-format", "--audio-format",
                      "--progress-template", "--print", "--no-simulate", "--playlist-items", "--progress-delta"] {
             #expect(flags.contains(flag), "missing \(flag)")
         }

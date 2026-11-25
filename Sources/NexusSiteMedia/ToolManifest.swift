@@ -42,6 +42,19 @@ public protocol ToolFetching: Sendable {
     func data(from url: URL, maxBytes: Int) async throws -> Data
     /// Downloads to `destination` (replaced).
     func download(from url: URL, to destination: URL, maxBytes: Int64) async throws
+    /// Where `url` ends up after redirects (each hop checked against the policy). Used to pin a
+    /// "latest" link to one concrete build before fetching its file and checksum.
+    func finalURL(for url: URL) async throws -> URL
+    /// Like `data(from:)`, but sends `If-None-Match: etag`. Returns nil data when the server says
+    /// "not modified" (304). GitHub doesn't count 304 answers against its hourly request limit.
+    func conditionalData(from url: URL, etag: String?, maxBytes: Int) async throws -> (data: Data?, etag: String?)
+}
+
+extension ToolFetching {
+    public func finalURL(for url: URL) async throws -> URL { url }
+    public func conditionalData(from url: URL, etag: String?, maxBytes: Int) async throws -> (data: Data?, etag: String?) {
+        (try await data(from: url, maxBytes: maxBytes), nil)
+    }
 }
 
 /// `URLSession` fetcher: ephemeral, no cookies or cache, every redirect checked against the policy.
@@ -116,6 +129,27 @@ public final class URLSessionToolFetcher: NSObject, ToolFetching, URLSessionTask
         try Self.checkStatus(response)
         guard data.count <= maxBytes else { throw NexusError.siteMedia(.engineMissing, "A site tool download was too large.") }
         return data
+    }
+
+    public func conditionalData(from url: URL, etag: String?, maxBytes: Int) async throws -> (data: Data?, etag: String?) {
+        var request = try request(url)
+        if let etag, !etag.isEmpty { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        let (data, response) = try await session.data(for: request, delegate: self)
+        let http = response as? HTTPURLResponse
+        if http?.statusCode == 304 { return (nil, etag) }
+        try Self.checkStatus(response)
+        guard data.count <= maxBytes else { throw NexusError.siteMedia(.engineMissing, "A site tool download was too large.") }
+        return (data, http?.value(forHTTPHeaderField: "ETag"))
+    }
+
+    public func finalURL(for url: URL) async throws -> URL {
+        var head = try request(url)
+        head.httpMethod = "HEAD"
+        let (_, response) = try await session.data(for: head, delegate: self)
+        try Self.checkStatus(response)
+        guard let final = response.url else { throw NexusError.network("no final address", retryable: true) }
+        try policy.check(final)
+        return final
     }
 
     public func download(from url: URL, to destination: URL, maxBytes: Int64) async throws {

@@ -75,3 +75,52 @@ struct ToolRateLimitTests {
         #expect(URLSessionToolFetcher.rateLimitMessage(status: 404, remaining: "0", reset: nil, retryAfter: nil, now: now) == nil)
     }
 }
+
+
+@Suite("Engine arguments: current yt-dlp option names (found in live testing)")
+struct CurrentOptionNameTests {
+    @Test func usesCurrentNamesAndOnlyAUserAgentHeader() throws {
+        let flags = YtDlpArgumentBuilder.requiredHelpFlags
+        #expect(flags.contains("--color") && flags.contains("--add-headers"))
+        #expect(!flags.contains("--no-color") && !flags.contains("--user-agent"), "deprecated aliases are not in yt-dlp's --help")
+        #expect(throws: NexusError.self) {
+            try YtDlpArgumentBuilder.assertSafe(["--add-headers", "Cookie:SID=secret", "--", "https://www.youtube.com/watch?v=x"])
+        }
+        try YtDlpArgumentBuilder.assertSafe(["--add-headers", "User-Agent:UA", "--", "https://www.youtube.com/watch?v=x"])
+    }
+}
+
+/// Answers like GitHub: the full release once, then "304 not modified" when the ETag matches.
+final class ETagFetcher: ToolFetching, @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var fullAnswers = 0
+    private(set) var sentETags: [String?] = []
+    let body = Data(#"{"tag_name":"2026.11.23","immutable":true,"draft":false,"assets":[]}"#.utf8)
+    func data(from url: URL, maxBytes: Int) async throws -> Data { body }
+    func download(from url: URL, to destination: URL, maxBytes: Int64) async throws {}
+    func conditionalData(from url: URL, etag: String?, maxBytes: Int) async throws -> (data: Data?, etag: String?) {
+        lock.withLock {
+            sentETags.append(etag)
+            if etag == "\"e1\"" { return (nil, etag) }
+            fullAnswers += 1
+            return (body, "\"e1\"")
+        }
+    }
+}
+
+@Suite("Tool updates: conditional GitHub requests (live finding)")
+struct ConditionalReleaseTests {
+    @Test func unchangedReleasesAreNotDownloadedAgain() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("nxetag-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = AppPaths(root: root)
+        try paths.createDirectories()
+        let fetcher = ETagFetcher()
+        let installer = ToolInstaller(paths: paths, fetcher: fetcher)
+        let first = try await installer.latestRelease("yt-dlp/yt-dlp")
+        let second = try await installer.latestRelease("yt-dlp/yt-dlp")
+        #expect(first.tagName == "2026.11.23" && second.tagName == "2026.11.23")
+        #expect(fetcher.sentETags == [nil, "\"e1\""], "the second request is conditional")
+        #expect(fetcher.fullAnswers == 1, "the unchanged release was answered with 304")
+    }
+}
