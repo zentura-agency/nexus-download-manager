@@ -12,14 +12,17 @@ struct SiteMediaDownloadHandlerTests {
     static let page = URL(string: "https://www.youtube.com/watch?v=BaW_jenozKc")!
 
     func item(selector: String, mux: SiteMuxMode = .none, ext: String = "mp4", estimate: Int64? = nil,
-              audioID: String? = nil, userAgent: String? = "Mozilla/5.0 (Test)") -> DownloadItem {
-        let variant = MediaVariant(id: "v", kind: .sitePage, url: Self.page, estimatedSizeBytes: estimate,
-                                   outputExtension: ext, label: "1080p", pageURL: Self.page, formatSelector: selector,
+              audioID: String? = nil, userAgent: String? = "Mozilla/5.0 (Test)", page: URL? = nil) -> DownloadItem {
+        let page = page ?? Self.page
+        let variant = MediaVariant(id: "v", kind: .sitePage, url: page, estimatedSizeBytes: estimate,
+                                   outputExtension: ext, label: "1080p", pageURL: page, formatSelector: selector,
                                    audioFormatID: audioID, mux: mux)
         let json = String(decoding: try! JSONEncoder().encode(variant), as: UTF8.self)
-        return DownloadItem(kind: .site, source: .media, url: Self.page, fileName: "Video.\(ext)",
+        return DownloadItem(kind: .site, source: .media, url: page, fileName: "Video.\(ext)",
                             destinationDirectory: "/tmp", userAgent: userAgent, mediaVariantJSON: json)
     }
+
+    static let instagramPage = URL(string: "https://www.instagram.com/reel/Chunk8-jurw/")!
 
     func handler(_ engine: FakeEngine, muxer: SiteMuxFunction? = nil, updater: (any SiteEngineUpdating)? = nil,
                  toolchain: SiteToolchain? = nil) -> SiteMediaDownloadHandler {
@@ -78,10 +81,12 @@ struct SiteMediaDownloadHandlerTests {
         let engine = try FakeEngine()
         try engine.prepareDownload([("18", "mp4", Data("x".utf8))])
         let d = try dirs(engine)
-        try await handler(engine).download(item: item(selector: "18"), headers: [], cookies: "SID=topsecret; HSID=x",
+        // Instagram: the session is used from the first run (YouTube starts without it; see below).
+        try await handler(engine).download(item: item(selector: "18", page: Self.instagramPage), headers: [],
+                                           cookies: "SID=topsecret; HSID=x",
                                            workingDirectory: d.work, outputURL: d.output) { _, _ in }
         let seen = try #require(engine.records("cookies-seen").first)
-        #expect(seen.contains(".youtube.com\tTRUE\t/\tTRUE\t"))
+        #expect(seen.contains(".instagram.com\tTRUE\t/\tTRUE\t"))
         #expect(seen.contains("SID\ttopsecret"))
         #expect(engine.records("cookies-mode").first?.hasPrefix("-rw-------") == true)
         let argv = try #require(engine.argvRuns().first)
@@ -89,6 +94,29 @@ struct SiteMediaDownloadHandlerTests {
         #expect(argv[argv.firstIndex(of: "--user-agent")! + 1] == "Mozilla/5.0 (Test)")
         #expect(!argv.contains { $0.contains("topsecret") })
         #expect(!FileManager.default.fileExists(atPath: d.work.appendingPathComponent("c/cookies.txt").path))
+    }
+
+    @Test("YouTube starts without the session; it is added only after a sign-in style error (yt-dlp #17812)")
+    func youtubeNoCookiesFirst() async throws {
+        let engine = try FakeEngine()
+        try engine.prepareDownload([("18", "mp4", Data("x".utf8))])
+        try engine.write("stderr-without-cookies.txt", "ERROR: [youtube] jNQXAC9IVRw: Sign in to confirm you're not a bot.\n")
+        let d = try dirs(engine)
+        try await handler(engine).download(item: item(selector: "18"), headers: [], cookies: "SID=s",
+                                           workingDirectory: d.work, outputURL: d.output) { _, _ in }
+        let runs = engine.argvRuns()
+        #expect(runs.count == 2)
+        #expect(!runs[0].contains("--cookies"), "first run without the session")
+        #expect(runs[1].contains("--cookies"), "then with it, after the bot check")
+    }
+
+    @Test("Speed limit: the lower of the global and the per-download limit")
+    func speedLimit() {
+        #expect(SiteMediaDownloadHandler.effectiveLimit(global: nil, item: nil) == nil)
+        #expect(SiteMediaDownloadHandler.effectiveLimit(global: 0, item: 0) == nil)
+        #expect(SiteMediaDownloadHandler.effectiveLimit(global: 500_000, item: nil) == 500_000)
+        #expect(SiteMediaDownloadHandler.effectiveLimit(global: 500_000, item: 100_000) == 100_000)
+        #expect(SiteMediaDownloadHandler.effectiveLimit(global: 0, item: 100_000) == 100_000)
     }
 
     @Test("Pause: SIGINT reaches the group, .part files stay, cookies are deleted; resume re-runs the same -o/-P")

@@ -39,7 +39,7 @@ extension MediaSheetViewModel {
     }
 
     nonisolated static func sessionHelps(_ kind: SiteFailureKind) -> Bool {
-        [.loginRequired, .botCheck, .noAccess, .rateLimited].contains(kind)
+        [.loginRequired, .botCheck, .noAccess].contains(kind)
     }
 
     /// Default row: the best video at or under the preferred height, or the preferred audio format.
@@ -131,7 +131,7 @@ extension MediaSheetViewModel {
     /// File name: "<clean title> [<height>p].<ext>"; audio has no resolution part.
     nonisolated static func siteFileName(title: String, row: SiteFormatRow) -> String {
         var variant = row.variant
-        if row.mode == .audio { variant.height = nil }
+        variant.height = row.mode == .audio ? nil : (row.height ?? variant.height)
         return fileName(title: title, variant: variant)
     }
 

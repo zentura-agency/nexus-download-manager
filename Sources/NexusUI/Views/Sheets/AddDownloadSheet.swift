@@ -101,17 +101,17 @@ struct AddDownloadSheet: View {
             guard await vm.submit(allowDuplicate: allowDuplicate) else { return }
             let site = vm.pendingSitePage
             let inPrompt = promptClose != nil
-            let cookies = vm.capturedCookies
-            let userAgent = vm.capturedUserAgent
             let model = self.model
             dismiss()
             guard let site else { return }
+            // No browser session here: cookies captured for this form belong to the original
+            // download (possibly another site or a private window), never to the typed video page.
             if inPrompt {
-                model.openSitePage(site.canonicalURL, cookieHeader: cookies, userAgent: userAgent, asPrompt: true)
+                model.openSitePage(site.canonicalURL, asPrompt: true)
             } else {
                 // Let this sheet finish closing before the quality picker opens in its place.
                 try? await Task.sleep(nanoseconds: 350_000_000)
-                model.openSitePage(site.canonicalURL, cookieHeader: cookies, userAgent: userAgent)
+                model.openSitePage(site.canonicalURL)
             }
         }
     }

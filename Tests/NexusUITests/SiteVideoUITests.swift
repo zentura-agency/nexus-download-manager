@@ -64,8 +64,8 @@ struct SiteVideoPickerHelperTests {
     }
 
     @Test func sessionIsOfferedOnlyForSignInStyleFailures() {
-        for kind in [SiteFailureKind.loginRequired, .botCheck, .noAccess, .rateLimited] { #expect(MediaSheetViewModel.sessionHelps(kind)) }
-        for kind in [SiteFailureKind.drm, .geo, .unsupported, .siteChanged, .network] { #expect(!MediaSheetViewModel.sessionHelps(kind)) }
+        for kind in [SiteFailureKind.loginRequired, .botCheck, .noAccess] { #expect(MediaSheetViewModel.sessionHelps(kind)) }
+        for kind in [SiteFailureKind.drm, .geo, .unsupported, .siteChanged, .network, .rateLimited] { #expect(!MediaSheetViewModel.sessionHelps(kind)) }
     }
 
     @Test func fileNamesCarryResolutionOnlyForVideo() {

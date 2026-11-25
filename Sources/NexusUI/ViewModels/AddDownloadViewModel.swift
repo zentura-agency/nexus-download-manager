@@ -169,7 +169,7 @@ final class AddDownloadViewModel {
     }
 
     /// User-Agent forwarded by the browser (servers sometimes require the browser's own).
-    var capturedUserAgent: String? {
+    private var capturedUserAgent: String? {
         capturedHeaders.first { $0.name.lowercased() == "user-agent" }?.value
     }
 
