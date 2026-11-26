@@ -176,8 +176,11 @@ archive_matches() {          # archive_matches ZIP APP
   local zip="$1" app="$2" dir inner
   dir="$(mktemp -d "$WORK/verify.XXXX")" || return 1
   /usr/bin/ditto -x -k "$zip" "$dir" 2>/dev/null || { rm -rf "$dir"; return 1; }
-  inner="$dir/$(basename "$app")"
-  if is_nexus "$inner" && same_content "$inner" "$app"; then rm -rf "$dir"; return 0; fi
+  # One top-level bundle; its folder name may differ from the app's (a backup named
+  # NexusDownloadManager-1.0.0-build81.app holds the same bundle as NexusDownloadManager.app).
+  inner="$(find "$dir" -mindepth 1 -maxdepth 1 -name '*.app' | head -1)"
+  if [ "$(find "$dir" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 1 ] && [ -n "$inner" ] \
+     && is_nexus "$inner" && same_content "$inner" "$app"; then rm -rf "$dir"; return 0; fi
   rm -rf "$dir"; return 1
 }
 
