@@ -25,12 +25,22 @@ final class FakeSiteTools: SiteToolStatusProviding, @unchecked Sendable {
     private let lock = NSLock()
     private var ready: Bool
     private(set) var installed: Set<SiteTool> = []
+    /// The first `rateLimitedAttempts` installs fail as GitHub's rate limit does.
+    var rateLimitedAttempts = 0
+    private(set) var attempts = 0
     init(ready: Bool) { self.ready = ready }
     func toolsStatus() async -> SiteToolsStatus {
         let ready = lock.withLock { self.ready }
         return SiteToolsStatus(tools: SiteTool.allCases.map { SiteToolStatus(tool: $0, isInstalled: ready, version: ready ? "1" : nil) })
     }
-    func install(_ tools: Set<SiteTool>) async throws { lock.withLock { installed = tools; ready = true } }
+    func install(_ tools: Set<SiteTool>) async throws {
+        let limited = lock.withLock { () -> Bool in
+            attempts += 1
+            return attempts <= rateLimitedAttempts
+        }
+        if limited { throw NexusError.siteMedia(.rateLimited, "GitHub is limiting requests from this network right now.") }
+        lock.withLock { installed = tools; ready = true }
+    }
     func checkForUpdates() async throws -> Bool { false }
     func rollback(_ tool: SiteTool) async throws {}
     func remove(_ tool: SiteTool) async throws {}
@@ -93,6 +103,42 @@ struct SiteVideoUITests {
         #expect(vm.siteInfo != nil)
         #expect(vm.selectedSiteRow?.id == "v1080")
         #expect(model.settings.siteVideo.noticeAcknowledged)
+    }
+
+    @Test("GitHub rate limit: the picker waits and retries the full, verified install, then continues")
+    func installWaitsForGitHub() async throws {
+        let tools = FakeSiteTools(ready: false)
+        tools.rateLimitedAttempts = 2
+        let env = TestEnvironment.make(siteMedia: FakeSiteResolver(info: SiteFixtures.info), siteTools: tools)
+        let model = await env.startedModel()
+        defer { model.stop() }
+        let vm = MediaSheetViewModel(model: model, candidate: MediaCandidate(url: SiteFixtures.page, kind: .sitePage))
+        vm.installRetryInterval = .milliseconds(50)
+        await vm.load()
+        vm.startInstall()
+        var sawWaiting = false
+        for _ in 0..<200 where vm.siteInfo == nil {
+            if vm.isWaitingForGitHub { sawWaiting = true }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(sawWaiting, "the user is told it is waiting for GitHub")
+        #expect(tools.attempts == 3)
+        #expect(vm.siteInfo != nil, "after the limit, the page is read as usual")
+
+        // Closing the pop-up stops the retries.
+        let stuck = FakeSiteTools(ready: false)
+        stuck.rateLimitedAttempts = 1000
+        let env2 = TestEnvironment.make(siteMedia: FakeSiteResolver(info: SiteFixtures.info), siteTools: stuck)
+        let model2 = await env2.startedModel()
+        defer { model2.stop() }
+        let vm2 = MediaSheetViewModel(model: model2, candidate: MediaCandidate(url: SiteFixtures.page, kind: .sitePage))
+        vm2.installRetryInterval = .milliseconds(20)
+        vm2.startInstall()
+        try await Task.sleep(for: .milliseconds(100))
+        vm2.cancelInstall()
+        let afterCancel = stuck.attempts
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(stuck.attempts <= afterCancel + 1)
     }
 
     @Test("The session is not sent until the user asks; Retry uses it; the request carries it to the engine")

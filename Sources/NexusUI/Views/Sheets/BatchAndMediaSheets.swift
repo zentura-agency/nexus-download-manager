@@ -180,7 +180,8 @@ struct MediaSheet: View {
         SheetScaffold(title: Self.sheetTitle(vm.candidate.kind), width: 600) {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 Text(vm.title).font(Typography.sectionTitle).lineLimit(2)
-                Text(URLValidator.redacted(vm.candidate.url))
+                // Site pages show their canonical address (only the video's id, nothing secret).
+                Text(vm.candidate.kind == .sitePage ? vm.candidate.url.absoluteString : URLValidator.redacted(vm.candidate.url))
                     .font(Typography.monoCaption)
                     .foregroundStyle(Palette.dialogSecondaryText)
                     .lineLimit(1).truncationMode(.middle)
@@ -189,12 +190,12 @@ struct MediaSheet: View {
             }
         } footer: {
             Button("Reload Qualities") { Task { await vm.load() } }
-                .disabled(vm.state == .loading || vm.state == .installing || vm.state == .needsInstall)
+                .disabled(vm.state == .loading || vm.state == .installing || vm.state == .needsInstall || vm.isWaitingForGitHub)
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
                 .keyboardShortcut(.cancelAction)
             if vm.state == .needsInstall {
-                Button("Install and Continue") { Task { await vm.installSiteTools() } }
+                Button("Install and Continue") { vm.startInstall() }
                     .keyboardShortcut(.defaultAction)
             } else {
                 Button("Download") {
@@ -205,6 +206,7 @@ struct MediaSheet: View {
             }
         }
         .task { await vm.load() }
+        .onDisappear { vm.cancelInstall() }
     }
 
     private var canDownload: Bool {
@@ -221,6 +223,8 @@ struct MediaSheet: View {
             SiteInstallNotice()
         case .installing:
             LoadingStateView(message: "Downloading and checking yt-dlp, Deno and ffmpeg…")
+        case .waitingForGitHub(let message):
+            EmptyStateView("Waiting for GitHub", systemImage: "clock.arrow.circlepath", message: message)
         case .site(let info):
             SiteQualityPicker(vm: vm, info: info)
         case .protected:

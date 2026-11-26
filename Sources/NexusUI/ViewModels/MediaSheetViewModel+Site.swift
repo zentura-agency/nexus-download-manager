@@ -16,6 +16,11 @@ extension MediaSheetViewModel {
 
     var site: SiteKind? { SitePageClassifier.classify(candidate.url)?.site }
 
+    var isWaitingForGitHub: Bool {
+        if case .waitingForGitHub = state { return true }
+        return false
+    }
+
     var siteInfo: SiteMediaInfo? {
         if case .site(let info) = state { return info }
         return nil
@@ -112,19 +117,42 @@ extension MediaSheetViewModel {
     }
 
     /// Downloads and verifies yt-dlp, Deno and ffmpeg, then reads the page.
-    func installSiteTools() async {
+    /// Starts the install (the Install button); closing the pop-up cancels it.
+    func startInstall() {
+        installTask?.cancel()
+        installTask = Task { [weak self] in await self?.installSiteTools() }
+    }
+
+    func cancelInstall() {
+        installTask?.cancel()
+        installTask = nil
+    }
+
+    /// Downloads and verifies yt-dlp, Deno and ffmpeg, then reads the page. When GitHub is
+    /// rate-limiting this network (60 requests an hour, shared with every app on it), the same fully
+    /// verified install is retried automatically instead of failing: no check is ever skipped.
+    func installSiteTools(maxAttempts: Int = 90) async {
         guard let tools = model.services.siteTools else { return }
-        state = .installing
-        do {
-            try await tools.install([.ytDlp, .deno, .ffmpeg])
-            await model.updateSettings {
-                $0.siteVideo.enabled = true
-                $0.siteVideo.noticeAcknowledged = true
+        for attempt in 1...maxAttempts {
+            if Task.isCancelled { return }
+            state = .installing
+            do {
+                try await tools.install([.ytDlp, .deno, .ffmpeg])
+                await model.updateSettings {
+                    $0.siteVideo.enabled = true
+                    $0.siteVideo.noticeAcknowledged = true
+                }
+                await loadSite()
+                return
+            } catch let NexusError.siteMedia(.rateLimited, message) where attempt < maxAttempts {
+                state = .waitingForGitHub(message + " Nexus will try again automatically; you can leave this open.")
+                do { try await Task.sleep(for: installRetryInterval) } catch { return }
+            } catch {
+                if error is CancellationError || Task.isCancelled { return }
+                let why = (error as? NexusError)?.errorDescription ?? error.localizedDescription
+                state = .failed("Installing site video support failed: \(why)")
+                return
             }
-            await loadSite()
-        } catch {
-            let why = (error as? NexusError)?.errorDescription ?? error.localizedDescription
-            state = .failed("Installing site video support failed: \(why)")
         }
     }
 

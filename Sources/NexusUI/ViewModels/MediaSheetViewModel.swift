@@ -14,6 +14,9 @@ final class MediaSheetViewModel {
         case needsInstall
         /// Site page: downloading and verifying the site tools.
         case installing
+        /// Site page: GitHub (where yt-dlp and Deno come from) is rate-limiting this network; the
+        /// verified install is retried automatically. Nothing is installed without full verification.
+        case waitingForGitHub(String)
         /// Site page: qualities read by the site engine.
         case site(SiteMediaInfo)
     }
@@ -29,6 +32,10 @@ final class MediaSheetViewModel {
     var siteFailureKind: SiteFailureKind?
     /// The user's own browser session was used for this page (only after they allowed it).
     var usedSession = false
+    /// The running install (kept so closing the pop-up stops its automatic retries).
+    var installTask: Task<Void, Never>?
+    /// Wait between install attempts while GitHub is rate-limiting (tests shorten it).
+    var installRetryInterval: Duration = .seconds(60)
 
     static let protectedMessage = "This media is DRM-protected and can't be downloaded."
 
