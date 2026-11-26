@@ -176,5 +176,9 @@ struct URLValidatorTests {
         let r = URLValidator.redacted(u)
         #expect(!r.contains("secret"))
         #expect(!r.contains("u:p"))
+        // Readable, not percent-encoded (seen in the media pop-up as "watch?%E2%80%A6").
+        #expect(r == "https://h.com/a?…")
+        #expect(URLValidator.redacted(try #require(URL(string: "https://h.com/cb#access_token=x"))) == "https://h.com/cb#…")
+        #expect(URLValidator.redacted(try #require(URL(string: "https://h.com/plain"))) == "https://h.com/plain")
     }
 }

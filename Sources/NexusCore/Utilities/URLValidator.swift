@@ -89,8 +89,14 @@ public enum URLValidator {
         guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return "<url>" }
         c.user = nil
         c.password = nil
-        if c.query != nil { c.query = "…" }
-        return c.string ?? "<url>"
+        // The query and fragment (tokens, signatures) are replaced by a literal "…" appended after
+        // the fact: put through URLComponents it was percent-encoded and showed as "?%E2%80%A6".
+        let hadQuery = c.query != nil
+        let hadFragment = c.fragment != nil
+        c.query = nil
+        c.fragment = nil
+        guard let base = c.string else { return "<url>" }
+        return base + (hadQuery ? "?…" : "") + (hadFragment ? "#…" : "")
     }
 
     /// Splits multi-line batch input into validated URLs, expanding simple numeric
