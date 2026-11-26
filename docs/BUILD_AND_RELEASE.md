@@ -103,3 +103,27 @@ scripts/verify-release.sh /path/dir  # checks another directory
 ```
 
 It mounts the DMG read-only, then checks the bundle's architecture, identifier, version, minimum OS, resources, absence of development artefacts and key material, the code signature and Hardened Runtime, DMG signature and notarization status (reported, not assumed), the Gatekeeper assessment, and the checksums.
+
+## Installing a build on this Mac (one installed copy)
+
+Every build installed on a development or QA Mac goes through one script, so the Mac always has exactly one Nexus app and is never left without a working one:
+
+```bash
+scripts/install-latest.sh            # installs dist/release/NexusDownloadManager.dmg
+scripts/install-latest.sh --dry-run  # shows every step, changes nothing
+scripts/qa-install.sh                # builds from source, then installs through install-latest.sh
+```
+
+In order, the script:
+
+1. Recovers from an interrupted earlier run, putting the last known-good build back first.
+2. Checks the DMG against `SHA256SUMS.txt`. It also checks the bundle id `com.nexusdm.NexusDownloadManager`, the version and build, the code signature and the arm64 binary. It refuses a quarantined app and never removes the quarantine flag.
+3. Archives the installed app as `dist/backups/apps/NexusDownloadManager-<version>-build<N>-<code hash>.app.zip`, with a `.sha256` file. An archive counts only if it extracts to a bundle identical, file by file, to the app.
+4. Quits every running Nexus by its process id, wherever it runs from. It stops, with nothing changed, if one won't quit. It then copies the database to `~/Library/Application Support/NexusDownloadManager/Backups/pre-install-<time>/`, keeping only the latest copy.
+5. Stages the new app beside the installed one and swaps them with renames.
+6. Launches the new app and checks that it runs. Its own process must stay up for at least 5 s, and its IPC socket must come up within 60 s. On any failure, error or interruption, the script puts the previous app back. It restores the database too, if the new build changed it, because an older build refuses a database migrated by a newer one. It then relaunches the previous build, checks that it runs, and exits non-zero.
+7. Archives and removes other installed copies in `/Applications` and `~/Applications`, confirmed by bundle id.
+8. Converts every `.app` in `dist/backups` into a verified zip, so macOS can't launch old builds or send `nexusdm://` links to them. It unregisters every Launch Services entry with the Nexus bundle id except the installed app.
+9. Checks that exactly one installed copy remains, with the expected build. It writes a report to `dist/install-reports/` (`latest.txt` points to the newest).
+
+To go back to an older build, extract its archive with `ditto -x -k <zip> <folder>` and install that app with `scripts/install-latest.sh --app <folder>/<name>.app`. If that build is older than the database's last migration, restore the matching `pre-install-*` database copy first, with Nexus quit.
