@@ -52,20 +52,35 @@ try:
     text = open(sys.argv[1], encoding="utf-8").read()
 except OSError:
     text = ""
-out, in_list = [], False
+def inline(s):
+    s = html.escape(s, quote=True)
+    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
+    return re.sub(r"\[([^\]]+)\]\((https://[^)\s]+)\)", r'<a href="\2">\1</a>', s)
+out, levels = [], []          # indents of the open lists; each has an open <li>
+def close_lists():
+    while levels:
+        out.append("</li></ul>"); levels.pop()
 for line in text.splitlines():
     s = line.rstrip()
+    item = s.lstrip()
+    if item.startswith(("- ", "* ")):
+        indent = len(s) - len(item)
+        if not levels or indent > levels[-1]:
+            out.append("<ul>"); levels.append(indent)      # a nested list stays inside its parent item
+        else:
+            while len(levels) > 1 and indent < levels[-1]:
+                out.append("</li></ul>"); levels.pop()
+            out.append("</li>")
+        out.append("<li>" + inline(item[2:])); continue
+    close_lists()
     m = re.match(r"^(#{1,4})\s+(.*)", s)
-    if s.lstrip().startswith(("- ", "* ")):
-        if not in_list: out.append("<ul>"); in_list = True
-        out.append("<li>" + html.escape(s.lstrip()[2:]) + "</li>"); continue
-    if in_list: out.append("</ul>"); in_list = False
     if m:
         level = min(len(m.group(1)) + 1, 4)
-        out.append(f"<h{level}>{html.escape(m.group(2))}</h{level}>")
+        out.append(f"<h{level}>{inline(m.group(2))}</h{level}>")
     elif s:
-        out.append("<p>" + html.escape(s) + "</p>")
-if in_list: out.append("</ul>")
+        out.append("<p>" + inline(s) + "</p>")
+close_lists()
 print("\n".join(out).replace("]]>", "]]&gt;"))
 PY
 )"

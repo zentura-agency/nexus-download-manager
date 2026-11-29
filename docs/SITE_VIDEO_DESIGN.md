@@ -595,20 +595,20 @@ Record the stderr and `-J` fixtures from these runs; they feed the unit tests.
 6. Upload owner-controlled CC-BY test clips to his own accounts for the live test matrix.
 
 Key repo paths referenced:
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusCore/Protocols/Services.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusDownloadEngine/DownloadManager+Execution.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusPersistence/Migrations/V1InitialSchema.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusPersistence/Migrations/DatabaseMigrations.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusBrowserBridge/Integration/BrowserRequestRouting.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusUI/ViewModels/MediaSheetViewModel.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusUI/ViewModels/AddDownloadViewModel.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusUI/Views/Settings/SettingsView.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusCore/Support/AppPaths.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusDownloadManager/DependencyContainer.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusMedia/Download/MediaMuxer.swift
-- /Users/joysarkar/Nexus Donwload Manager/BrowserExtensions/shared/policy.js
-- /Users/joysarkar/Nexus Donwload Manager/BrowserExtensions/shared/background-core.js
-- /Users/joysarkar/Nexus Donwload Manager/docs/ARCHITECTURE.md
+- Sources/NexusCore/Protocols/Services.swift
+- Sources/NexusDownloadEngine/DownloadManager+Execution.swift
+- Sources/NexusPersistence/Migrations/V1InitialSchema.swift
+- Sources/NexusPersistence/Migrations/DatabaseMigrations.swift
+- Sources/NexusBrowserBridge/Integration/BrowserRequestRouting.swift
+- Sources/NexusUI/ViewModels/MediaSheetViewModel.swift
+- Sources/NexusUI/ViewModels/AddDownloadViewModel.swift
+- Sources/NexusUI/Views/Settings/SettingsView.swift
+- Sources/NexusCore/Support/AppPaths.swift
+- Sources/NexusDownloadManager/DependencyContainer.swift
+- Sources/NexusMedia/Download/MediaMuxer.swift
+- BrowserExtensions/shared/policy.js
+- BrowserExtensions/shared/background-core.js
+- docs/ARCHITECTURE.md
 
 ## Phase 0 spike results (2026-11-21, owner-authorised execution)
 Tools: yt-dlp 2026.10.26 onedir (`yt-dlp_macos.zip`, SHA-256 verified three ways), Deno 2.9.8 (Developer ID 2H4KBF436B, hardened runtime), ffmpeg/ffprobe 9.1 from ffmpeg.martin-riedl.de (published SHA-256 matched; Developer ID "Martin Riedl" KU3N25YGLU, hardened runtime; built with --enable-gpl, libmp3lame, libopus, libx264).

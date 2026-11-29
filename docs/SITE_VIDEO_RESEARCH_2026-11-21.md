@@ -59,7 +59,7 @@ OPEN:
 - [verified] Seal / youtubedl-android (Android): youtubedl-android, the library Seal and YTDLnis are built on, updates yt-dlp from the GitHub API 'releases/latest' for the stable, nightly or master repos, with no checksum check in YoutubeDLUpdater.kt. It always adds `--no-cache-dir` unless a cache dir is set, `--ffmpeg-location`, and `--js-runtimes quickjs:<bundled path>`. It sets HOME and PYTHONHOME to its private directory and destroys child processes on cancel. Progress is parsed from the human-readable '[download] xx.x% … ETA mm:ss' text with a regex, which breaks easily. Seal gets cookies by letting the user log in through an in-app WebView, reading the WebView cookie DB, writing a Netscape cookies.txt, and passing `--cookies <file>` together with `--add-header User-Agent:<WebView UA>` so the cookies and the UA match. <https://github.com/JunkFood02/Seal/blob/main/app/src/main/java/com/junkfood/seal/util/DownloadUtil.kt> Seal pushed 2026-09-25; youtubedl-android pushed 2025-11-16
 - [verified] MacYTDL: MacYTDL (AppleScript, v1.32, repo pushed 2026-11-07) says 'The key external components, yt-dlp, FFmpeg and Deno, are installed by MacYTDL'. Updates are user-triggered from Utilities, with a stable/nightly switch, and Homebrew/MacPorts installs are also supported. The README does not say which yt-dlp variant, ffmpeg source or verification it uses. <https://github.com/section83/MacYTDL> 2026-11-07 (repo push)
 - [uncertain] Stacher and Downie: Stacher7 and Downie are closed source, and neither site documents how yt-dlp or ffmpeg is obtained. Downie's site claims '1,000+ Sites Supported' and 'updates every week or two adding new sites, fixing broken ones'. It has Safari/Chrome/Firefox extensions and a built-in browser that detects media. I could not confirm whether Downie uses yt-dlp. <https://software.charliemonroe.net/downie/> 2026-11-21
-- [likely] Nexus repo interaction: quarantine: The download path in Nexus tags every finished download with `com.apple.quarantine` (flags 0081) through QuarantineMarker.mark() in Sources/NexusDownloadEngine/DownloadManager+Execution.swift:321. yt-dlp_macos is only ad-hoc signed and not notarized. If Nexus fetched it through its normal download path, Gatekeeper would block it from running. Helper tools must therefore be fetched by a separate path that does not quarantine them. A curl download carried only `com.apple.provenance`; I am inferring that URLSession in this non-sandboxed app also adds no quarantine flag. <file:///Users/joysarkar/Nexus%20Donwload%20Manager/Sources/NexusFileSystem/QuarantineMarker.swift> 2026-11-21
+- [likely] Nexus repo interaction: quarantine: The download path in Nexus tags every finished download with `com.apple.quarantine` (flags 0081) through QuarantineMarker.mark() in Sources/NexusDownloadEngine/DownloadManager+Execution.swift:321. yt-dlp_macos is only ad-hoc signed and not notarized. If Nexus fetched it through its normal download path, Gatekeeper would block it from running. Helper tools must therefore be fetched by a separate path that does not quarantine them. A curl download carried only `com.apple.provenance`; I am inferring that URLSession in this non-sandboxed app also adds no quarantine flag. `Sources/NexusFileSystem/QuarantineMarker.swift` 2026-11-21
 - [likely] PyInstaller onefile vs onedir: Inference: the onefile `yt-dlp_macos` unpacks itself into a temporary _MEI folder every time it starts. That adds startup delay to each call, and a SIGKILL can leave the folder behind. The onedir `yt-dlp_macos.zip`, which IINA and Open Video Downloader use, avoids this but cannot self-update, which is fine when the app handles updates. PyInstaller documents this mechanism. I did not benchmark startup time on this machine. <https://pyinstaller.org/en/stable/operating-mode.html> 2026-11-21
 REC:
   * Recommended setup for Nexus (not sandboxed, ad-hoc signed, Hardened Runtime): don't put yt-dlp, ffmpeg or Deno in the app bundle. On first use (or when a media page needs them), download them from upstream into ~/Library/Application Support/Nexus/Tools/<tool>/<version>/ and point a `current` symlink at the active version. Keep the previous version so you can roll back. Writing into the .app would break its signature seal. Nexus also never redistributes the GPLv3+ yt-dlp_macos or GPL ffmpeg, and each tool runs as a separate process.
@@ -661,17 +661,17 @@ Record the stderr and `-J` fixtures from these runs; they feed the unit tests.
 6. Upload owner-controlled CC-BY test clips to his own accounts for the live test matrix.
 
 Key repo paths referenced:
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusCore/Protocols/Services.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusDownloadEngine/DownloadManager+Execution.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusPersistence/Migrations/V1InitialSchema.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusPersistence/Migrations/DatabaseMigrations.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusBrowserBridge/Integration/BrowserRequestRouting.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusUI/ViewModels/MediaSheetViewModel.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusUI/ViewModels/AddDownloadViewModel.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusUI/Views/Settings/SettingsView.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusCore/Support/AppPaths.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusDownloadManager/DependencyContainer.swift
-- /Users/joysarkar/Nexus Donwload Manager/Sources/NexusMedia/Download/MediaMuxer.swift
-- /Users/joysarkar/Nexus Donwload Manager/BrowserExtensions/shared/policy.js
-- /Users/joysarkar/Nexus Donwload Manager/BrowserExtensions/shared/background-core.js
-- /Users/joysarkar/Nexus Donwload Manager/docs/ARCHITECTURE.md
+- Sources/NexusCore/Protocols/Services.swift
+- Sources/NexusDownloadEngine/DownloadManager+Execution.swift
+- Sources/NexusPersistence/Migrations/V1InitialSchema.swift
+- Sources/NexusPersistence/Migrations/DatabaseMigrations.swift
+- Sources/NexusBrowserBridge/Integration/BrowserRequestRouting.swift
+- Sources/NexusUI/ViewModels/MediaSheetViewModel.swift
+- Sources/NexusUI/ViewModels/AddDownloadViewModel.swift
+- Sources/NexusUI/Views/Settings/SettingsView.swift
+- Sources/NexusCore/Support/AppPaths.swift
+- Sources/NexusDownloadManager/DependencyContainer.swift
+- Sources/NexusMedia/Download/MediaMuxer.swift
+- BrowserExtensions/shared/policy.js
+- BrowserExtensions/shared/background-core.js
+- docs/ARCHITECTURE.md

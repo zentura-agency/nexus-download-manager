@@ -67,17 +67,24 @@ Both lines should end in `OK`.
 3. Eject the disk image: in Finder, select the "Nexus Download Manager" disk and press ⌘E.
 4. Open **Applications**, then open **NexusDownloadManager**.
 
+Run Nexus from Applications, not from the disk image or your Downloads folder. Otherwise macOS runs it from a temporary read-only copy, and Nexus can't update itself.
+
 ### The first time you open it
 
-Releases are currently **ad-hoc signed and not notarized by Apple**, because the project has no paid Apple Developer ID yet. The first time you open one, macOS Gatekeeper blocks it. You allow it once:
+Releases are currently **ad-hoc signed and not notarized by Apple**, because the project has no paid Apple Developer ID yet. The first time you open one, macOS Gatekeeper blocks it, and you allow it once.
 
-1. In Finder, open **Applications**.
-2. Control-click (or right-click) **NexusDownloadManager** and choose **Open**.
-3. In the dialog, click **Open** again.
+**macOS 15 Sequoia and later:**
 
-If macOS only offers **Move to Trash**, cancel it. Then go to **System Settings → Privacy & Security**, scroll to *Security* and click **Open Anyway** next to the message about NexusDownloadManager.
+1. Open **NexusDownloadManager**. macOS says it "could not verify" the app. Click **Done** (not Move to Trash).
+2. Open **System Settings → Privacy & Security** and scroll down to *Security*.
+3. Next to the message about NexusDownloadManager, click **Open Anyway**, then confirm with your password or Touch ID.
+4. In the next dialog, click **Open Anyway** again.
 
-You only need to do this once. Updates installed by the app itself don't need it again.
+The **Open Anyway** button appears for about an hour after macOS blocks the app. If it's gone, open the app again first.
+
+**macOS 14 Sonoma:** Control-click (or right-click) **NexusDownloadManager** in Applications, choose **Open**, then click **Open** in the dialog.
+
+You only need to do this once. Updates installed by the app itself don't ask again.
 
 ### Updating an existing installation
 
@@ -257,7 +264,8 @@ The full list is in **Settings → Privacy → Network Connections Nexus Makes**
 
 | Problem | What to do |
 |---|---|
-| "NexusDownloadManager can't be opened" or "Apple could not verify…" | Allow it once: Control-click → Open, or System Settings → Privacy & Security → Open Anyway. |
+| "NexusDownloadManager Not Opened" or "Apple could not verify…" | Allow it once in System Settings → Privacy & Security → **Open Anyway** (macOS 14: Control-click → Open). See [The first time you open it](#the-first-time-you-open-it). |
+| "Update failed" or the app says it can't update | Make sure Nexus runs from Applications, not from the disk image or Downloads. If your user can't write to Applications, macOS asks for an administrator password. |
 | The browser says "Nexus is not running" | Open Nexus. If it is running, open **Tools → Browser Integration** and click **Set Up** for that browser (the popup then says "Nexus isn't set up for this browser"). |
 | Site video tools won't install: "Waiting for GitHub" | GitHub limits how often one network can ask for releases (60 requests an hour, shared by every app on the network). Leave the window open: Nexus retries automatically and never skips a check. |
 | A video site fails with "The site changed" | Nexus updates yt-dlp automatically. Try again in a minute, or switch to the nightly channel in **Settings → Site Video**. |
