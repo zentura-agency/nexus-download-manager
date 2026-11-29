@@ -185,7 +185,9 @@ final class SettingsViewModel {
         ("BitTorrent", "Trackers, DHT, peer exchange and local peer discovery for torrents you add."),
         ("Port mapping", "UPnP / NAT-PMP requests to your router, only when enabled in BitTorrent settings."),
         ("Proxy", "Your configured proxy server, when one is set."),
-        ("Update checks", "The update feed, only when automatic update checks are on."),
+        ("Update checks", "About once a day, the appcast of the newest release on github.com (on by default; turn off above)."),
+        ("Site videos", "yt-dlp, Deno and ffmpeg from their official releases (GitHub, ffmpeg.martin-riedl.de) when you install them; the video sites you open."),
+        ("Folder pages", "The web page you ask Nexus to list files from (Batch Download \u{2192} Find Files on This Page)."),
         ("Browser extensions", "Local-only IPC with the Nexus browser extensions; nothing leaves your Mac."),
     ]
 }
