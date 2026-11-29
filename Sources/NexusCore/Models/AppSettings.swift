@@ -142,10 +142,22 @@ public struct BrowserSettings: Codable, Sendable, Hashable {
 public struct PrivacySettings: Codable, Sendable, Hashable {
     /// Show full peer IP addresses (otherwise last octet masked).
     public var showPeerIPAddresses: Bool = true
-    /// Check for application updates (Sparkle). Off by default; no network traffic when off.
-    public var checkForUpdates: Bool = false
+    /// Check for application updates (Sparkle: the release feed on GitHub, about once a day). On
+    /// by default; no update traffic when off.
+    public var checkForUpdates: Bool = true
+    /// The user has seen the update setting since checks became on by default (an "off" chosen
+    /// after that is kept; the old default "off" from before the update feed existed is not).
+    public var updateChecksDecided: Bool = true
     /// Keep history entries for this many days (0 = forever).
     public var historyRetentionDays: Int = 0
+    /// Ask before downloading a program (or warn about an archive) from a site the user hasn't
+    /// downloaded from before, over plain http, from a bare IP address, or with a disguised name.
+    public var warnRiskyDownloads: Bool = true
+    /// After a program, installer or disk image downloads: check it with Gatekeeper (signature,
+    /// notarization) and, when it is installed, scan it with ClamAV.
+    public var checkDownloadedPrograms: Bool = true
+    /// Sites the user trusts (registrable domains such as "example.com"): no download warnings.
+    public var trustedSites: [String] = []
     public init() {}
 }
 
@@ -401,8 +413,17 @@ extension PrivacySettings {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
         showPeerIPAddresses = try c.decodeIfPresent(Bool.self, forKey: .showPeerIPAddresses) ?? showPeerIPAddresses
-        checkForUpdates = try c.decodeIfPresent(Bool.self, forKey: .checkForUpdates) ?? checkForUpdates
+        updateChecksDecided = (try? c.decodeIfPresent(Bool.self, forKey: .updateChecksDecided)) ?? false
+        // Before the update feed existed, "off" was only the default: checks are on from now on.
+        checkForUpdates = updateChecksDecided
+            ? (try c.decodeIfPresent(Bool.self, forKey: .checkForUpdates) ?? checkForUpdates)
+            : true
+        updateChecksDecided = true
         historyRetentionDays = try c.decodeIfPresent(Int.self, forKey: .historyRetentionDays) ?? historyRetentionDays
+        warnRiskyDownloads = (try? c.decodeIfPresent(Bool.self, forKey: .warnRiskyDownloads)) ?? warnRiskyDownloads
+        checkDownloadedPrograms = (try? c.decodeIfPresent(Bool.self, forKey: .checkDownloadedPrograms)) ?? checkDownloadedPrograms
+        trustedSites = ((try? c.decodeIfPresent([String].self, forKey: .trustedSites)) ?? nil)?
+            .map { DownloadSafety.registrableDomain($0) }.filter { !$0.isEmpty } ?? trustedSites
     }
 }
 

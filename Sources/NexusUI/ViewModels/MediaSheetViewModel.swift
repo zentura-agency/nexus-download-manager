@@ -19,6 +19,8 @@ final class MediaSheetViewModel {
         case waitingForGitHub(String)
         /// Site page: the install stopped with an error (not a rate limit); "Try Again" retries it.
         case installFailed(String)
+        /// Site page: a playlist, channel or page with several videos; the user picks which.
+        case playlist(SitePlaylistInfo)
         /// Site page: qualities read by the site engine.
         case site(SiteMediaInfo)
     }
@@ -38,6 +40,13 @@ final class MediaSheetViewModel {
     var installTask: Task<Void, Never>?
     /// Wait between install attempts while GitHub is rate-limiting (tests shorten it).
     var installRetryInterval: Duration = .seconds(60)
+    // Playlists (see MediaSheetViewModel+Playlist.swift)
+    var playlistSelection: Set<String> = []
+    var playlistMode: SiteFormatRow.Mode = .video
+    var playlistQuality: SiteVideoQuality = .p1080
+    var playlistAudioFormat: SiteAudioFormat = .m4a
+    var playlistUseFolder = true
+    var playlistFilter = ""
 
     static let protectedMessage = "This media is DRM-protected and can't be downloaded."
 
@@ -143,7 +152,10 @@ final class MediaSheetViewModel {
     var heading: String {
         guard candidate.kind == .sitePage else { return title }
         if let info = siteInfo, let t = MediaTitle.clean(info.title, pageURL: info.pageURL) { return t }
+        if let list = playlistInfo { return list.title }
         if let t = MediaTitle.clean(candidate.pageTitle, pageURL: candidate.pageURL) { return t }
+        if isPlaylistAddress { return site.map { "\($0.displayName) playlist" } ?? "Playlist" }
+        if site == .web, let host = candidate.url.host { return "Video on \(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)" }
         return site.map { "\($0.displayName) video" } ?? "Video"
     }
 

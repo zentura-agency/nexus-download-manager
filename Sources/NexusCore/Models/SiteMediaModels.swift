@@ -2,7 +2,10 @@ import Foundation
 
 /// Video sites served by the site engine (yt-dlp run as a separate process).
 public enum SiteKind: String, Codable, Sendable, CaseIterable, Hashable {
-    case youtube, dailymotion, facebook, instagram, x
+    case youtube, dailymotion, facebook, instagram, x, linkedin
+    /// A page on any other site, read by the site engine's own extractors or its generic player
+    /// detection (an explicit user action only). Never sent a browser session.
+    case web
 
     public var displayName: String {
         switch self {
@@ -11,11 +14,13 @@ public enum SiteKind: String, Codable, Sendable, CaseIterable, Hashable {
         case .facebook: return "Facebook"
         case .instagram: return "Instagram"
         case .x: return "X"
+        case .linkedin: return "LinkedIn"
+        case .web: return "Web"
         }
     }
 
     /// Cookie domains (leading dot) for the user's session on this site. X pages may come from
-    /// twitter.com, so both domains are listed.
+    /// twitter.com, so both domains are listed. Other sites (`.web`) never get a session.
     public var cookieDomains: [String] {
         switch self {
         case .youtube: return [".youtube.com"]
@@ -23,7 +28,67 @@ public enum SiteKind: String, Codable, Sendable, CaseIterable, Hashable {
         case .facebook: return [".facebook.com"]
         case .instagram: return [".instagram.com"]
         case .x: return [".x.com", ".twitter.com"]
+        case .linkedin: return [".linkedin.com"]
+        case .web: return []
         }
+    }
+
+    /// The sites Nexus knows by name (everything except `.web`).
+    public static var named: [SiteKind] { allCases.filter { $0 != .web } }
+}
+
+/// A playlist, channel or album page on a site the engine reads.
+public struct SitePlaylistMatch: Sendable, Hashable {
+    public let site: SiteKind
+    public let canonicalURL: URL
+    public let playlistID: String
+
+    public init(site: SiteKind, canonicalURL: URL, playlistID: String) {
+        self.site = site
+        self.canonicalURL = canonicalURL
+        self.playlistID = playlistID
+    }
+}
+
+/// One video of a playlist, as listed by the site engine (not resolved yet).
+public struct SitePlaylistEntry: Sendable, Hashable, Identifiable {
+    /// 1-based position in the playlist.
+    public var index: Int
+    /// The video's own page (what each download is made from).
+    public var url: URL
+    public var title: String
+    public var durationSeconds: Double?
+    public var id: String { "\(index)|\(url.absoluteString)" }
+
+    public init(index: Int, url: URL, title: String, durationSeconds: Double? = nil) {
+        self.index = index
+        self.url = url
+        self.title = title
+        self.durationSeconds = durationSeconds
+    }
+}
+
+/// A playlist read by the site engine.
+public struct SitePlaylistInfo: Sendable, Hashable {
+    public var site: SiteKind
+    public var pageURL: URL
+    public var title: String
+    public var uploader: String?
+    public var entries: [SitePlaylistEntry]
+    /// Items the site reports in total (may be more than listed).
+    public var totalCount: Int?
+    /// Items left out (unavailable or not a page Nexus can download from).
+    public var skippedCount: Int
+
+    public init(site: SiteKind, pageURL: URL, title: String, uploader: String? = nil, entries: [SitePlaylistEntry],
+                totalCount: Int? = nil, skippedCount: Int = 0) {
+        self.site = site
+        self.pageURL = pageURL
+        self.title = title
+        self.uploader = uploader
+        self.entries = entries
+        self.totalCount = totalCount
+        self.skippedCount = skippedCount
     }
 }
 
@@ -127,6 +192,9 @@ public struct SiteMediaInfo: Sendable, Hashable {
     /// Short info lines for the picker (e.g. "Some qualities may be missing (YouTube restriction).").
     public var notices: [String]
     public var engineVersion: String?
+    /// The page holds several videos (a playlist, an album, a page with many players): they are
+    /// listed here and the picker offers to choose among them.
+    public var playlist: SitePlaylistInfo?
 
     public init(site: SiteKind, pageURL: URL, title: String, extractorKey: String? = nil, durationSeconds: Double? = nil,
                 thumbnailURL: URL? = nil, uploader: String? = nil, isLive: Bool = false, isProtected: Bool = false,

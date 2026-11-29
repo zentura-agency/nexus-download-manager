@@ -90,7 +90,8 @@ public enum BrowserMessageValidator {
                                       mimeType: mimeType, fileSize: fileSize, headers: headers, cookies: cookies,
                                       browser: browser, extensionVersion: extensionVersion,
                                       incognito: wire.incognito ?? false, explicit: wire.explicit ?? false,
-                                      origin: .nativeMessaging, pageTitle: pageTitle)
+                                      origin: .nativeMessaging, pageTitle: pageTitle,
+                                      siteEngine: (wire.siteEngine ?? false) && (wire.explicit ?? false) ? true : nil)
     }
 
     static func validatedBatch(_ wire: BrowserWireRequest) throws -> BrowserBatchRequest {

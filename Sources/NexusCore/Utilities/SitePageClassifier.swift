@@ -41,6 +41,7 @@ public enum SitePageClassifier {
         "instagram.com": .instagram, "www.instagram.com": .instagram,
         "x.com": .x, "www.x.com": .x, "mobile.x.com": .x,
         "twitter.com": .x, "www.twitter.com": .x, "mobile.twitter.com": .x,
+        "linkedin.com": .linkedin, "www.linkedin.com": .linkedin,
     ]
 
     /// The site a host belongs to (exact match against the allow-list), or nil.
@@ -67,6 +68,87 @@ public enum SitePageClassifier {
 
     /// True when ``classify(_:)-swift.type.method`` would accept the URL.
     public static func isSitePage(_ url: URL) -> Bool { classify(url) != nil }
+
+    // MARK: - Any other site
+
+    /// A web page on any other site for the site engine (yt-dlp's extractors for about 1,800 sites,
+    /// and its generic player detection). Only for an explicit user action ("Find Videos on This
+    /// Page", the in-page button's site engine row). http(s) only, no user name or password, at
+    /// most 4 KiB, a plain host name, and not on one of the named sites (their addresses are
+    /// checked by ``classify(_:)-swift.type.method``, so a channel page there is never read as a
+    /// page). The fragment is dropped.
+    public static func webPage(_ url: URL) -> SitePageMatch? {
+        let raw = url.absoluteString
+        guard raw.utf8.count <= maxURLLength,
+              !raw.unicodeScalars.contains(where: { $0.value <= 0x20 || $0.value == 0x7F }),
+              var comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = comps.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              comps.user == nil, comps.password == nil,
+              let rawHost = comps.percentEncodedHost, !rawHost.isEmpty,
+              rawHost.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == ":" || $0 == "[" || $0 == "]") })
+        else { return nil }
+        var host = rawHost.lowercased()
+        if host.hasSuffix(".") { host.removeLast() }
+        guard hosts[host] == nil, !host.hasPrefix("-") else { return nil }
+        comps.fragment = nil
+        comps.scheme = scheme
+        guard let canonical = comps.url else { return nil }
+        return SitePageMatch(site: .web, canonicalURL: canonical, mediaID: canonical.absoluteString)
+    }
+
+    /// The named-site match, else the any-site page match.
+    public static func pageForSiteEngine(_ url: URL) -> SitePageMatch? {
+        classify(url) ?? webPage(url)
+    }
+
+    // MARK: - Playlists
+
+    /// A playlist, channel or album address on YouTube or Dailymotion:
+    /// - `youtube.com/playlist?list=<id>` (also in a watch address: `watch?v=…&list=<id>`);
+    /// - a channel: `/@handle`, `/@handle/videos|shorts|streams`, `/channel/<UC…>`, `/c/<name>`, `/user/<name>`;
+    /// - `dailymotion.com/playlist/<id>`.
+    public static func playlist(_ url: URL) -> SitePlaylistMatch? {
+        guard url.absoluteString.utf8.count <= maxURLLength,
+              let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = comps.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              comps.user == nil, comps.password == nil,
+              let rawHost = comps.percentEncodedHost else { return nil }
+        if let port = comps.port, port != 443, port != 80 { return nil }
+        var host = rawHost.lowercased()
+        if host.hasSuffix(".") { host.removeLast() }
+        guard let site = hosts[host] else { return nil }
+        let segments = comps.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        let query = queryItems(comps)
+        func isListID(_ s: String) -> Bool { isToken(s, lengths: 10...64) }
+        switch site {
+        case .youtube where host != "youtu.be" && !host.hasSuffix("youtube-nocookie.com"):
+            if (segments == ["playlist"] || segments == ["watch"]), let list = query["list"], isListID(list),
+               !list.hasPrefix("RD"), !list.hasPrefix("UL") {   // mixes and "uploads by" lists change every visit
+                return SitePlaylistMatch(site: .youtube, canonicalURL: URL(string: "https://www.youtube.com/playlist?list=\(list)")!,
+                                         playlistID: list)
+            }
+            guard let first = segments.first else { return nil }
+            let tabs: Set<String> = ["videos", "shorts", "streams"]
+            if first.hasPrefix("@"), isName(String(first.dropFirst()), lengths: 3...100), segments.count <= 2 {
+                let tab = segments.count == 2 ? segments[1] : "videos"
+                guard tabs.contains(tab) else { return nil }
+                return SitePlaylistMatch(site: .youtube, canonicalURL: URL(string: "https://www.youtube.com/\(first)/\(tab)")!, playlistID: first)
+            }
+            if ["channel", "c", "user"].contains(first), segments.count >= 2, segments.count <= 3, isName(segments[1], lengths: 2...100) {
+                let tab = segments.count == 3 ? segments[2] : "videos"
+                guard tabs.contains(tab) else { return nil }
+                return SitePlaylistMatch(site: .youtube, canonicalURL: URL(string: "https://www.youtube.com/\(first)/\(segments[1])/\(tab)")!,
+                                         playlistID: segments[1])
+            }
+            return nil
+        case .dailymotion where host != "dai.ly":
+            guard segments.count == 2, segments[0] == "playlist", isDailymotionID(segments[1]) else { return nil }
+            return SitePlaylistMatch(site: .dailymotion, canonicalURL: URL(string: "https://www.dailymotion.com/playlist/\(segments[1])")!,
+                                     playlistID: segments[1])
+        default:
+            return nil
+        }
+    }
 
     /// The site, when `url` is an http(s) address on a supported site that is not a single video
     /// (a home page, channel, profile, playlist or search). Saving such a page would only save the
@@ -98,6 +180,8 @@ public enum SitePageClassifier {
         case .facebook: return facebook(host: host, segments: segments, query: query)
         case .instagram: return instagram(segments: segments)
         case .x: return x(segments: segments)
+        case .linkedin: return linkedin(segments: segments)
+        case .web: return nil
         }
     }
 
@@ -238,6 +322,31 @@ public enum SitePageClassifier {
         // /<user>/p/<code> and /<user>/reel/<code>
         if segments.count == 3, kinds.contains(segments[1]), isName(segments[0], lengths: 1...30) {
             return post(segments[1], segments[2])
+        }
+        return nil
+    }
+
+    // MARK: LinkedIn
+
+    /// A post: `/posts/<slug>-<id>-<4 characters>/` or `/feed/update/urn:li:activity:<id>/`
+    /// (the addresses yt-dlp's LinkedIn extractor reads).
+    private static func linkedin(segments: [String]) -> SitePageMatch? {
+        if segments.count == 2, segments[0] == "posts" {
+            let slug = segments[1]
+            let parts = slug.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count >= 3, let suffix = parts.last, suffix.utf8.count == 4,
+                  suffix.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }),
+                  isNumericID(parts[parts.count - 2]), parts[parts.count - 2].utf8.count >= 10,
+                  slug.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "_%.-".contains($0)) }) else { return nil }
+            return make(.linkedin, "https://www.linkedin.com/posts/\(slug)/", id: parts[parts.count - 2])
+        }
+        if segments.count == 3, segments[0] == "feed", segments[1] == "update" {
+            let urn = segments[2].removingPercentEncoding ?? segments[2]
+            let prefix = "urn:li:activity:"
+            guard urn.hasPrefix(prefix) else { return nil }
+            let id = String(urn.dropFirst(prefix.count))
+            guard isNumericID(id), id.utf8.count >= 10 else { return nil }
+            return make(.linkedin, "https://www.linkedin.com/feed/update/urn:li:activity:\(id)/", id: id)
         }
         return nil
     }

@@ -90,6 +90,11 @@ extension AppModel {
             openSitePage(match.canonicalURL)
             return
         }
+        // A playlist or channel address: the chooser lists its videos.
+        if let list = SitePageClassifier.playlist(url) {
+            openSitePage(list.canonicalURL)
+            return
+        }
         coordinator.present(.addDownload(AddDownloadPrefill(url: url.absoluteString, referrer: referrer, fileName: fileName)))
     }
 

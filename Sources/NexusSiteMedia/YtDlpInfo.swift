@@ -15,12 +15,17 @@ struct YtDlpInfo: Decodable, Sendable {
     var formats: [YtDlpFormat]
     var entries: [YtDlpInfo]?
     var playlistCount: Int?
+    /// Flat playlist entries: the video's page (`webpage_url`, else `url`).
+    var webpageURL: String?
+    var entryURL: String?
+    var channel: String?
     /// Single-format results carry the format fields at the top level.
     var topLevelFormat: YtDlpFormat?
 
     enum CodingKeys: String, CodingKey {
         case type = "_type", id, title, extractorKey = "extractor_key", duration, isLive = "is_live"
         case liveStatus = "live_status", thumbnail, uploader, formats, entries, playlistCount = "playlist_count", url
+        case webpageURL = "webpage_url", channel
     }
 
     init(from decoder: any Decoder) throws {
@@ -34,6 +39,9 @@ struct YtDlpInfo: Decodable, Sendable {
         liveStatus = c.flexibleString(.liveStatus)
         thumbnail = c.flexibleString(.thumbnail)
         uploader = c.flexibleString(.uploader)
+        webpageURL = c.flexibleString(.webpageURL)
+        entryURL = c.flexibleString(.url)
+        channel = c.flexibleString(.channel)
         playlistCount = c.flexibleDouble(.playlistCount).map { Int(clamping: Int64($0)) }
         formats = ((try? c.decodeIfPresent([Failable<YtDlpFormat>].self, forKey: .formats)) ?? nil)?
             .compactMap(\.value) ?? []

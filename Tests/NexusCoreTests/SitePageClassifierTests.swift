@@ -173,9 +173,10 @@ struct SitePageClassifierTests {
         #expect(!none.isReady && !none.isComplete)
     }
 
-    @Test("Every site has cookie domains with a leading dot")
+    @Test("Every named site has cookie domains with a leading dot (other sites never get a session)")
     func cookieDomains() {
-        for site in SiteKind.allCases {
+        #expect(SiteKind.web.cookieDomains.isEmpty)
+        for site in SiteKind.named {
             #expect(!site.cookieDomains.isEmpty)
             #expect(site.cookieDomains.allSatisfy { $0.hasPrefix(".") })
         }

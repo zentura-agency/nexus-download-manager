@@ -316,7 +316,7 @@ struct SiteVideoUITests {
         #expect(request.startImmediately == false)
         #expect(request.categoryID == CategoryClassifier.videosID)
 
-        let channel = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: "https://www.youtube.com/@NASA"))
+        let channel = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: "https://www.youtube.com/results?search_query=nasa"))
         #expect(channel.sitePage == nil)
         #expect(channel.problems.contains(AddDownloadViewModel.notASingleVideoMessage(.youtube)))
         #expect(!channel.canSubmit)

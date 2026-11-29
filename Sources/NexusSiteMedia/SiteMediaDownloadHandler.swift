@@ -116,7 +116,9 @@ public struct SiteMediaDownloadHandler: SiteMediaDownloadHandling {
         let tmp = work.appendingPathComponent("tmp", isDirectory: true)
         for dir in [work, out, tmp] { try SiteFiles.makePrivateDirectory(dir) }
         defer { NetscapeCookieWriter.remove(in: work) }
-        let cookieFile = try cookies.map { try NetscapeCookieWriter.write(cookieHeader: $0, site: page.site, in: work) }
+        // Never a browser session for a page on another site.
+        let cookieFile = page.site == .web ? nil
+            : try cookies.map { try NetscapeCookieWriter.write(cookieHeader: $0, site: page.site, in: work) }
 
         var runOptions = await options()
         runOptions.limitRateBytesPerSecond = Self.effectiveLimit(global: runOptions.limitRateBytesPerSecond, item: item.speedLimit)
@@ -125,7 +127,9 @@ public struct SiteMediaDownloadHandler: SiteMediaDownloadHandling {
             cookieFile: cookieFile, userAgent: cookieFile != nil ? item.userAgent : nil, options: runOptions)
         NexusLog.siteMedia.info("download \(item.id.uuidString, privacy: .public) \(YtDlpArgumentBuilder.logSummary(hasCookies: cookieFile != nil, hasProxy: runOptions.proxyURL != nil, hasRateLimit: runOptions.limitRateBytesPerSecond != nil, mode: selection.mux?.rawValue ?? "none", engineVersion: toolchain.ytDlpVersion), privacy: .public)")
 
-        let expected = selection.mux == .avfoundation || (selection.mux == .ffmpeg && selection.audioFormatID != nil) ? 2 : 1
+        // Two files when video and audio come separately (also playlist items: "bv+ba" chosen by -S).
+        let separateAudio = selection.audioFormatID != nil || (selection.formatSort != nil && selection.audioOnly != true)
+        let expected = selection.mux == .avfoundation || (selection.mux == .ffmpeg && separateAudio) ? 2 : 1
         let state = RunState(aggregator: SiteProgressAggregator(expectedFormats: expected,
                                                                 estimatedTotal: selection.estimatedSizeBytes))
         let config = ChildProcessConfiguration(

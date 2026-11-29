@@ -10,6 +10,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Update feed and public update key (public values; see scripts/release.config).
+# shellcheck source=release.config
+[ -f "$ROOT/scripts/release.config" ] && . "$ROOT/scripts/release.config"
 cd "$ROOT"
 
 ARCH="arm64"

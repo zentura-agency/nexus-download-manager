@@ -59,6 +59,8 @@ public final class AppModel {
 
     /// Floating IDM-style prompts for browser captures and page media.
     @ObservationIgnored let promptPresenter = DownloadPromptPresenter()
+    /// Results of the post-download safety checks (see AppModel+Safety.swift).
+    let safetyReports: SafetyReportStore
     @ObservationIgnored private var subscriptions: [Task<Void, Never>] = []
     @ObservationIgnored private var pendingSnapshots: [UUID: DownloadProgressSnapshot] = [:]
     @ObservationIgnored private var flushTask: Task<Void, Never>?
@@ -73,6 +75,7 @@ public final class AppModel {
         self.settings = .default
         self.appliedSettings = .default
         self.coordinator = AppCoordinator()
+        self.safetyReports = SafetyReportStore(directory: services.paths.root)
         self.downloads = DownloadStore()
         self.torrents = TorrentStore()
         self.speedHistory = SpeedHistory()
@@ -141,6 +144,11 @@ public final class AppModel {
         settings = value
         appliedSettings = value
         theme.apply(value.general.theme)
+        // Update checks follow the setting from launch (Sparkle: the GitHub release feed, daily).
+        if services.updater.isAvailable {
+            let enabled = value.privacy.checkForUpdates
+            Task { await services.updater.setAutomaticChecks(enabled) }
+        }
     }
 
     func reloadCategories() async {
@@ -280,6 +288,7 @@ public final class AppModel {
                 scheduleHistoryRefresh()
                 if item.status == .completed {
                     postNotification(.completed, title: "Download complete", body: item.fileName)
+                    checkCompletedDownload(item)
                 } else if item.status == .failed {
                     postNotification(.failed, title: "Download failed",
                                      body: [item.fileName, item.errorMessage].compactMap { $0 }.joined(separator: " — "))
@@ -289,6 +298,7 @@ public final class AppModel {
             enqueueProgress(snapshots)
         case .removed(let id):
             downloads.remove(id)
+            safetyReports.remove(id)
             pendingSnapshots[id] = nil
             coordinator.downloadSelection.remove(id)
             scheduleHistoryRefresh()
