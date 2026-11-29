@@ -26,7 +26,7 @@ First public release. Version 1.0.0 was first built internally on 2026-11-19. Th
   - Sparkle checks the newest GitHub release about once a day (on by default) and shows the release notes before installing.
   - Updates are verified with the project's Ed25519 key. `scripts/make-appcast.sh` signs a release and writes its feed.
 - **Browser extension:**
-  - A redesigned in-page button and panel. The button is a light card that reads on dark, bright and busy video, with a separate, full-size ×; on small players it shrinks to an icon. Page styles can no longer squeeze it or push the label into the divider.
+  - A redesigned in-page button and panel. The button is a light card that reads on dark, bright and busy video, with a separate, full-size ×; on small players it shrinks to an icon. Page styles can no longer squeeze it or push the label into the divider. Right-to-left titles read correctly, and high-contrast mode keeps a visible edge.
   - The panel is titled with the video's name (or "Download with Nexus"), lines up every row behind an icon, and shows each file's size once.
   - No duplicate quality rows for the same stream.
   - A "Download this video" button for players on any site, and "Download this playlist" in the popup.

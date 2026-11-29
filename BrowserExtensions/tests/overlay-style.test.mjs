@@ -81,3 +81,12 @@ test('Overlay button: small players get the icon-only button, with the same acce
   assert.match(source, /setAttribute\('aria-label', audio \? 'Download this audio with Nexus' : 'Download this video with Nexus'\)/,
                'the accessible name never depends on the visible label');
 });
+
+test('Overlay: right-to-left titles, high-contrast edge, pressed main row, hover keeps the button', () => {
+  assert.match(source, /main\.dir = 'auto'/, 'page titles follow their own direction');
+  assert.match(source, /n\.dir = 'auto'/, 'row names too');
+  assert.match(rule('.title, .name').body, /text-align:\s*start/);
+  assert.match(css, /@media \(forced-colors: active\) \{ \.chip, \.panel \{ outline: 1px solid CanvasText; \}/);
+  assert.ok(rule('.item.primary:active'), 'the main row has a pressed state');
+  assert.match(source, /chip\.matches\(':hover'\)/, 'the hide timer never moves a hovered button');
+});

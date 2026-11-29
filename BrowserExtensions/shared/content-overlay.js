@@ -168,6 +168,9 @@
       .item:hover { background: var(--hover); }
       .item.primary { background: var(--primary); }
       .item.primary:hover { background: var(--primary-hover); }
+      .item.primary:active { background: var(--press); }
+      .title, .name { text-align: start; }
+      @media (forced-colors: active) { .chip, .panel { outline: 1px solid CanvasText; } }
       .item:active, .close:active { background: var(--press); }
       .item:focus-visible, .close:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
       .kind { position: relative; flex: none; display: grid; place-items: center; width: 30px; height: 30px;
@@ -331,7 +334,8 @@
     // button goes back to the main player. A docked audio button stays while it plays.
     if (!docked && el !== primary) {
       hideTimer = setTimeout(() => {
-        if (panel.style.display === 'block' || drag) return;
+        // Never move the button out from under a pointer resting on it.
+        if (panel.style.display === 'block' || drag || chip.matches(':hover')) return;
         if (primary && primary.isConnected) show(primary); else hide();
       }, HIDE_DELAY_MS);
     }
@@ -476,6 +480,7 @@
     if (title) {
       const main = document.createElement('div');
       main.className = 'title';
+      main.dir = 'auto';  // page titles can be right-to-left
       main.textContent = title;
       main.title = title;
       div.append(main);
@@ -509,6 +514,7 @@
     label.className = 'label';
     const n = document.createElement('span');
     n.className = 'name';
+    n.dir = 'auto';
     n.textContent = name;
     label.append(n);
     if (sub) {
