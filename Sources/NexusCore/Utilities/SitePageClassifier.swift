@@ -68,6 +68,15 @@ public enum SitePageClassifier {
     /// True when ``classify(_:)-swift.type.method`` would accept the URL.
     public static func isSitePage(_ url: URL) -> Bool { classify(url) != nil }
 
+    /// The site, when `url` is an http(s) address on a supported site that is not a single video
+    /// (a home page, channel, profile, playlist or search). Saving such a page would only save the
+    /// site's HTML, so the New Download form explains it instead.
+    public static func siteWithoutSingleVideo(_ url: URL) -> SiteKind? {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, let site = site(forHost: host), classify(url) == nil else { return nil }
+        return site
+    }
+
     // MARK: - Parsing
 
     private static func classify(components comps: URLComponents) -> SitePageMatch? {
@@ -171,6 +180,12 @@ public enum SitePageClassifier {
         lengths.contains(s.utf8.count) && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
     }
 
+    /// Instagram user names and Facebook page names, which may contain dots ("nasa.gov", "john.smith").
+    static func isName(_ s: String, lengths: ClosedRange<Int>) -> Bool {
+        lengths.contains(s.utf8.count) && !s.allSatisfy({ $0 == "." })
+            && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" || $0 == ".") }
+    }
+
     private static func facebook(host: String, segments: [String], query: [String: String]) -> SitePageMatch? {
         func watch(_ id: String) -> SitePageMatch? {
             guard isNumericID(id) else { return nil }
@@ -201,7 +216,7 @@ public enum SitePageClassifier {
         default:
             // /<page>/videos/<id> and /<page>/videos/<slug>/<id>
             guard (3...4).contains(segments.count), segments[1] == "videos",
-                  isToken(first, lengths: 1...80), let last = segments.last else { return nil }
+                  isName(first, lengths: 1...80), let last = segments.last else { return nil }
             return watch(last)
         }
     }
@@ -217,11 +232,11 @@ public enum SitePageClassifier {
         let kinds: Set<String> = ["p", "reel", "reels", "tv"]
         if segments.count == 2, kinds.contains(segments[0]) { return post(segments[0], segments[1]) }
         if segments.count == 3, segments[0] == "stories" {
-            guard isToken(segments[1], lengths: 1...30), isNumericID(segments[2]) else { return nil }
+            guard isName(segments[1], lengths: 1...30), isNumericID(segments[2]) else { return nil }
             return make(.instagram, "https://www.instagram.com/stories/\(segments[1])/\(segments[2])/", id: segments[2])
         }
         // /<user>/p/<code> and /<user>/reel/<code>
-        if segments.count == 3, kinds.contains(segments[1]), isToken(segments[0], lengths: 1...30) {
+        if segments.count == 3, kinds.contains(segments[1]), isName(segments[0], lengths: 1...30) {
             return post(segments[1], segments[2])
         }
         return nil

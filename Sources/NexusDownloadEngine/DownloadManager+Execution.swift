@@ -25,6 +25,7 @@ extension DownloadManager {
     private func finishExecution(_ id: UUID) {
         let intended = stopIntents[id] != nil
         running[id] = nil
+        siteRateLimits[id] = nil
         speed.reset(id)
         if !intended { schedule() }
         updateSleepGuard()
@@ -288,7 +289,14 @@ extension DownloadManager {
             // Site downloads run in a separate engine process; cookies go to it through a 0600
             // file the handler deletes on every path (never argv or logs).
             let cookies = item.hasCookies ? try CookieManager(store: deps.secretStore).cookies(for: id) : nil
-            try await siteHandler.download(item: item, headers: headers, cookies: cookies, workingDirectory: work,
+            // Its --limit-rate: the item's limit or its share of the global one (see
+            // DownloadManager+SiteLimits.swift); site videos already running with a larger share restart.
+            let limit = siteRateLimit(for: id)
+            siteRateLimits[id] = limit ?? 0
+            await reapplySiteLimits(except: id, onlyStricter: true)
+            var runItem = item
+            runItem.speedLimit = limit
+            try await siteHandler.download(item: runItem, headers: headers, cookies: cookies, workingDirectory: work,
                                            outputURL: partial) { done, total in
                 box.set(done: done, total: total)
             }

@@ -25,21 +25,35 @@ public enum StderrClassifier {
     /// Ordered: the first matching class wins.
     static let signatures: [(SiteFailureKind, [String])] = [
         (.drm, ["drm protected", "drm-protected"]),
-        (.live, ["this live event will begin", "live event will begin in", "premieres in"]),
+        (.live, ["this live event will begin", "live event will begin in", "premieres in", "space not started yet"]),
         (.geo, ["not available in your country", "available in your country", "geo restriction", "geo-restricted", "dm007"]),
         (.botCheck, ["sign in to confirm you're not a bot"]),
+        // X, Instagram and Facebook wording from yt-dlp 2026.11.23's extractors (twitter.py,
+        // instagram.py, facebook.py): protected or restricted posts, and Facebook's signed-out
+        // "No video found. Check if this post is accessible in your browser without being logged-in".
         (.loginRequired, ["sign in to confirm your age", "age-restricted", "nsfw tweet requires authentication",
                           "login required", "rate-limit reached or login required",
-                          "this video is only available for registered users", "you need to log in"]),
-        (.noAccess, ["members-only", "available to this channel's members", "private video", "join this channel"]),
+                          "only available for registered users", "you need to log in",
+                          "not authorized to view this protected tweet", "restricted video",
+                          "redirected to the login page", "this content is unreachable",
+                          "no video found. check if this post is accessible"]),
+        (.noAccess, ["members-only", "available to this channel's members", "private video", "join this channel",
+                     "limits who can view their posts"]),
         (.needsFFmpeg, ["ffmpeg is not installed", "ffprobe and ffmpeg not found", "ffmpeg not found"]),
         (.needsJSRuntime, ["without a js runtime", "no supported javascript runtime"]),
+        // A text or photo post: "No video could be found in this tweet", "There is no video in this
+        // post", "Media #2 is not a video", Facebook's (signed-in) "No video found".
+        (.noVideo, ["no video could be found", "there is no video in this post", "is not a video", "no video found"]),
         (.noFormats, ["only images are available", "requested format is not available", "no video formats found"]),
         // Seen live: Dailymotion "x2iuewm: Not found.", YouTube "This video is unavailable".
+        // X: "Requested tweet is unavailable", "Twitter API says: This Post was deleted…",
+        // "Video #2 is unavailable"; Facebook: "The video is not available, Facebook said: …".
         (.unavailable, ["video unavailable", "this video is unavailable", "this video has been removed",
                         "has been removed", "no longer available", "video has been deleted", ": not found",
                         "http error 404", "this post is unavailable", "this page isn't available",
-                        "sent an empty media response"]),
+                        "sent an empty media response", "tweet is unavailable", "twitter api says",
+                        "is unavailable", "the video is not available", "twitter space not found",
+                        "replay is disabled"]),
         (.unsupported, ["unsupported url"]),
         (.forbidden, ["http error 403"]),
         (.rateLimited, ["http error 429", "too many requests"]),
@@ -101,6 +115,7 @@ public enum StderrClassifier {
         case .outputRejected: return "The site engine wrote a file outside its folder; it was not used."
         case .unknown: return "The site engine stopped with an error."
         case .unavailable: return "This video isn't available. It may have been removed or made private, or the link is wrong."
+        case .noVideo: return "This post has no video to download."
         }
     }
 
@@ -129,6 +144,7 @@ public enum StderrClassifier {
                 text = String(text[text.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
             }
         }
+        text = withoutCommandLineAdvice(text)
         let words = text.split(separator: " ", omittingEmptySubsequences: false).map { word -> String in
             let w = word.lowercased()
             return w.hasPrefix("http://") || w.hasPrefix("https://") || w.contains("://") ? "<link>" : String(word)
@@ -136,5 +152,20 @@ public enum StderrClassifier {
         text = words.joined(separator: " ")
         if text.count > 200 { text = String(text.prefix(200)) + "…" }
         return text
+    }
+
+    /// yt-dlp's advice for its own command line ("Use --cookies-from-browser or --cookies…",
+    /// "Confirm you are on the latest version using yt-dlp -U", "please report this issue…") means
+    /// nothing in Nexus: the text is cut where such advice starts.
+    static func withoutCommandLineAdvice(_ text: String) -> String {
+        let markers = ["use --", "using --", "pass --", "see --", "; please report", ". please report",
+                       "please report this issue", "confirm you are on the latest version", "yt-dlp -u", "--"]
+        let cut = markers.compactMap { text.range(of: $0, options: .caseInsensitive)?.lowerBound }.min()
+        guard let cut else { return text }
+        var kept = String(text[..<cut]).trimmingCharacters(in: .whitespaces)
+        while let last = kept.last, ",;:(".contains(last) { kept.removeLast() }
+        kept = kept.trimmingCharacters(in: .whitespaces)
+        if !kept.isEmpty, let last = kept.last, !".!?".contains(last) { kept += "." }
+        return kept
     }
 }

@@ -14,6 +14,7 @@ public enum URLValidator {
             throw NexusError.invalidURL("control characters in URL")
         }
         var candidate = trimmed
+        var addedScheme = false
         if !candidate.contains("://") {
             if candidate.lowercased().hasPrefix("magnet:") { throw NexusError.unsupportedScheme("magnet") }
             if let colon = candidate.firstIndex(of: ":"), !candidate[..<colon].contains(".") ,
@@ -21,12 +22,24 @@ public enum URLValidator {
                 throw NexusError.unsupportedScheme(String(candidate[..<colon]).lowercased())
             }
             candidate = "https://" + candidate
+            addedScheme = true
         }
         guard let url = URL(string: candidate) ?? URL(string: candidate.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed.union(.urlQueryAllowed).union(CharacterSet(charactersIn: "#%"))) ?? "") else {
             throw NexusError.invalidURL(trimmed)
         }
         try validate(url)
+        // Without a scheme, only text that looks like a host name counts as an address: a single
+        // word such as "asdf" is not a URL. ("http://nas/file", with a scheme, stays valid.)
+        if addedScheme, let host = url.host, !looksLikeHostName(host) {
+            throw NexusError.invalidURL("“\(trimmed)” isn't a web address")
+        }
         return url
+    }
+
+    /// A dotted name (example.com, 192.168.1.10), an IPv6 literal, or localhost.
+    static func looksLikeHostName(_ host: String) -> Bool {
+        let h = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        return h == "localhost" || h.contains(":") || h.contains(".")
     }
 
     /// Validates an already-parsed URL.

@@ -73,6 +73,16 @@ struct ProgressLineParserTests {
         unknown.update(SiteDownloadProgress(formatID: "hls-1080", downloadedBytes: 5, fragmentIndex: 1, fragmentCount: 9))
         #expect(unknown.total == nil)
     }
+
+    @Test("Resume: a track finished in an earlier run counts as done (no jump back)")
+    func resumedTrackCountsAsDone() {
+        var agg = SiteProgressAggregator(expectedFormats: 2, estimatedTotal: 1_100)
+        // Video finished before the pause: yt-dlp reports it as finished with only its size.
+        agg.update(SiteDownloadProgress(formatID: "137", status: "finished", downloadedBytes: nil, totalBytes: 1_000))
+        agg.update(SiteDownloadProgress(formatID: "140", status: "downloading", downloadedBytes: 40, totalBytes: 100))
+        #expect(agg.done == 1_040)
+        #expect(agg.total == 1_100)
+    }
 }
 
 @Suite("StderrClassifier")
@@ -144,6 +154,48 @@ struct StderrClassifierTests {
         #expect(failure.kind == .unknown)
         #expect(failure.message.contains("weird failure at <link>"))
         #expect(!failure.message.contains("SECRET"))
+    }
+
+    @Test("X, Instagram and Facebook errors (yt-dlp 2026.11.23 wording) get plain classes, never the raw engine text")
+    func socialSiteErrors() {
+        let hint = ". Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies"
+        let cases: [(String, SiteKind, SiteFailureKind)] = [
+            ("ERROR: [twitter] 1650000000000000000: No video could be found in this tweet", .x, .noVideo),
+            ("ERROR: [twitter] 1650000000000000000: Requested tweet is unavailable", .x, .unavailable),
+            ("ERROR: [twitter] 1650000000000000000: Twitter API says: This Post was deleted by the Post author", .x, .unavailable),
+            ("ERROR: [twitter] 1650000000000000000: Twitter API says: You\u{2019}re unable to view this Post because this account owner limits who can view their Posts", .x, .noAccess),
+            ("ERROR: [twitter] 1650000000000000000: You are not authorized to view this protected tweet" + hint, .x, .loginRequired),
+            ("ERROR: [twitter] 1650000000000000000: Video #2 is unavailable", .x, .unavailable),
+            ("ERROR: [twitter] 1650000000000000000: Media #1 is not a video", .x, .noVideo),
+            ("ERROR: [twitter:spaces] 1OdKrBnaEPXKX: Twitter Space not started yet", .x, .live),
+            ("ERROR: [Instagram] C0abcdefgh: There is no video in this post", .instagram, .noVideo),
+            ("ERROR: [Instagram] C0abcdefgh: This content is only available for registered users who follow this account" + hint, .instagram, .loginRequired),
+            ("ERROR: [Instagram] C0abcdefgh: Restricted Video: You must be 18 years old or over to see this video" + hint, .instagram, .loginRequired),
+            ("ERROR: [Instagram] C0abcdefgh: The webpage request was redirected to the login page. You have exceeded the rate-limit for accessing posts anonymously" + hint, .instagram, .loginRequired),
+            ("ERROR: [facebook] 1234567890: The video is not available, Facebook said: \"This content isn't available right now\"", .facebook, .unavailable),
+            ("ERROR: [facebook] 1234567890: No video found. Check if this post is accessible in your browser without being logged-in. If it is not, then use --cookies-from-browser or --cookies for the authentication.", .facebook, .loginRequired),
+            ("ERROR: [facebook] 1234567890: No video found", .facebook, .noVideo),
+        ]
+        for (stderr, site, expected) in cases {
+            let failure = StderrClassifier.classify(stderr: stderr, exitCode: 1, site: site)
+            #expect(failure.kind == expected, "\(stderr.prefix(70))")
+            #expect(!failure.message.contains("--"), "no command-line advice: \(failure.message)")
+            #expect(!failure.message.contains("code 1"), "a plain message, not the engine's exit status")
+        }
+        #expect(StderrClassifier.classify(stderr: "ERROR: [twitter] 1: No video could be found in this tweet", exitCode: 1, site: .x).message
+                == "This post has no video to download.")
+    }
+
+    @Test("Unknown errors drop yt-dlp's command-line advice")
+    func unknownDetailWithoutAdvice() {
+        let failure = StderrClassifier.classify(
+            stderr: "ERROR: [generic] abc: Something new broke. Use --cookies-from-browser or --cookies for the authentication. See  https://example.com/faq", exitCode: 1,
+            site: .facebook)
+        #expect(failure.kind == .unknown)
+        #expect(failure.message.hasSuffix("Something new broke."))
+        #expect(!failure.message.contains("--"))
+        #expect(StderrClassifier.withoutCommandLineAdvice("Unable to frob; please report this issue on GitHub") == "Unable to frob.")
+        #expect(StderrClassifier.withoutCommandLineAdvice("Plain text stays") == "Plain text stays")
     }
 
     @Test("Picker notices for SABR / PO token and a missing JS runtime")

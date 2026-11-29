@@ -66,7 +66,9 @@ public enum YtDlpArgumentBuilder {
     }
 
     static func checkSelector(_ selector: String) throws {
-        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-+,/[]<>=!^$*.:~?()")
+        // "@": format IDs from HLS playlist names, e.g. Dailymotion's 60 fps "hls-1080@60" (yt-dlp
+        // reads it as part of the name). The selector is one argv element; no shell is involved.
+        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-+,/[]<>=!^$*.:~?()@")
         guard !selector.isEmpty, selector.count <= 1024, !selector.hasPrefix("-"),
               selector.allSatisfy({ allowed.contains($0) }) else {
             throw NexusError.invalidArgument("unsafe format selector")

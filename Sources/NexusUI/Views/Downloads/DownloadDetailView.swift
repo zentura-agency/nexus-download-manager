@@ -41,14 +41,26 @@ struct DownloadDetailView: View {
         .task { await viewModel.load() }
     }
 
+    /// Text shown when a download has no byte ranges to list. Site videos and HLS/DASH streams are
+    /// fetched by their own engines (not in ranges), so "appears once the download starts" would
+    /// never come true for them.
+    nonisolated static func noSegmentsMessage(kind: DownloadKind, supportsRanges: Bool?) -> String {
+        switch kind {
+        case .site: return "Downloaded by the site engine, so there are no segment details."
+        case .hls, .dash: return "Streamed in pieces from a playlist, so there are no segment details."
+        case .http, .ftp:
+            return supportsRanges == false ? "The server doesn't support ranges; a single connection is used."
+                                           : "Segment details appear once the download starts."
+        }
+    }
+
     @ViewBuilder
     private func segmentsSection(row: DownloadRow) -> some View {
         let segments = viewModel.segments
         VStack(alignment: .leading, spacing: Spacing.s) {
             SectionHeader("Segments", subtitle: segments.isEmpty ? nil : "\(segments.count) ranges · \(row.activeConnections) active connections")
             if segments.isEmpty {
-                Text(row.item.supportsRanges == false ? "The server doesn't support ranges; a single connection is used."
-                                                      : "Segment details appear once the download starts.")
+                Text(Self.noSegmentsMessage(kind: row.item.kind, supportsRanges: row.item.supportsRanges))
                     .font(Typography.caption)
                     .foregroundStyle(Palette.secondaryLabel)
             } else {

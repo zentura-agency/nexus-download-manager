@@ -44,6 +44,34 @@ public enum SiteFailureKind: String, Codable, Sendable, Hashable, CaseIterable {
     case outputRejected, unknown
     /// Removed, deleted, private-and-hidden or never existed ("Video unavailable", "Not found").
     case unavailable
+    /// The post exists but has no video (a text or photo post on X, Instagram or Facebook).
+    case noVideo
+}
+
+/// Choices made in the New Download form (⌘N) that carry over to a site video download, chosen
+/// afterwards in the quality picker. Runtime only (part of a ``MediaCandidate``, never persisted).
+public struct SiteDownloadOptions: Sendable, Hashable {
+    /// Folder the user picked; nil = automatic (by category).
+    public var destinationDirectory: String?
+    /// Category the user picked; nil = Videos or Music, by the chosen quality.
+    public var categoryID: Int64?
+    /// nil = default queue.
+    public var queueID: Int64?
+    public var priority: DownloadPriority
+    /// Bytes per second; nil = unlimited.
+    public var speedLimit: Int64?
+    /// False adds the download without starting it ("Add" instead of "Download").
+    public var startImmediately: Bool
+
+    public init(destinationDirectory: String? = nil, categoryID: Int64? = nil, queueID: Int64? = nil,
+                priority: DownloadPriority = .normal, speedLimit: Int64? = nil, startImmediately: Bool = true) {
+        self.destinationDirectory = destinationDirectory
+        self.categoryID = categoryID
+        self.queueID = queueID
+        self.priority = priority
+        self.speedLimit = speedLimit
+        self.startImmediately = startImmediately
+    }
 }
 
 /// One choice in the site quality picker.
@@ -163,9 +191,13 @@ public struct SiteToolStatus: Sendable, Hashable {
 /// Installation state of all site tools.
 public struct SiteToolsStatus: Sendable, Hashable {
     public var tools: [SiteToolStatus]
+    /// The tools Nexus itself installs under the current settings: yt-dlp always; Deno unless
+    /// another JavaScript runtime (or none) is chosen; ffmpeg unless Homebrew's (or none) is chosen.
+    public var managed: Set<SiteTool>
 
-    public init(tools: [SiteToolStatus]) {
+    public init(tools: [SiteToolStatus], managed: Set<SiteTool> = Set(SiteTool.allCases)) {
         self.tools = tools
+        self.managed = managed
     }
 
     public subscript(tool: SiteTool) -> SiteToolStatus {
@@ -174,6 +206,11 @@ public struct SiteToolsStatus: Sendable, Hashable {
 
     /// yt-dlp is installed (site videos can be downloaded).
     public var isReady: Bool { self[.ytDlp].isInstalled }
+    /// Tools Nexus should install that are missing, for example after an install that stopped
+    /// after yt-dlp (closed pop-up, rate limit, failed download).
+    public var missing: [SiteTool] { SiteTool.allCases.filter { managed.contains($0) && !self[$0].isInstalled } }
+    /// Every tool the settings call for is installed: the picker can read pages at full quality.
+    public var isComplete: Bool { isReady && missing.isEmpty }
     public var hasFFmpeg: Bool { self[.ffmpeg].isInstalled }
     public var hasJSRuntime: Bool { self[.deno].isInstalled }
 }

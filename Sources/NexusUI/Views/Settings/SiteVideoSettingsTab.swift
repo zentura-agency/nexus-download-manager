@@ -98,8 +98,11 @@ struct SiteVideoSettingsTab: View {
                     ProgressView().controlSize(.small)
                 }
                 HStack {
-                    if tools.status?.isReady == true {
+                    if tools.status?.isComplete == true {
                         Button("Check for Updates") { Task { await tools.checkForUpdates() } }
+                    } else if tools.status?.isReady == true {
+                        // An install that stopped part-way: installs what's missing (yt-dlp is kept).
+                        Button("Install Missing Components") { Task { await tools.installAll() } }
                     } else {
                         Button("Install") { Task { await tools.installAll() } }
                     }

@@ -170,10 +170,18 @@ public enum SiteFormatPlanner {
         var isAudioOnly: Bool { hasAudio && !hasVideo }
         var isMuxed: Bool { hasVideo && hasAudio }
         var bitrate: Double { format.tbr ?? format.vbr ?? format.abr ?? 0 }
-        /// The resolution class shown to the user (short side, so portrait 1080×1920 is "1080p").
+        /// The resolution class shown to the user. Portrait 1080×1920 is "1080p" (its short side),
+        /// and a letterboxed 1920×804 film is "1080p" too, as on YouTube (its long side × 9/16):
+        /// by the short side alone it would be "804p", and YouTube's 1440p stream (2560×1072) would
+        /// pass for 1080p under "Up to 1080p".
         var displayHeight: Int? {
-            if let w = format.width, let h = format.height, w > 0, h > 0 { return min(w, h) }
-            return format.height
+            guard let w = format.width, let h = format.height, w > 0, h > 0 else { return format.height }
+            return SiteFormatPlanner.resolutionClass(width: w, height: h)
+        }
+
+        /// DRC (dynamic range compressed) audio variant, e.g. YouTube's "140-drc".
+        var isDRC: Bool {
+            format.formatID.lowercased().hasSuffix("-drc") || (format.formatNote ?? "").lowercased().contains("drc")
         }
 
         /// Plays in an MP4 container with AVFoundation (H.264/HEVC; unknown codecs in .mp4 count too).
@@ -198,6 +206,36 @@ public enum SiteFormatPlanner {
             }
         }
     }
+
+    /// max(short side, long side × 9/16), snapped to the usual rung (144…4320) when within 2%.
+    static func resolutionClass(width: Int, height: Int) -> Int {
+        let short = min(width, height)
+        let long = max(width, height)
+        let value = max(short, Int((Double(long) * 9.0 / 16.0).rounded()))
+        for rung in [144, 240, 360, 480, 540, 576, 720, 1080, 1440, 2160, 2880, 4320] where abs(value - rung) * 50 <= rung {
+            return rung
+        }
+        return value
+    }
+
+    /// Audio track order, best first: progressive before HLS, then the original (or default)
+    /// language before dubbed or descriptive tracks, then non-DRC, then bitrate. This is the order
+    /// yt-dlp's own `ba` uses (`lang` ranks above bitrate), so a dub never wins on a fraction of
+    /// a kbps.
+    static func betterAudio(_ a: Candidate, _ b: Candidate) -> Bool {
+        if a.isHLS != b.isHLS { return !a.isHLS }
+        let la = a.format.languagePreference ?? 0
+        let lb = b.format.languagePreference ?? 0
+        if la != lb { return la > lb }
+        if a.isDRC != b.isDRC { return !a.isDRC }
+        if a.bitrate != b.bitrate { return a.bitrate > b.bitrate }
+        return a.order > b.order
+    }
+
+    /// LAME V0 (`--audio-quality 0`) is variable: measured live (2026-11-29) from 139 kbit/s
+    /// (YouTube speech) to 241 kbit/s (a 47 kbit/s Facebook source). 192 kbit/s keeps every
+    /// measured file within about ±40%; the source track's size was off by up to 5×.
+    static let mp3EstimateBitsPerSecond = 192_000.0
 
     struct Context {
         let pageURL: URL
@@ -246,6 +284,9 @@ public enum SiteFormatPlanner {
             guard var row = makeVideoRow(options(for: v, audios: audios, ctx), height: nil, ctx) else { continue }
             let id = v.id.filter { $0.isLetter || $0.isNumber || $0 == "-" }
             let name = (1...3).contains(id.count) && id.allSatisfy(\.isLetter) ? id.uppercased() + " (single file)" : "Single file"
+            // Rows nobody can tell apart (Instagram lists several unnamed files, seen live): the
+            // best one only. Named ones (Facebook's HD and SD) all stay.
+            if rows.contains(where: { $0.label == name }) { continue }
             row.id = "v-file-\(id.isEmpty ? String(rows.count) : id)"
             row.variant.id = row.id
             row.label = name
@@ -290,11 +331,7 @@ public enum SiteFormatPlanner {
     }
 
     static func bestAudio(for v: Candidate, audios: [Candidate], ffmpeg: Bool) -> Candidate? {
-        func better(_ a: Candidate, _ b: Candidate) -> Bool {
-            if a.isHLS != b.isHLS { return !a.isHLS }
-            if a.bitrate != b.bitrate { return a.bitrate > b.bitrate }
-            return a.order > b.order
-        }
+        let better = betterAudio
         let m4a = audios.filter(\.isM4AAudio).sorted(by: better)
         if v.isCompatibleVideo, let best = m4a.first { return best }
         if !v.isCompatibleVideo, let opus = audios.filter({ $0.audio == .opus }).sorted(by: better).first { return opus }
@@ -380,15 +417,16 @@ public enum SiteFormatPlanner {
     // MARK: - Audio rows
 
     static func audioRows(_ usable: [Candidate], _ ctx: Context) -> [SiteFormatRow] {
+        // A page without any sound (silent clips): no audio rows. "ba/b" would fall back to the
+        // video-only file and the audio extraction would fail after downloading it.
+        guard usable.contains(where: \.hasAudio) else { return [] }
         let ffmpeg = ctx.capabilities.hasFFmpeg
         let audios = usable.filter(\.isAudioOnly)
-        func better(_ a: Candidate, _ b: Candidate) -> Bool {
-            if a.isHLS != b.isHLS { return !a.isHLS }
-            if a.bitrate != b.bitrate { return a.bitrate > b.bitrate }
-            return a.order > b.order
-        }
+        let better = betterAudio
         var rows: [SiteFormatRow] = []
         let bestSize = audios.sorted(by: better).first?.size
+        // The MP3 is re-encoded, so its size follows its own bitrate, not the source's.
+        let mp3Size = ctx.duration.flatMap { $0 > 0 ? Int64($0 * mp3EstimateBitsPerSecond / 8) : nil }
 
         // M4A
         let m4a = audios.filter { $0.isM4AAudio && (ffmpeg || !$0.isHLS) }.sorted(by: better).first
@@ -404,7 +442,7 @@ public enum SiteFormatPlanner {
         }
         // MP3 (always converted)
         rows.append(audioRow(id: "a-mp3", label: "MP3 (best, converted)", detail: "MP3", selector: "ba/b", fallback: "ba/b",
-                             ext: "mp3", convert: "mp3", audioID: nil, size: bestSize, available: ffmpeg, ctx))
+                             ext: "mp3", convert: "mp3", audioID: nil, size: mp3Size, available: ffmpeg, ctx))
         // Opus (original stream, extracted from WebM)
         if let opus = audios.filter({ $0.audio == .opus }).sorted(by: better).first {
             rows.append(audioRow(id: "a-opus", label: "Opus (original)", detail: "Opus",

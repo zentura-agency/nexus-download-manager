@@ -127,6 +127,52 @@ struct SitePageClassifierTests {
         #expect(SitePageClassifier.isSitePage(URL(string: "https://www.youtube.com/watch?v=\(id)")!))
     }
 
+    @Test("The app and the browser extension classify the same addresses the same way (shared table)")
+    func sharedTableWithTheExtension() throws {
+        struct Table: Decodable {
+            struct Case: Decodable { let url: String; let site: String?; let canonical: String? }
+            let cases: [Case]
+        }
+        // BrowserExtensions/tests/site-video-urls.json, also checked by policy.test.mjs.
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("BrowserExtensions/tests/site-video-urls.json")
+        let table = try JSONDecoder().decode(Table.self, from: Data(contentsOf: file))
+        #expect(table.cases.count >= 50)
+        for c in table.cases {
+            let match = SitePageClassifier.classify(c.url)
+            if let site = c.site {
+                #expect(match?.site.displayName == site, "\(c.url)")
+                #expect(match?.canonicalURL.absoluteString == c.canonical, "\(c.url)")
+            } else {
+                #expect(match == nil, "\(c.url)")
+            }
+        }
+    }
+
+    @Test("A supported site's address that isn't one video (channel, profile, playlist, home) is told apart")
+    func notASingleVideo() {
+        for (raw, site) in [("https://www.youtube.com/@NASA", SiteKind.youtube), ("https://www.youtube.com/playlist?list=PL0", .youtube),
+                            ("https://www.youtube.com/", .youtube), ("https://x.com/NASA", .x), ("https://www.instagram.com/nasa/", .instagram),
+                            ("https://www.facebook.com/NASA", .facebook), ("https://www.dailymotion.com/", .dailymotion)] {
+            #expect(SitePageClassifier.siteWithoutSingleVideo(URL(string: raw)!) == site, "\(raw)")
+        }
+        for raw in ["https://www.youtube.com/watch?v=jNQXAC9IVRw", "https://x.com/NASA/status/1650000000000000000",
+                    "https://example.com/article", "https://youtube.com.evil.example/@x", "ftp://www.youtube.com/x"] {
+            #expect(SitePageClassifier.siteWithoutSingleVideo(URL(string: raw)!) == nil, "\(raw)")
+        }
+    }
+
+    @Test("Tool status: complete only when every tool the settings manage is installed")
+    func toolCompleteness() {
+        let onlyYtDlp = SiteToolsStatus(tools: [SiteToolStatus(tool: .ytDlp, isInstalled: true)])
+        #expect(onlyYtDlp.isReady && !onlyYtDlp.isComplete)
+        #expect(onlyYtDlp.missing == [.deno, .ffmpeg])
+        let unmanaged = SiteToolsStatus(tools: [SiteToolStatus(tool: .ytDlp, isInstalled: true)], managed: [.ytDlp])
+        #expect(unmanaged.isComplete)
+        let none = SiteToolsStatus(tools: [])
+        #expect(!none.isReady && !none.isComplete)
+    }
+
     @Test("Every site has cookie domains with a leading dot")
     func cookieDomains() {
         for site in SiteKind.allCases {

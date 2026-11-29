@@ -21,6 +21,11 @@ extension MediaSheetViewModel {
         return false
     }
 
+    var isInstallFailed: Bool {
+        if case .installFailed = state { return true }
+        return false
+    }
+
     var siteInfo: SiteMediaInfo? {
         if case .site(let info) = state { return info }
         return nil
@@ -76,7 +81,9 @@ extension MediaSheetViewModel {
             state = .failed("Site video support isn't available in this build.")
             return
         }
-        guard await tools.toolsStatus().isReady else {
+        // Every component the settings call for must be there. An install that stopped after
+        // yt-dlp (pop-up closed, GitHub limit, failed download) asks again and installs the rest.
+        guard await tools.toolsStatus().isComplete else {
             state = .needsInstall
             return
         }
@@ -95,8 +102,14 @@ extension MediaSheetViewModel {
                 state = .failed("This is a live stream. Live video has no end, so it can't be saved as a file.")
                 return
             }
+            // The preferred mode, unless the page has nothing in it (a silent clip has no audio
+            // rows; then Video, and the other way round).
             let hasVideo = info.videoRows.contains(where: \.isAvailable)
-            siteMode = hasVideo && prefs.defaultMode == .video ? .video : .audio
+            let hasAudio = info.audioRows.contains(where: \.isAvailable)
+            switch prefs.defaultMode {
+            case .audio: siteMode = hasAudio || !hasVideo ? .audio : .video
+            case .video: siteMode = hasVideo || !hasAudio ? .video : .audio
+            }
             state = .site(info)
             selectDefaultSiteRow()
         } catch NexusError.protectedContent {
@@ -150,7 +163,7 @@ extension MediaSheetViewModel {
             } catch {
                 if error is CancellationError || Task.isCancelled { return }
                 let why = (error as? NexusError)?.errorDescription ?? error.localizedDescription
-                state = .failed("Installing site video support failed: \(why)")
+                state = .installFailed(why)
                 return
             }
         }
@@ -167,11 +180,17 @@ extension MediaSheetViewModel {
         let json = try JSONEncoder().encode(row.variant)
         guard let text = String(data: json, encoding: .utf8) else { throw NexusError.invalidArgument("variant encoding") }
         let name = MediaTitle.clean(info.title, pageURL: info.pageURL) ?? title
+        // Choices made in the New Download form (⌘N) apply; otherwise the defaults do.
+        let options = candidate.siteOptions ?? SiteDownloadOptions()
         return NewDownloadRequest(url: info.pageURL, kind: .site, source: .media,
                                   fileName: Self.siteFileName(title: name, row: row),
-                                  categoryID: row.mode == .audio ? CategoryClassifier.musicID : CategoryClassifier.videosID,
+                                  destinationDirectory: options.destinationDirectory,
+                                  categoryID: options.categoryID
+                                      ?? (row.mode == .audio ? CategoryClassifier.musicID : CategoryClassifier.videosID),
+                                  queueID: options.queueID, priority: options.priority,
                                   cookies: usedSession ? candidate.cookieHeader : nil,
                                   userAgent: usedSession ? candidate.userAgent : nil,
+                                  speedLimit: options.speedLimit, startImmediately: options.startImmediately,
                                   allowDuplicate: true, mediaVariantJSON: text)
     }
 
