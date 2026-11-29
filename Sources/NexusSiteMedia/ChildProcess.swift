@@ -83,7 +83,8 @@ public struct ChildProcessResult: Sendable, Hashable {
 ///   process it starts (ffmpeg, Deno); anything left in the group when it exits is killed.
 /// - `POSIX_SPAWN_CLOEXEC_DEFAULT`: only fds 0-2 are inherited (stdin is `/dev/null`, stdout and
 ///   stderr are pipes); signal dispositions and the mask are reset to defaults.
-/// - Output is read with `DispatchIO`, split into lines capped at `maxLineBytes`.
+/// - Output is read by one thread per pipe (`poll` + `read`), split into lines capped at
+///   `maxLineBytes`. Everything a finished child wrote is read, however busy the Mac is.
 /// - Cancelling the calling task, or the timeout, sends SIGINT to the group, then SIGTERM, then
 ///   SIGKILL (``ChildTerminationPolicy``). `run` returns only after the child is gone, then throws
 ///   `CancellationError` if the task was cancelled.
@@ -189,8 +190,14 @@ private final class ChildRun: @unchecked Sendable {
     private var stopRequested = false
     private var finished: ChildProcessResult?
     private var continuation: CheckedContinuation<ChildProcessResult, Never>?
-    private var channels: [DispatchIO] = []
+    /// When the child was reaped (uptime, ns): readers stop waiting for EOF `pipeGrace` later.
+    private var reapedUptime: UInt64?
     private var timer: Task<Void, Never>?
+
+    /// A process that left the group could keep the pipes open forever. Once the child is gone, the
+    /// readers keep draining whatever arrives and give up waiting for EOF after this many seconds
+    /// without data.
+    static let pipeGrace: TimeInterval = 5
 
     private init(pid: pid_t, configuration: ChildProcessConfiguration,
                  onStdoutLine: (@Sendable (String) -> Void)?, onStderrLine: (@Sendable (String) -> Void)?) {
@@ -270,11 +277,8 @@ private final class ChildRun: @unchecked Sendable {
     }
 
     private func start(stdoutFD: Int32, stderrFD: Int32) {
-        let outIO = makeChannel(fd: stdoutFD, isStdout: true)
-        let errIO = makeChannel(fd: stderrFD, isStdout: false)
-        lock.lock()
-        channels = [outIO, errIO]
-        lock.unlock()
+        startReader(fd: stdoutFD, isStdout: true)
+        startReader(fd: stderrFD, isStdout: false)
 
         let pid = self.pid
         let reaper = Thread { [self] in
@@ -287,14 +291,10 @@ private final class ChildRun: @unchecked Sendable {
             var status: Int32 = 0
             while waitpid(pid, &status, 0) == -1, errno == EINTR {}
             reaped = true
+            reapedUptime = DispatchTime.now().uptimeNanoseconds
             waitStatus = status
             lock.unlock()
             finishIfDone()
-            // A process that left the group could keep the pipes open forever; stop waiting after 5 s.
-            Task.detached { [self] in
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
-                forceCloseStreams()
-            }
         }
         reaper.name = "nexus.child-reaper"
         reaper.start()
@@ -311,18 +311,53 @@ private final class ChildRun: @unchecked Sendable {
         }
     }
 
-    private func makeChannel(fd: Int32, isStdout: Bool) -> DispatchIO {
-        let queue = DispatchQueue(label: isStdout ? "nexus.child.stdout" : "nexus.child.stderr")
-        let io = DispatchIO(type: .stream, fileDescriptor: fd, queue: queue) { _ in close(fd) }
-        io.setLimit(lowWater: 1)
-        io.read(offset: 0, length: Int.max, queue: queue) { [self] done, data, _ in
-            if let data, !data.isEmpty { consume(data, isStdout: isStdout) }
-            if done {
-                streamEnded(isStdout: isStdout)
-                io.close()
+    /// Reads one pipe until EOF on its own thread. Data already in the pipe is read even when the
+    /// child has exited; only an EOF that never comes (a straggler keeps the pipe open) ends the
+    /// loop early, `pipeGrace` after the child is gone and only once nothing more is readable.
+    private func startReader(fd: Int32, isStdout: Bool) {
+        let reader = Thread { [self] in
+            _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+            var buffer = [UInt8](repeating: 0, count: 64 << 10)
+            var lastData = DispatchTime.now().uptimeNanoseconds
+            reading: while true {
+                var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                let ready = poll(&pfd, 1, 250)
+                if ready < 0 {
+                    if errno == EINTR { continue }
+                    break reading
+                }
+                if ready == 0 {
+                    if waitedLongEnoughForEOF(lastData: lastData) { break reading }
+                    continue
+                }
+                // Readable: data, EOF or an error. Drain everything that is there now.
+                while true {
+                    let n = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
+                    if n > 0 {
+                        lastData = DispatchTime.now().uptimeNanoseconds
+                        buffer.withUnsafeBufferPointer { consume(UnsafeBufferPointer(rebasing: $0[0..<n]), isStdout: isStdout) }
+                        continue
+                    }
+                    if n == 0 { break reading }                            // EOF
+                    if errno == EINTR { continue }
+                    if errno == EAGAIN || errno == EWOULDBLOCK { break }   // drained for now
+                    break reading                                          // read error
+                }
             }
+            close(fd)
+            streamEnded(isStdout: isStdout)
         }
-        return io
+        reader.name = isStdout ? "nexus.child.stdout" : "nexus.child.stderr"
+        reader.start()
+    }
+
+    /// The child is gone and nothing has arrived for `pipeGrace`: stop waiting for EOF.
+    private func waitedLongEnoughForEOF(lastData: UInt64) -> Bool {
+        lock.withLock {
+            guard let reapedUptime else { return false }
+            let quietSince = max(reapedUptime, lastData)
+            return DispatchTime.now().uptimeNanoseconds >= quietSince + UInt64(Self.pipeGrace * 1_000_000_000)
+        }
     }
 
     private func markTimedOutIfRunning() -> Bool {
@@ -334,7 +369,7 @@ private final class ChildRun: @unchecked Sendable {
 
     // MARK: Output
 
-    private func consume(_ data: DispatchData, isStdout: Bool) {
+    private func consume(_ bytes: UnsafeBufferPointer<UInt8>, isStdout: Bool) {
         var lines: [String] = []
         var killNow = false
         lock.lock()
@@ -342,18 +377,18 @@ private final class ChildRun: @unchecked Sendable {
             switch configuration.stdout {
             case .capture(let maxBytes):
                 if !overflow {
-                    if stdoutData.count + data.count > maxBytes {
+                    if stdoutData.count + bytes.count > maxBytes {
                         overflow = true
                         killNow = !reaped
                     } else {
-                        data.enumerateBytes { buffer, _, _ in stdoutData.append(buffer) }
+                        stdoutData.append(bytes)
                     }
                 }
             case .lines:
-                data.enumerateBytes { buffer, _, _ in stdoutSplitter.feed(buffer) { lines.append($0) } }
+                stdoutSplitter.feed(bytes) { lines.append($0) }
             }
         } else {
-            data.enumerateBytes { buffer, _, _ in stderrSplitter.feed(buffer) { lines.append($0) } }
+            stderrSplitter.feed(bytes) { lines.append($0) }
             for line in lines { stderrRing.append(line) }
         }
         if killNow { kill(-pid, SIGKILL) }
@@ -380,20 +415,6 @@ private final class ChildRun: @unchecked Sendable {
     private func deliver(_ lines: [String], isStdout: Bool) {
         guard !lines.isEmpty, let callback = isStdout ? onStdoutLine : onStderrLine else { return }
         for line in lines { callback(line) }
-    }
-
-    private func forceCloseStreams() {
-        lock.lock()
-        let open = stdoutOpen || stderrOpen
-        let ios = channels
-        if open {
-            stdoutOpen = false
-            stderrOpen = false
-        }
-        lock.unlock()
-        guard open else { return }
-        for io in ios { io.close(flags: .stop) }
-        finishIfDone()
     }
 
     // MARK: Completion

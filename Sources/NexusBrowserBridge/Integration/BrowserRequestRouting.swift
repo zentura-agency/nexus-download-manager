@@ -23,7 +23,7 @@ public enum BrowserRequestRouting {
 
     public static func decide(_ request: BrowserDownloadRequest, mediaKind: MediaKind?, showDownloadPrompt: Bool,
                               uiAvailable: Bool) -> Decision {
-        // A page on a supported video site (YouTube, Dailymotion, Facebook, Instagram, X) the user
+        // A page on a named video site (YouTube, Dailymotion, Facebook, Instagram, X, LinkedIn) the user
         // sent on purpose ("Download with Nexus"): the quality picker reads it through the site engine.
         // The user's session (cookies, User-Agent) rides along at runtime only, and only from the
         // extension in a normal (not private) window; the picker uses it only if the user allows it.

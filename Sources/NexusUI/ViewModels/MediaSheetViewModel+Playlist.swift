@@ -68,14 +68,17 @@ extension MediaSheetViewModel {
 
     /// The stored selection of one playlist item: chosen by yt-dlp's format sort at download time,
     /// always the same container (so the file name made now stays right).
+    /// `pagePosition`: for a video without an address of its own, its position on the page
+    /// (the engine downloads just that one with --playlist-items).
     nonisolated static func playlistVariant(entryURL: URL, mode: SiteFormatRow.Mode, maxHeight: Int?,
-                                            audioFormat: SiteAudioFormat, preferMP4: Bool) -> MediaVariant {
+                                            audioFormat: SiteAudioFormat, preferMP4: Bool,
+                                            pagePosition: Int? = nil) -> MediaVariant {
         switch mode {
         case .audio:
             let ext = audioFormat == .mp3 ? "mp3" : "m4a"
             return MediaVariant(id: "playlist-audio", kind: .sitePage, url: entryURL, outputExtension: ext,
                                 label: ext.uppercased(), pageURL: entryURL, formatSelector: "ba/b", fallbackSelector: "ba/b",
-                                audioOnly: true, audioConvert: ext)
+                                audioOnly: true, audioConvert: ext, playlistIndex: pagePosition)
         case .video:
             let container = preferMP4 ? "mp4" : "mkv"
             var sort: [String] = []
@@ -84,9 +87,19 @@ extension MediaSheetViewModel {
             return MediaVariant(id: "playlist-video", kind: .sitePage, url: entryURL, height: maxHeight,
                                 outputExtension: container, label: maxHeight.map { "Up to \($0)p" } ?? "Best",
                                 pageURL: entryURL, formatSelector: "bv+ba/b/bv", fallbackSelector: "bv+ba/b/bv",
-                                mux: .ffmpeg, audioOnly: false, mergeFormat: container, remuxVideo: container,
-                                formatSort: sort.isEmpty ? nil : sort.joined(separator: ","))
+                                mux: .ffmpeg, audioOnly: false, mergeFormat: container, playlistIndex: pagePosition,
+                                remuxVideo: container, formatSort: sort.isEmpty ? nil : sort.joined(separator: ","))
         }
+    }
+
+    /// The address a playlist item is saved under. Videos that share their page's address get
+    /// "#item-N", so each stays a download of its own (duplicates are found by address); the
+    /// engine drops the fragment and uses the position instead.
+    nonisolated static func playlistItemAddress(_ entry: SitePlaylistEntry) -> URL {
+        guard let position = entry.pagePosition,
+              var parts = URLComponents(url: entry.url, resolvingAgainstBaseURL: false) else { return entry.url }
+        parts.fragment = "item-\(position)"
+        return parts.url ?? entry.url
     }
 
     /// "<NN> - <title>.<ext>", numbered by playlist position (2 or 3 digits).
@@ -125,9 +138,10 @@ extension MediaSheetViewModel {
         let folder = playlistFolder(title: info.title, categoryID: categoryID)
         return entries.compactMap { entry in
             let variant = Self.playlistVariant(entryURL: entry.url, mode: playlistMode, maxHeight: playlistQuality.maxHeight,
-                                               audioFormat: playlistAudioFormat, preferMP4: prefs.preferCompatibleMP4)
+                                               audioFormat: playlistAudioFormat, preferMP4: prefs.preferCompatibleMP4,
+                                               pagePosition: entry.pagePosition)
             guard let json = try? JSONEncoder().encode(variant), let text = String(data: json, encoding: .utf8) else { return nil }
-            return NewDownloadRequest(url: entry.url, kind: .site, source: .media,
+            return NewDownloadRequest(url: Self.playlistItemAddress(entry), kind: .site, source: .media,
                                       fileName: Self.playlistFileName(entry: entry, count: info.entries.count, ext: variant.outputExtension),
                                       destinationDirectory: folder, categoryID: categoryID,
                                       queueID: options.queueID, priority: options.priority,

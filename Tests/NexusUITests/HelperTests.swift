@@ -167,6 +167,11 @@ struct HelperTests {
         #expect(problems("mailto:someone@example.com")
                 == ["Nexus can't download “mailto:” links. Use an address that starts with https://, http:// or ftp://."])
         #expect(problems("https://example.com:99999/file.zip") == ["The port in this address must be a number from 1 to 65535."])
+        #expect(problems("localhost:8080/file.zip") == ["Add https:// (or http://) at the start of the address."])
+        #expect(problems("nas:5000/movies/file.mkv") == ["Add https:// (or http://) at the start of the address."])
+        #expect(problems("example.com:8080/file.zip").isEmpty, "a dotted host and port is completed with https://")
+        #expect(problems("https://example.com/\u{200B}file.zip")
+                == ["The address contains invisible characters. Type it again, or copy it once more."])
         #expect(problems(String(repeating: "a", count: 40_000))
                 == ["That address is too long. Check that you pasted only one address."])
         // No jargon: none of these says "URL", "host", "scheme" or "invalid".
@@ -175,6 +180,13 @@ struct HelperTests {
             for problem in problems(text) {
                 #expect(["URL", "host", "scheme", "nvalid"].allSatisfy { !problem.contains($0) }, "\(text): \(problem)")
             }
+        }
+        // A page that isn't one video: the advice names only what Nexus can open on that site.
+        #expect(AddDownloadViewModel.notASingleVideoMessage(.youtube).hasSuffix("Open the video, playlist or channel itself and copy its address."))
+        #expect(AddDownloadViewModel.notASingleVideoMessage(.dailymotion).hasSuffix("Open the video or playlist itself and copy its address."))
+        for site in [SiteKind.facebook, .instagram, .x, .linkedin] {
+            let message = AddDownloadViewModel.notASingleVideoMessage(site)
+            #expect(message.hasSuffix("Open the video or post itself and copy its address.") && !message.contains("channel"), "\(site)")
         }
         // Addresses that worked still do; credentials in the address are accepted (they fill Username and Password).
         #expect(problems("https://user:pw@example.com/a/file.zip").isEmpty)
