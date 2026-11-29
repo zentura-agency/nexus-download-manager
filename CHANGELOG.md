@@ -47,7 +47,7 @@ First public release. Version 1.0.0 was first built internally on 2026-11-19. Th
 - **Accessibility:** Nexus no longer freezes when VoiceOver, or another app that reads the screen (a password manager, a window manager), looks at a sheet that has just shown a message such as "Couldn't Read This Video". The message view caused an endless layout loop in SwiftUI.
 - **Pages with several videos:** each video you pick downloads that video. Videos that share the page's address are fetched by their position on the page, and the second is no longer skipped as a duplicate of the first.
 - **Site video tools:**
-  - The engine's output is read in full even on a busy Mac. Before, a quick engine run could lose its output after 5 seconds, so reading a video could fail or a finished download could be reported as not saved.
+  - The engine's output is read in full, up to its last line, even on a busy Mac. Before, a quick engine run could lose its output after 5 seconds, so reading a video could fail or a finished download could be reported as not saved. A helper program still running when the engine exits can delay a download or reading a video by 10 seconds at most, and Pause and Cancel still work right away.
   - The first-use notice names LinkedIn and other sites and says the tools keep themselves up to date.
   - An install that stopped after yt-dlp asks again and installs the rest.
   - Settings offers *Install Missing Components*.
