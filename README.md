@@ -126,6 +126,11 @@ Your downloads, settings and history are kept, because they live in your user Li
 | ⌘B | Batch Download |
 | ⌘O | Open Torrent |
 | ⇧⌘M | Add Magnet Link |
+| ⌘F | Find |
+| ⇧⌘P / ⇧⌘R | Pause All / Resume All |
+| ⌘R | Retry the selected downloads |
+| ⌘⌫ | Remove the selected downloads from the list |
+| ⌘I | Show or hide the Details panel |
 | ⌘, | Settings |
 
 ## Browser extensions

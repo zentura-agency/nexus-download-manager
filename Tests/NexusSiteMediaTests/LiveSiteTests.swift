@@ -310,7 +310,75 @@ struct LiveSiteTests {
         Live.log("reinstall-after-tamper", await fresh.toolsStatus()[.ytDlp].version ?? "?")
     }
 
-    @Test("7. Clean up the throwaway folder")
+    @Test("7. Playlists and channels: listed flat, every entry is a video page, one entry downloads like the chooser's",
+          arguments: ["https://www.youtube.com/@NASA/shorts", "https://www.youtube.com/@jawed",
+                      "https://www.dailymotion.com/playlist/x6hynp"])
+    func playlist(_ raw: String) async throws {
+        let match = try #require(SitePageClassifier.playlist(URL(string: raw)!))
+        let started = Date()
+        let list = try await Live.resolver.resolvePlaylist(pageURL: match.canonicalURL)
+        Live.log("playlist", match.site.rawValue, match.canonicalURL.absoluteString, list.title.prefix(60),
+                 "entries=\(list.entries.count)", "total=\(list.totalCount ?? -1)", "skipped=\(list.skippedCount)",
+                 Int(Date().timeIntervalSince(started) * 1000), "ms")
+        #expect(!list.entries.isEmpty)
+        #expect(list.entries.count <= YtDlpArgumentBuilder.maxPlaylistItems)
+        #expect(list.entries.map(\.index) == Array(1...list.entries.count), "numbered in order")
+        for entry in list.entries.prefix(3) {
+            Live.log("entry", entry.index, entry.url.absoluteString, entry.title.prefix(50), entry.durationSeconds ?? -1)
+        }
+        #expect(list.entries.allSatisfy { SitePageClassifier.classify($0.url)?.site == match.site }, "each entry is a single video page")
+
+        // The shortest of the first ten, with the variant the playlist chooser builds for "Video, up to 360p"
+        // (MediaSheetViewModel.playlistVariant): formats are chosen when the item starts.
+        let entry = try #require(list.entries.prefix(10).min { ($0.durationSeconds ?? .infinity) < ($1.durationSeconds ?? .infinity) })
+        let variant = MediaVariant(id: "playlist-video", kind: .sitePage, url: entry.url, height: 360, outputExtension: "mp4",
+                                   label: "Up to 360p", pageURL: entry.url, formatSelector: "bv+ba/b/bv",
+                                   fallbackSelector: "bv+ba/b/bv", mux: .ffmpeg, audioOnly: false, mergeFormat: "mp4",
+                                   remuxVideo: "mp4", formatSort: "res:360,vcodec:h264,acodec:aac,ext:mp4:m4a")
+        let name = "playlist-\(match.site.rawValue)-\(entry.index).mp4"
+        let item = DownloadItem(kind: .site, source: .media, url: entry.url, fileName: name,
+                                destinationDirectory: Live.paths.root.appendingPathComponent("Downloads").path,
+                                mediaVariantJSON: String(decoding: try JSONEncoder().encode(variant), as: UTF8.self))
+        let out = Live.paths.root.appendingPathComponent("Downloads/\(name)")
+        try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let work = Live.paths.temporaryDirectory.appendingPathComponent("media-\(UUID().uuidString)", isDirectory: true)
+        try await Live.handler.download(item: item, headers: [], cookies: nil, workingDirectory: work, outputURL: out) { _, _ in }
+        let result = try await Live.probe(out)
+        Live.log("playlist-video", match.site.rawValue, entry.title.prefix(40), result.video ?? "NO VIDEO", result.audio ?? "no audio",
+                 String(format: "%.2fs", result.duration), result.size, "B")
+        #expect(result.video != nil)
+        #expect(result.duration > 0)
+        // "Up to 360p" counts the smaller side, so a portrait short is at most 360 wide.
+        if let dims = result.video?.split(separator: " ").dropFirst().first?.split(separator: "x"),
+           let w = Int(dims.first ?? ""), let h = Int(dims.last ?? "") {
+            #expect(min(w, h) <= 360, "resolution class respected")
+        }
+    }
+
+    @Test("8. A page on any other site goes to the engine without a session; its video downloads",
+          arguments: ["https://www.w3schools.com/html/html5_video.asp"])
+    func anySitePage(_ raw: String) async throws {
+        let page = URL(string: raw)!
+        let match = try #require(SitePageClassifier.pageForSiteEngine(page))
+        #expect(match.site == .web)
+        #expect(SiteKind.web.cookieDomains.isEmpty, "never a browser session for other sites")
+        let info = try await Live.resolver.resolve(pageURL: match.canonicalURL, cookieHeader: nil, userAgent: nil)
+        Live.log("web-resolve", raw, info.title.prefix(60), "video-rows=\(info.videoRows.count)", "audio-rows=\(info.audioRows.count)",
+                 info.playlist.map { "playlist=\($0.entries.count)" } ?? "single")
+        let row = try #require(info.videoRows.filter(\.isAvailable).last, "a video was found on the page")
+        let out = Live.paths.root.appendingPathComponent("Downloads/web-video.\(row.variant.outputExtension)")
+        try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let work = Live.paths.temporaryDirectory.appendingPathComponent("media-\(UUID().uuidString)", isDirectory: true)
+        try await Live.handler.download(item: try Live.item(info, row, name: out.lastPathComponent), headers: [], cookies: nil,
+                                        workingDirectory: work, outputURL: out) { _, _ in }
+        let result = try await Live.probe(out)
+        Live.log("web-video", row.label, result.video ?? "NO VIDEO", result.audio ?? "no audio",
+                 String(format: "%.2fs", result.duration), result.size, "B")
+        #expect(result.video != nil)
+        #expect(result.duration > 0)
+    }
+
+    @Test("9. Clean up the throwaway folder")
     func cleanup() throws {
         let left = Live.runningEngineArgs()
         Live.log("cleanup", "engine-processes-left=\(left.count)", "delete=\(Live.cleanupAtEnd)")
