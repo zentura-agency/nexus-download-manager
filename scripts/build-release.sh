@@ -245,7 +245,7 @@ if [ ${#NOTARY_ARGS[@]} -gt 0 ]; then
   NOTARIZED="yes"
   step_ok "notarized by Apple (status Accepted) and ticket stapled"
 else
-  step_skip "notarization (no notary credentials configured) — Gatekeeper will require right-click > Open on first launch"
+  step_skip "notarization (no notary credentials configured) — users allow the first launch once (macOS 15+: Privacy & Security > Open Anyway; macOS 14: right-click > Open)"
 fi
 
 # ---------- 11. ZIP + docs ----------

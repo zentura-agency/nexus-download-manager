@@ -241,6 +241,7 @@ The full list is in **Settings → Privacy → Network Connections Nexus Makes**
 
 - **Signing:**
   - Not notarized by Apple (no Developer ID yet). You must allow the first launch once (see [Install](#install)).
+  - After an update, macOS may ask once for your login password before Nexus can read a password or cookie it saved in your Keychain. Ad-hoc signed versions have no lasting signing identity, so the Keychain treats each version as a new app. Click **Always Allow**.
   - The Safari extension needs "Allow Unsigned Extensions" each time Safari starts.
 - **Platform:** Apple silicon only, macOS 14 or later. No Intel, Windows or Linux builds.
 - **Chromium extensions:** loaded unpacked, because they aren't in the Chrome Web Store. Chrome may show a "developer mode extensions" notice.
