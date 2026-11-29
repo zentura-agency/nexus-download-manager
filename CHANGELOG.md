@@ -4,9 +4,6 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-### Changed
-- **Browser extension:** the in-page "Download this video" button is now a light card that reads on dark, bright and busy video. Its × is a separate, full-size button again: page-style resets no longer squeeze it or push the label into the divider. On small players it shrinks to an icon. The panel lines up every row behind an icon, and shows each file's size once.
-
 ## [1.0.0] — 2026-11-29
 
 First public release. Version 1.0.0 was first built internally on 2026-11-19. This release adds the features and fixes below to that build.
@@ -29,7 +26,8 @@ First public release. Version 1.0.0 was first built internally on 2026-11-19. Th
   - Sparkle checks the newest GitHub release about once a day (on by default) and shows the release notes before installing.
   - Updates are verified with the project's Ed25519 key. `scripts/make-appcast.sh` signs a release and writes its feed.
 - **Browser extension:**
-  - A redesigned in-page panel, titled with the video's name (or "Download with Nexus"), and one pill button that stays on screen.
+  - A redesigned in-page button and panel. The button is a light card that reads on dark, bright and busy video, with a separate, full-size ×; on small players it shrinks to an icon. Page styles can no longer squeeze it or push the label into the divider.
+  - The panel is titled with the video's name (or "Download with Nexus"), lines up every row behind an icon, and shows each file's size once.
   - No duplicate quality rows for the same stream.
   - A "Download this video" button for players on any site, and "Download this playlist" in the popup.
 - **Publishing:** MIT license, a user guide README, a contribution guide, a code of conduct, a security policy, pull request and issue templates, code owners and CI.
