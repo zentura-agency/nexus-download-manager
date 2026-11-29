@@ -218,13 +218,16 @@ struct PlaylistBatchAndSafetyUITests {
         #expect(file.probeState != .idle)
     }
 
-    @Test("⌘N: \"Find Videos on This Page\" is offered for pages on any site, never for a link to a file")
+    @Test("⌘N: \"Find Videos on This Page\" is offered for pages on any site and for stream playlists, never for a link to a file")
     func findVideosOnlyForPages() async throws {
         let env = TestEnvironment.make(siteMedia: FakePlaylistResolver(), siteTools: FakeSiteTools(ready: true))
         let model = await env.startedModel()
         defer { model.stop() }
         for file in ["http://127.0.0.1:8766/files/Setup.dmg", "https://mirror.example.net/pub/tool.zip",
-                     "https://cdn.example.com/media/Talk.MP4?token=abc"] {
+                     "https://cdn.example.com/media/Talk.MP4?token=abc", "https://example.com/dl/Installer.exe",
+                     "https://example.com/src/nexus-1.0.tar.gz", "https://example.com/docs/report.pdf",
+                     "https://example.com/music/song.flac", "https://example.com/photos/IMG_0001.JPG",
+                     "https://releases.example.org/ubuntu-26.04-desktop-amd64.iso", "https://example.com/t/linux.torrent"] {
             let vm = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: file))
             #expect(vm.webPage == nil, "\(file) is a file: Download saves it")
             #expect(!vm.findVideosOnPage())
@@ -235,6 +238,24 @@ struct PlaylistBatchAndSafetyUITests {
             let vm = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: page))
             #expect(vm.webPage != nil, "\(page) is a page the site engine can read")
         }
+        // A stream playlist: Download saves only its short text, while the site engine fetches the video.
+        for stream in ["https://cdn.example.com/live/master.m3u8", "https://cdn.example.com/dash/manifest.mpd",
+                       "https://cdn.example.com/hds/manifest.f4m", "https://media.example.com/vod/video.ism"] {
+            let vm = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: stream))
+            #expect(vm.webPage != nil, "\(stream): no Find Videos on This Page")
+            #expect(vm.findVideosOnPage())
+            #expect(vm.pendingSiteURL?.absoluteString == stream)
+        }
+        // A page whose name has a dot is still a page, unless it ends in a type of file people download.
+        for page in ["https://archive.org/details/gd1977-05-08.sbd.hicks.4982.sbeok.shnf",
+                     "https://g1.globo.com/politica/noticia/2026/11/29/titulo-da-noticia.ghtml",
+                     "https://news.example.com/article.v2", "https://news.example.com/2026.11.29-news",
+                     "https://www.bbc.co.uk/news/1234567.stm", "https://www.ted.com/talks/v2.1",
+                     "https://en.wikipedia.org/wiki/Node.js", "https://en.wikipedia.org/wiki/Amazon.com"] {
+            let vm = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: page))
+            #expect(vm.webPage != nil, "\(page) is a page the site engine can read")
+        }
+        #expect(await env.downloads.addedRequests.isEmpty)
     }
 
     @Test("Batch: a folder page's files are listed, picked by type, and saved in a folder named after the page")

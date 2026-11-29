@@ -38,9 +38,9 @@ First public release. Version 1.0.0 was first built internally on 2026-11-19. Th
   - A channel, profile or playlist address on a supported site gets a plain message.
   - A single word is no longer accepted as a web address.
   - A playlist or channel address gets the same form as a video page: *Probe* is disabled, each video is named after itself, and *Connections*, the checksum and the user name and password are hidden.
-  - A link to a file (`Setup.dmg`, `tool.zip`) no longer offers *Find Videos on This Page*.
-  - An address Nexus can't use gets a plain message, such as "That doesn't look like a web address", instead of "Invalid URL: invalid host". A host and port typed without `https://` (`nas:5000/…`) and invisible characters copied along with an address each get their own advice.
-  - A page on a supported site that isn't a video says what can be opened there (YouTube: video, playlist or channel; Dailymotion: video or playlist; other sites: video or post).
+  - A link to a file (`Setup.dmg`, `tool.zip`) no longer offers *Find Videos on This Page*. Pages whose name has a dot (`article.v2`) still offer it, and so do stream playlists (`.m3u8`, `.mpd`), whose video only the site engine can download (*Download* saves just the playlist's text).
+  - An address Nexus can't use gets a plain message, such as "That doesn't look like a web address", instead of "Invalid URL: invalid host". A host and port, or a user name and password, typed without `https://` (`nas:5000/…`, `admin:secret@nas/…`) and invisible characters copied along with an address each get their own advice. Several addresses on separate lines are pointed to Batch Download (⌘B).
+  - A page on a supported site that isn't a video says what can be opened there (YouTube: video, playlist or channel; Dailymotion: video or playlist; Facebook: video or reel; Instagram, X and LinkedIn: video or post).
 - **Site downloads:**
   - Folder, category, queue, priority, speed limit and *Start now* chosen in ⌘N now apply to the site download.
   - Probe and the options that don't apply to a site video are disabled or hidden.

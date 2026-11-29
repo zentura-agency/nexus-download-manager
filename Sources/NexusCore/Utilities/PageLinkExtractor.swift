@@ -20,6 +20,25 @@ public enum PageLinkExtractor {
         "html", "htm", "xhtml", "shtml", "php", "php3", "php5", "asp", "aspx", "jsp", "jspx", "cgi", "pl", "cfm", "do", "action",
     ]
 
+    /// Stream playlists (HLS, DASH, HDS, Smooth Streaming): a short text file that lists a video's
+    /// pieces. Download saves only that text; the site engine fetches the video itself.
+    public static let streamPlaylistExtensions: Set<String> = ["m3u8", "mpd", "f4m", "ism", "isml"]
+
+    /// Types of file people download: installers, video, audio, documents and archives (the built-in
+    /// categories); programs, disk images and macro documents (the safety check's lists); images,
+    /// subtitles and torrents. Two endings are left out because many more page addresses end in them
+    /// than files do: ".com" ("…/wiki/Amazon.com") and ".js" ("…/wiki/Node.js").
+    static let knownFileExtensions: Set<String> = {
+        var types = Set(CategoryClassifier.builtIn.flatMap(\.fileExtensions))
+        types.formUnion(DownloadSafety.programExtensions)
+        types.formUnion(DownloadSafety.archiveExtensions)
+        types.formUnion(DownloadSafety.macroExtensions)
+        types.formUnion(["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "bmp", "tif", "tiff", "svg", "ico", "psd",
+                         "dng", "raw", "srt", "vtt", "torrent"])
+        types.subtract(["com", "js"])
+        return types.subtracting(streamPlaylistExtensions)
+    }()
+
     /// File links of `html`, which was served from `pageURL` (after redirects).
     public static func fileLinks(inHTML html: String, pageURL: URL, sameHostOnly: Bool = true) -> [URL] {
         let base = baseURL(in: html, pageURL: pageURL)
@@ -52,6 +71,14 @@ public enum PageLinkExtractor {
         let ext = (name as NSString).pathExtension.lowercased()
         guard !ext.isEmpty, ext.count <= 12, !pageExtensions.contains(ext) else { return false }
         return ext.allSatisfy { $0.isLetter || $0.isNumber }
+    }
+
+    /// True when `url` links to a known type of file people download (Setup.dmg, tool.zip, Talk.mp4,
+    /// photo.jpg; see ``knownFileExtensions``). Stricter than ``isFileLink(_:)``: a page whose name
+    /// has a dot ("article.v2", "story.ghtml", archive.org's "gd1977-05-08.sbd.hicks.4982.sbeok.shnf")
+    /// and a stream playlist (.m3u8, .mpd) are not files here.
+    public static func isKnownFileLink(_ url: URL) -> Bool {
+        isFileLink(url) && knownFileExtensions.contains(fileExtension(of: url))
     }
 
     /// The file name a link shows (decoded last path part).

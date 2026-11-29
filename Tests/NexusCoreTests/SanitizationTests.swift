@@ -142,16 +142,18 @@ struct URLValidatorTests {
         _ = try URLValidator.validateDownloadURL(s)
     }
 
+    /// The problem the form names for `s`, or nil when `s` is accepted.
+    private func problem(_ s: String) -> URLValidator.AddressProblem? {
+        do {
+            _ = try URLValidator.validateDownloadURL(s)
+            return nil
+        } catch {
+            return URLValidator.addressProblem(for: error, input: s)
+        }
+    }
+
     @Test("A turned-down address names its problem for the form; the thrown errors stay the same")
     func addressProblems() {
-        func problem(_ s: String) -> URLValidator.AddressProblem? {
-            do {
-                _ = try URLValidator.validateDownloadURL(s)
-                return nil
-            } catch {
-                return URLValidator.addressProblem(for: error, input: s)
-            }
-        }
         #expect(problem("https://example.com/file.zip") == nil)
         #expect(problem("not a web address") == .notAnAddress)
         for s in ["asdf", "word/with/path", "https://", "https:///path", "https://example..com/x",
@@ -181,6 +183,67 @@ struct URLValidatorTests {
         #expect(throws: NexusError.invalidURL("URL too long")) { _ = try URLValidator.validateDownloadURL(String(repeating: "a", count: 40_000)) }
         #expect(throws: NexusError.invalidURL("invalid port")) { _ = try URLValidator.validateDownloadURL("https://example.com:99999/a.zip") }
         #expect(throws: NexusError.unsupportedScheme("magnet")) { _ = try URLValidator.validateDownloadURL("magnet:?xt=urn:btih:abc") }
+    }
+
+    @Test("Only a host name with a port, or a user name and password, typed without https:// is told to add it")
+    func missingSchemeOnlyForHostNames() {
+        // These already start with http:, https: or ftp: (no "//"), or name no host: adding https:// can't fix them.
+        for s in ["http:5000", "https:8080/file.zip", "ftp:21/pub/file.zip", ":8080/file.zip"] {
+            #expect(problem(s) == .notAnAddress, "\(s)")
+        }
+        // Phone, text-message, mail, map and call links stay other kinds of link, even with a number after the colon.
+        let others: [(String, String)] = [
+            ("tel:5551234", "tel"), ("tel:18005551234", "tel"), ("tel:12345", "tel"), ("sms:5551234", "sms"), ("sms:12345", "sms"),
+            ("mailto:5551234@example.com", "mailto"), ("geo:37.786971,-122.399677", "geo"), ("facetime:12345", "facetime"),
+            ("callto:5551234", "callto"), ("fax:12345", "fax"), ("news:8080", "news"),
+            ("sip:alice@atlanta.example.com", "sip"), ("xmpp:alice@example.com", "xmpp"), ("javascript:fetch('a@b')", "javascript"),
+        ]
+        for (s, scheme) in others {
+            #expect(problem(s) == .otherLinkType(scheme), "\(s)")
+        }
+        // A port is 1 to 5 digits followed by "/", "?", "#" or the end.
+        for s in ["nas:5000", "nas:5000/movies/file.mkv", "nas:5000?x=1", "nas:5000#top", "nas:99999/x"] {
+            #expect(problem(s) == .missingScheme, "\(s)")
+        }
+        #expect(problem("nas:123456/x") == .otherLinkType("nas"))
+        #expect(problem("nas:5000x/y") == .otherLinkType("nas"))
+        // A user name and password before "@" get the same advice whatever the password is.
+        for s in ["admin:1234@nas:5000/file.zip", "admin:secret@nas:5000/file.zip", "user:pass@nas.local:8080/file.zip",
+                  "user:pass@nas/file.zip", "user:pass@nas", "user:p@ss@nas/file.zip"] {
+            #expect(problem(s) == .missingScheme, "\(s)")
+        }
+        // As before.
+        #expect(problem("localhost:abc") == .missingScheme)
+        #expect(problem("tel:+15551234") == .otherLinkType("tel"))
+        #expect(problem("view-source:https://example.com") == .otherLinkType("view-source"))
+        #expect(problem("blob:https://example.com/uuid") == .otherLinkType("blob"))
+        #expect(problem("sftp://user@example.com/file.zip") == .otherLinkType("sftp"))
+        #expect(problem("dead:beef::1") == .otherLinkType("dead"))
+    }
+
+    @Test("A label pasted with the address is not a kind of link")
+    func labelledAddress() {
+        // No kind of link has a space right after its colon; "Link: https://…" is a label and an address.
+        for s in ["Link: https://example.com/file.zip", "URL: https://example.com/file.zip", "Mirror: https://example.com/file.zip",
+                  "Download: example.com/file.zip", "News: Nexus 1.0 is out", "Size: 4 GB", "Password: hunter2"] {
+            #expect(problem(s) == .notAnAddress, "\(s)")
+        }
+    }
+
+    @Test("Addresses on separate lines are several addresses; other line breaks stay invisible characters")
+    func severalAddresses() {
+        for s in ["https://example.com/a.zip\nhttps://example.com/b.zip", "https://example.com/a.zip\r\nexample.org/b.zip",
+                  "Links:\n\nhttps://example.com/a.zip\n  https://example.com/b.zip  \n"] {
+            #expect(problem(s) == .severalAddresses, "\(s)")
+        }
+        for s in ["https://exa mple.com\n/x", "https://example.com/very/long/\npath/file.zip", "https://example.com/a.zip\nnot an address",
+                  "https://example.com/\u{200B}a.zip\nhttps://example.com/b.zip", "https://example.com/a.zip\thttps://example.com/b.zip"] {
+            #expect(problem(s) == .hiddenCharacters, "\(s)")
+        }
+        // Only the advice changes: what is thrown is the same.
+        #expect(throws: NexusError.invalidURL("control characters in URL")) {
+            _ = try URLValidator.validateDownloadURL("https://example.com/a.zip\nhttps://example.com/b.zip")
+        }
     }
 
     @Test("Redirect validation blocks HTTPS downgrade and non-HTTP schemes")

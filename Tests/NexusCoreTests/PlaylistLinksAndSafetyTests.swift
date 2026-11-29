@@ -120,6 +120,34 @@ struct PageLinkExtractorTests {
         #expect(!PageLinkExtractor.isFileLink(URL(string: "https://e.com/a/readme")!))
         #expect(PageLinkExtractor.fileExtension(of: URL(string: "https://e.com/A.MP4")!) == "mp4")
     }
+
+    @Test("Known file types: what ⌘N leaves to Download instead of offering Find Videos on This Page")
+    func knownFileTypes() {
+        let files = ["https://e.com/Setup.dmg", "https://e.com/a/b.zip", "https://e.com/src/nexus-1.0.tar.gz", "https://e.com/Talk.MP4?x=1",
+                     "https://e.com/song.flac", "https://e.com/report.pdf", "https://e.com/budget.xlsm", "https://e.com/IMG_1.HEIC",
+                     "https://e.com/ubuntu.iso", "https://e.com/linux.torrent", "https://e.com/App.msix", "https://e.com/My%20Song.mp3",
+                     "https://e.com/subs/Show.S01E01.srt"]
+        for raw in files {
+            #expect(PageLinkExtractor.isKnownFileLink(URL(string: raw)!), "\(raw)")
+        }
+        let notFiles = ["https://e.com/", "https://e.com/a/", "https://e.com/readme", "https://e.com/page.php?id=1", "https://e.com/a.zip/",
+                        "https://e.com/story.ghtml", "https://e.com/article.v2", "https://e.com/2026.11.29-news", "https://e.com/talks/v2.1",
+                        "https://e.com/watch/Mr.Bean", "https://e.com/details/gd1977-05-08.sbd.hicks.4982.sbeok.shnf",
+                        "https://e.com/wiki/Node.js", "https://e.com/wiki/Amazon.com",
+                        "https://e.com/live/master.m3u8", "https://e.com/dash/manifest.mpd", "https://e.com/hds/manifest.f4m",
+                        "https://e.com/vod/video.ism", "https://e.com/vod/video.isml"]
+        for raw in notFiles {
+            #expect(!PageLinkExtractor.isKnownFileLink(URL(string: raw)!), "\(raw)")
+        }
+        // Every built-in category's types are files; a stream playlist never is, whatever the lists hold.
+        for ext in CategoryClassifier.builtIn.flatMap(\.fileExtensions) {
+            #expect(PageLinkExtractor.isKnownFileLink(URL(string: "https://e.com/file.\(ext)")!), "\(ext)")
+        }
+        #expect(PageLinkExtractor.knownFileExtensions.isDisjoint(with: PageLinkExtractor.streamPlaylistExtensions))
+        // The batch sheet's folder-page rule is unchanged: there, any extension that isn't a web page is a file.
+        #expect(PageLinkExtractor.isFileLink(URL(string: "https://e.com/story.ghtml")!))
+        #expect(PageLinkExtractor.isFileLink(URL(string: "https://e.com/live/master.m3u8")!))
+    }
 }
 
 @Suite("Download safety")

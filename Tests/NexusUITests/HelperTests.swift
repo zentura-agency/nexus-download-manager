@@ -176,7 +176,8 @@ struct HelperTests {
                 == ["That address is too long. Check that you pasted only one address."])
         // No jargon: none of these says "URL", "host", "scheme" or "invalid".
         for text in ["not a web address", "asdf", "   ", "https://", "javascript:alert(1)", "https://example.com:0/a",
-                     "https://exa mple.com\n/x", "https://example..com/x"] {
+                     "https://exa mple.com\n/x", "https://example..com/x", "https://a.example.com/x\nhttps://b.example.com/y",
+                     "Link: https://example.com/file.zip", "admin:secret@nas:5000/file.zip"] {
             for problem in problems(text) {
                 #expect(["URL", "host", "scheme", "nvalid"].allSatisfy { !problem.contains($0) }, "\(text): \(problem)")
             }
@@ -184,13 +185,52 @@ struct HelperTests {
         // A page that isn't one video: the advice names only what Nexus can open on that site.
         #expect(AddDownloadViewModel.notASingleVideoMessage(.youtube).hasSuffix("Open the video, playlist or channel itself and copy its address."))
         #expect(AddDownloadViewModel.notASingleVideoMessage(.dailymotion).hasSuffix("Open the video or playlist itself and copy its address."))
-        for site in [SiteKind.facebook, .instagram, .x, .linkedin] {
+        // Nexus opens Facebook videos and reels, not posts.
+        #expect(AddDownloadViewModel.notASingleVideoMessage(.facebook).hasSuffix("Open the video or reel itself and copy its address."))
+        for site in [SiteKind.instagram, .x, .linkedin] {
             let message = AddDownloadViewModel.notASingleVideoMessage(site)
             #expect(message.hasSuffix("Open the video or post itself and copy its address.") && !message.contains("channel"), "\(site)")
         }
         // Addresses that worked still do; credentials in the address are accepted (they fill Username and Password).
         #expect(problems("https://user:pw@example.com/a/file.zip").isEmpty)
         #expect(problems("example.com/file.zip").isEmpty)
+    }
+
+    @Test("Add Download's advice fits what was typed or pasted")
+    func addressAdviceFitsTheText() {
+        func problems(_ text: String) -> [String] {
+            AddDownloadViewModel.validationProblems(urlText: text, expectedSHA256: "", speedLimitText: "")
+        }
+        let addScheme = "Add https:// (or http://) at the start of the address."
+        let notAnAddress = "That doesn't look like a web address. Check it, or paste one like https://example.com/file.zip."
+        // Text that already starts with http:, https: or ftp:, or names no host, isn't told to add https://.
+        for text in ["http:5000", "https:8080/file.zip", "ftp:21/pub/file.zip", ":8080/file.zip"] {
+            #expect(problems(text) == [notAnAddress], "\(text)")
+        }
+        // A phone or text-message link is named as such, even with a number after the colon.
+        #expect(problems("tel:5551234") == ["Nexus can't download “tel:” links. Use an address that starts with https://, http:// or ftp://."])
+        #expect(problems("sms:12345") == ["Nexus can't download “sms:” links. Use an address that starts with https://, http:// or ftp://."])
+        // A label pasted with the address isn't called a kind of link.
+        for text in ["Link: https://example.com/file.zip", "URL: https://example.com/file.zip", "Download: example.com/file.zip"] {
+            #expect(problems(text) == [notAnAddress], "\(text)")
+        }
+        // A user name and password typed without https:// get the same advice whatever the password is.
+        for text in ["admin:1234@nas:5000/file.zip", "admin:secret@nas:5000/file.zip", "user:pass@nas.local:8080/file.zip"] {
+            #expect(problems(text) == [addScheme], "\(text)")
+        }
+        // Two addresses on separate lines: Batch Download adds them together.
+        let several = "That's more than one address. Use File → Batch Download (⌘B) to add several at once."
+        #expect(problems("https://example.com/a.zip\nhttps://example.com/b.zip") == [several])
+        #expect(problems("Links:\r\nhttps://example.com/a.zip\r\n\r\nexample.org/b.zip") == [several])
+        // A line break or an invisible character inside one address keeps its own advice.
+        let hidden = "The address contains invisible characters. Type it again, or copy it once more."
+        #expect(problems("https://exa mple.com\n/x") == [hidden])
+        #expect(problems("https://example.com/a.zip\nnot an address") == [hidden])
+        #expect(problems("https://example.com/\u{200B}a.zip\nhttps://example.com/b.zip") == [hidden])
+        // Nexus opens Facebook videos and reels, not posts, so a post isn't told to open the post itself.
+        let post = problems("https://www.facebook.com/NASA/posts/pfbid02abcDEFghiJKL")
+        #expect(post.count == 1)
+        #expect(post.first?.hasSuffix("Open the video or reel itself and copy its address.") == true, "\(post)")
     }
 
     @Test("Media helpers pick kinds and file names")
