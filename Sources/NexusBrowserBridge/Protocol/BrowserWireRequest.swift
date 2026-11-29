@@ -52,6 +52,8 @@ public struct BrowserWireRequest: Codable, Sendable, Hashable {
     public var cookies: String?
     public var incognito: Bool?
     public var explicit: Bool?
+    /// Read this page with the site engine (explicit requests only).
+    public var siteEngine: Bool?
     // downloadBatch
     public var urls: [String]?
     // media

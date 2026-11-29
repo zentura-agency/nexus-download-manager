@@ -153,7 +153,9 @@ final class DependencyContainer: Sendable {
             categories: categories, queues: queues, schedules: schedules, history: history, browser: browser,
             media: MediaDetector(fetcher: mediaClient), database: DatabaseMaintenanceService(database: database),
             archives: ZipExtractor(), hasher: HashingService(), updater: updater,
-            siteMedia: siteResolver, siteTools: siteTools)
+            siteMedia: siteResolver, siteTools: siteTools,
+            linkGrabber: PageLinkGrabber(userAgent: { await siteSettingsService.current.downloads.userAgent }),
+            safetyChecker: FileSafetyChecker())
     }
 
     /// Loads settings and starts engines and listeners. Failures of optional subsystems are logged
@@ -214,6 +216,15 @@ enum BrowserRequestRouter {
             handlers?.download(r)
             return .success(UUID())
         case .addImmediately:
+            // A program captured from the browser never starts unseen: the Download File Info
+            // pop-up shows the safety check first (unless its site is trusted or warnings are off).
+            let privacy = await settings.current.privacy
+            if let handlers, privacy.warnRiskyDownloads,
+               DownloadSafety.kind(ofFileName: r.fileName ?? r.url.lastPathComponent) == .program,
+               !privacy.trustedSites.contains(DownloadSafety.registrableDomain(r.url.host ?? "")) {
+                handlers.download(r)
+                return .success(UUID())
+            }
             return await add(r, engine: engine)
         case .reject(let reason):
             return .failure(NexusError.invalidArgument(reason))

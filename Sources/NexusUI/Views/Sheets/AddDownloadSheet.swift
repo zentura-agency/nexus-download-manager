@@ -104,6 +104,15 @@ struct AddDownloadSheet: View {
             }
         }
         .onAppear { vm.detectClipboard() }
+        .alert("Download this file anyway?", isPresented: $vm.askRiskConfirmation) {
+            Button("Download Anyway", role: .destructive) {
+                vm.riskConfirmed = true
+                submit(allowDuplicate: vm.duplicateMessage != nil)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(vm.safety.reasons.joined(separator: "\n") + "\n\nPrograms from unknown sites can harm your Mac. macOS checks the file again when you open it.")
+        }
         .task { if vm.probeOnOpen { await vm.probe() } }
     }
 
@@ -114,7 +123,20 @@ struct AddDownloadSheet: View {
     private func submit(allowDuplicate: Bool) {
         Task {
             guard await vm.submit(allowDuplicate: allowDuplicate) else { return }
-            let site = vm.pendingSitePage
+            openPicker()
+        }
+    }
+
+    /// "Find Videos on This Page": the site engine reads the page.
+    private func findVideos() {
+        guard vm.findVideosOnPage() else { return }
+        openPicker()
+    }
+
+    /// Closes this form; the picker (quality or playlist) opens for `vm.pendingSiteURL`.
+    private func openPicker() {
+        Task {
+            let site = vm.pendingSiteURL
             let options = vm.pendingSiteOptions
             let inPrompt = promptClose != nil
             let model = self.model
@@ -123,11 +145,11 @@ struct AddDownloadSheet: View {
             // No browser session here: cookies captured for this form belong to the original
             // download (possibly another site or a private window), never to the typed video page.
             if inPrompt {
-                model.openSitePage(site.canonicalURL, asPrompt: true, options: options)
+                model.openSitePage(site, asPrompt: true, options: options)
             } else {
                 // Let this sheet finish closing before the quality picker opens in its place.
                 try? await Task.sleep(nanoseconds: 350_000_000)
-                model.openSitePage(site.canonicalURL, options: options)
+                model.openSitePage(site, options: options)
             }
         }
     }
@@ -147,6 +169,24 @@ struct AddDownloadSheet: View {
                 Label("\(site.site.displayName) page: Download shows its video and audio qualities.", systemImage: "play.rectangle")
                     .font(Typography.caption)
                     .foregroundStyle(Palette.dialogSecondaryText)
+                if vm.sitePlaylist != nil {
+                    Toggle("Download the whole playlist instead", isOn: $vm.wholePlaylist)
+                        .font(Typography.caption)
+                }
+            } else if let list = vm.sitePlaylist {
+                Label("\(list.site.displayName) playlist: Download lists its videos to choose from.", systemImage: "list.bullet.rectangle")
+                    .font(Typography.caption)
+                    .foregroundStyle(Palette.dialogSecondaryText)
+            } else if vm.webPage != nil {
+                HStack(spacing: Spacing.s) {
+                    Label("A web page with a video or a playlist? Nexus's site engine can read it.", systemImage: "sparkle.magnifyingglass")
+                        .font(Typography.caption)
+                        .foregroundStyle(Palette.dialogSecondaryText)
+                    Spacer()
+                    Button("Find Videos on This Page") { findVideos() }
+                        .controlSize(.small)
+                        .disabled(!vm.canSubmit)
+                }
             }
             if let clip = vm.clipboardURL {
                 HStack {
@@ -160,6 +200,10 @@ struct AddDownloadSheet: View {
             }
             if !vm.urlText.isEmpty {
                 ProblemList(problems: vm.problems)
+            }
+            let safety = vm.safety
+            if safety.level != .none {
+                SafetyNotice(assessment: safety) { Task { await vm.trustSite(safety.site) } }
             }
         }
     }
@@ -202,5 +246,34 @@ struct AddDownloadSheet: View {
             }
             .font(Typography.caption)
         }
+    }
+}
+
+
+/// The pre-download safety note: why a file deserves a second look, and "Trust <site>".
+struct SafetyNotice: View {
+    let assessment: SafetyAssessment
+    let trust: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            Label(assessment.level == .warning ? "Be careful with this download" : "Worth knowing",
+                  systemImage: assessment.level == .warning ? "exclamationmark.shield.fill" : "shield.lefthalf.filled")
+                .font(Typography.caption.weight(.semibold))
+                .foregroundStyle(assessment.level == .warning ? StatusTone.warning.color : Palette.dialogSecondaryText)
+            ForEach(assessment.reasons, id: \.self) { reason in
+                Text(reason)
+                    .font(Typography.caption)
+                    .foregroundStyle(Palette.dialogSecondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !assessment.site.isEmpty {
+                Button("Trust \(assessment.site)", action: trust)
+                    .controlSize(.small)
+                    .help("Don't warn about downloads from \(assessment.site) again (Settings \u{2192} Privacy)")
+            }
+        }
+        .padding(.vertical, Spacing.xs)
+        .accessibilityElement(children: .combine)
     }
 }

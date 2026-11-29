@@ -89,15 +89,28 @@ struct ArgumentBuilderTests {
         #expect(!noCookies.contains("--add-headers"))
     }
 
-    @Test("Unsupported, lookalike or option-like URLs are rejected before anything runs")
+    @Test("Non-http, credential-carrying or option-like URLs are rejected before anything runs")
     func urlValidation() {
-        for bad in ["https://youtube.com.evil.tld/watch?v=BaW_jenozKc", "file:///etc/passwd",
-                    "https://user:pw@www.youtube.com/watch?v=BaW_jenozKc", "https://example.com/video.mp4",
-                    "https://www.youtube.com/watch?v=--exec=ls"] {
+        for bad in ["file:///etc/passwd", "https://user:pw@www.youtube.com/watch?v=BaW_jenozKc",
+                    "https://www.youtube.com/watch?v=--exec=ls", "https://www.youtube.com/@NASA/community",
+                    "javascript:alert(1)"] {
             let url = URL(string: bad)!
             #expect(throws: NexusError.self) {
                 _ = try YtDlpArgumentBuilder.resolveArguments(pageURL: url, toolchain: toolchain())
             }
+        }
+    }
+
+    @Test("A look-alike host is just another site: never treated as YouTube, never given a session")
+    func lookalikesAreOtherSites() throws {
+        // Any-site support (explicit user actions only) reads such a page as a plain web page.
+        for raw in ["https://youtube.com.evil.tld/watch?v=BaW_jenozKc", "https://example.com/video.mp4"] {
+            let match = try YtDlpArgumentBuilder.validatedPage(URL(string: raw)!)
+            #expect(match.site == .web, "\(raw)")
+            #expect(match.site.cookieDomains.isEmpty)
+            let args = try YtDlpArgumentBuilder.resolveArguments(pageURL: URL(string: raw)!, toolchain: toolchain())
+            #expect(args.last == raw && args[args.count - 2] == "--", "the address only after --")
+            #expect(!args.contains("--cookies") && !args.contains("--add-headers"))
         }
     }
 

@@ -34,12 +34,21 @@ final class AddDownloadViewModel {
     var probeState: ProbeState = .idle
     /// Set by `submit` for a video site page; the sheet opens the picker after it closes.
     var pendingSitePage: SitePageMatch?
+    /// The page the picker opens once this form is closed: a video page, a playlist, or (after
+    /// "Find Videos on This Page") a page on any other site.
+    var pendingSiteURL: URL?
+    /// A watch address that also names a playlist: download the whole playlist instead.
+    var wholePlaylist = false
     /// The form's choices that carry over to that site download (folder, queue, limit, Start now…).
     var pendingSiteOptions: SiteDownloadOptions?
     /// Set when the engine reports a duplicate; the sheet then offers "Add anyway".
     var duplicateMessage: String?
     var submitError: String?
     var isSubmitting = false
+    /// The user confirmed a download the safety check warned about.
+    var riskConfirmed = false
+    /// Shows the "Download anyway?" question.
+    var askRiskConfirmation = false
     /// URL found on the clipboard when the sheet opened empty.
     var clipboardURL: String?
     /// Browser-capture context carried into the request.
@@ -75,8 +84,8 @@ final class AddDownloadViewModel {
         var isSitePage = false
         do {
             let url = try URLValidator.validateDownloadURL(urlText)
-            isSitePage = SitePageClassifier.classify(url) != nil
-            if let site = SitePageClassifier.siteWithoutSingleVideo(url) {
+            isSitePage = SitePageClassifier.classify(url) != nil || SitePageClassifier.playlist(url) != nil
+            if let site = SitePageClassifier.siteWithoutSingleVideo(url), SitePageClassifier.playlist(url) == nil {
                 problems.append(Self.notASingleVideoMessage(site))
             }
         } catch {
@@ -100,8 +109,8 @@ final class AddDownloadViewModel {
 
     /// Shown for a supported site's page that isn't one video (channel, profile, playlist, home).
     nonisolated static func notASingleVideoMessage(_ site: SiteKind) -> String {
-        "This \(site.displayName) address isn't a single video (for example a channel, profile or playlist). "
-            + "Open the video itself and copy its address."
+        "This \(site.displayName) address isn't a video or a playlist (for example a search, profile or home page). "
+            + "Open the video, playlist or channel itself and copy its address."
     }
 
     var problems: [String] {
@@ -155,6 +164,29 @@ final class AddDownloadViewModel {
     /// Classifies the validated URL, so an address typed without "https://" (youtu.be/…) counts too.
     var sitePage: SitePageMatch? {
         parsedURL.flatMap { SitePageClassifier.classify($0) }
+    }
+
+    /// A playlist or channel address (or a watch address naming a playlist).
+    var sitePlaylist: SitePlaylistMatch? {
+        parsedURL.flatMap { SitePageClassifier.playlist($0) }
+    }
+
+    /// Download opens the playlist chooser: a playlist address, or "whole playlist" was chosen.
+    var opensPlaylist: Bool {
+        sitePlaylist != nil && (sitePage == nil || wholePlaylist)
+    }
+
+    /// A page on any other site: "Find Videos on This Page" lets the site engine read it.
+    var webPage: SitePageMatch? {
+        parsedURL.flatMap { SitePageClassifier.webPage($0) }
+    }
+
+    /// "Find Videos on This Page": closes this form; the picker reads the page with the site engine.
+    func findVideosOnPage() -> Bool {
+        guard canSubmit, let page = webPage else { return false }
+        pendingSiteURL = page.canonicalURL
+        pendingSiteOptions = siteOptions
+        return true
     }
 
     /// The form's choices that apply to a site video (the file is named after the video, and the
@@ -227,13 +259,38 @@ final class AddDownloadViewModel {
             allowDuplicate: allowDuplicate)
     }
 
+    /// The pre-download safety check (programs and archives from new sites, http, IP addresses,
+    /// disguised names). Video site pages and playlists are media, not checked here.
+    var safety: SafetyAssessment {
+        guard let url = parsedURL, sitePage == nil, sitePlaylist == nil else { return .clear }
+        let name = fileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return model.safetyAssessment(for: url, fileName: name.isEmpty ? nil : name)
+    }
+
+    /// "Trust <site>": no more warnings for it.
+    func trustSite(_ site: String) async {
+        await model.trustSite(site)
+    }
+
     /// Adds the download. Returns true when the sheet should close.
     func submit(allowDuplicate: Bool = false) async -> Bool {
         guard canSubmit else { return false }
+        if !opensPlaylist, sitePage == nil, safety.level == .warning, !riskConfirmed {
+            // A program from a new site (or http, an IP address, a disguised name): ask first.
+            askRiskConfirmation = true
+            return false
+        }
+        if opensPlaylist, let list = sitePlaylist {
+            // The playlist chooser, with the folder, queue, priority, limit and Start now chosen here.
+            pendingSiteURL = list.canonicalURL
+            pendingSiteOptions = siteOptions
+            return true
+        }
         if let match = sitePage {
             // Closes this form; the sheet opens the quality picker once it is gone, with the
             // folder, queue, priority, speed limit and Start now chosen here.
             pendingSitePage = match
+            pendingSiteURL = match.canonicalURL
             pendingSiteOptions = siteOptions
             return true
         }

@@ -90,7 +90,9 @@ public enum StderrClassifier {
 
     /// The plain message for a class.
     public static func message(for kind: SiteFailureKind, site: SiteKind?) -> String {
-        let name = site?.displayName ?? "The site"
+        // A page on any other site is "the site", not "Web".
+        let named = site.flatMap { $0 == .web ? nil : $0 }
+        let name = named?.displayName ?? "The site"
         switch kind {
         case .siteChanged: return "The site changed; updating the site engine…"
         case .botCheck:
@@ -109,7 +111,7 @@ public enum StderrClassifier {
                 ? "YouTube returned no downloadable formats for this video right now."
                 : "\(name) returned no downloadable formats right now."
         case .live: return "This is a live stream or premiere. Nexus can't download live streams yet."
-        case .network: return "Couldn't reach \(site?.displayName ?? "the site"). Check your connection and try again."
+        case .network: return "Couldn't reach \(named?.displayName ?? "the site"). Check your connection and try again."
         case .internalError: return "Internal error: the site engine rejected Nexus's settings."
         case .engineMissing: return "Site video support isn't installed. Install it in Settings."
         case .outputRejected: return "The site engine wrote a file outside its folder; it was not used."

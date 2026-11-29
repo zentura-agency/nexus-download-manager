@@ -153,8 +153,12 @@ extension StatefulUITests {
             try await env.services.settings.update { $0.torrents.enableDHT = false }
             #expect(await eventually { model.settings.torrents.enableDHT == false })
             #expect(await eventually { await env.torrents.appliedSettings.last?.enableDHT == false })
-            try await env.services.settings.update { $0.privacy.checkForUpdates = true }
+            // Applied at launch (on by default), then each change live.
             #expect(await eventually { await env.updater.automaticChecks == [true] })
+            try await env.services.settings.update { $0.privacy.checkForUpdates = false }
+            #expect(await eventually { await env.updater.automaticChecks == [true, false] })
+            try await env.services.settings.update { $0.privacy.checkForUpdates = true }
+            #expect(await eventually { await env.updater.automaticChecks == [true, false, true] })
         }
 
         @Test("Browser media events update detected media")

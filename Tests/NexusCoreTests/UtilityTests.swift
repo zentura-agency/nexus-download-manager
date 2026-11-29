@@ -148,9 +148,21 @@ struct SettingsTests {
         #expect(s.downloads.connectionsPerDownload == 8)
         #expect(s.general.theme == .system)
         #expect(s.general.fileConflictPolicy == .rename)
-        #expect(s.privacy.checkForUpdates == false)
+        // Update checks are on by default since the GitHub release feed exists (decision 2026-11-29).
+        #expect(s.privacy.checkForUpdates == true)
         #expect(s.torrents.globalUploadLimit > 0, "seeding must not saturate bandwidth by default")
         #expect(s.torrents.seedRatioLimit == 1.0)
+    }
+
+    @Test("Update checks: the old default \"off\" becomes on once; an \"off\" chosen since is kept")
+    func updateCheckMigration() throws {
+        let old = try JSONDecoder().decode(PrivacySettings.self, from: Data(#"{"checkForUpdates":false}"#.utf8))
+        #expect(old.checkForUpdates == true)
+        #expect(old.updateChecksDecided == true)
+        let chosen = try JSONDecoder().decode(PrivacySettings.self, from: Data(#"{"checkForUpdates":false,"updateChecksDecided":true}"#.utf8))
+        #expect(chosen.checkForUpdates == false)
+        let roundTrip = try JSONDecoder().decode(PrivacySettings.self, from: JSONEncoder().encode(chosen))
+        #expect(roundTrip.checkForUpdates == false)
     }
 
     @Test("Sanitization clamps out-of-range values")

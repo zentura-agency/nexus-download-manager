@@ -23,6 +23,7 @@ struct DownloadDetailView: View {
                         DetailGrid(title: "File", rows: fileRows(row.item))
                         DetailGrid(title: "Dates", rows: dateRows(row.item))
                         integritySection(row.item)
+                        safetySection(row.item)
                         if let error = row.item.errorMessage, !error.isEmpty {
                             VStack(alignment: .leading, spacing: Spacing.xs) {
                                 SectionHeader("Error")
@@ -104,6 +105,41 @@ struct DownloadDetailView: View {
             .init("Started", fmt(item.startedAt)),
             .init("Completed", fmt(item.completedAt)),
         ]
+    }
+
+    /// The post-download check of a program, installer, disk image or archive.
+    @ViewBuilder
+    private func safetySection(_ item: DownloadItem) -> some View {
+        if let report = model.safetyReports.report(for: item.id) {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                SectionHeader("Safety Check")
+                Label(report.summary, systemImage: Self.safetySymbol(report.verdict))
+                    .foregroundStyle(Self.safetyTone(report.verdict).color)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Checked with \(report.checkedWith.isEmpty ? "macOS file type rules" : report.checkedWith.joined(separator: " and ")) \u{00b7} \(report.checkedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(Typography.caption)
+                    .foregroundStyle(Palette.secondaryLabel)
+            }
+        }
+    }
+
+    nonisolated static func safetySymbol(_ verdict: FileSafetyReport.Verdict) -> String {
+        switch verdict {
+        case .trusted: return "checkmark.shield.fill"
+        case .signedNotNotarized: return "exclamationmark.shield"
+        case .unsigned: return "exclamationmark.shield.fill"
+        case .infected: return "xmark.shield.fill"
+        case .notChecked: return "shield"
+        }
+    }
+
+    nonisolated static func safetyTone(_ verdict: FileSafetyReport.Verdict) -> StatusTone {
+        switch verdict {
+        case .trusted: return .success
+        case .signedNotNotarized, .unsigned: return .warning
+        case .infected: return .error
+        case .notChecked: return .neutral
+        }
     }
 
     @ViewBuilder

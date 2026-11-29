@@ -24,6 +24,10 @@ public struct AppServices: Sendable {
     public let siteMedia: (any SiteMediaResolving)?
     /// Installs, updates and reports the site tools (yt-dlp, Deno, ffmpeg).
     public let siteTools: (any SiteToolStatusProviding)?
+    /// Lists the file links of a web page (Batch Download's "Find Files on This Page").
+    public let linkGrabber: (any PageLinkGrabbing)?
+    /// Checks downloaded programs and archives (Gatekeeper, signature, ClamAV when installed).
+    public let safetyChecker: (any FileSafetyChecking)?
 
     public init(paths: AppPaths, settings: SettingsService, downloads: any DownloadEngine,
                 torrents: any TorrentEngine, scheduler: any DownloadScheduling,
@@ -32,7 +36,8 @@ public struct AppServices: Sendable {
                 browser: any BrowserIntegrationControlling, media: any MediaInspecting,
                 database: any DatabaseMaintenance, archives: any ArchiveExtracting,
                 hasher: any FileHashing, updater: any UpdateChecking,
-                siteMedia: (any SiteMediaResolving)? = nil, siteTools: (any SiteToolStatusProviding)? = nil) {
+                siteMedia: (any SiteMediaResolving)? = nil, siteTools: (any SiteToolStatusProviding)? = nil,
+                linkGrabber: (any PageLinkGrabbing)? = nil, safetyChecker: (any FileSafetyChecking)? = nil) {
         self.paths = paths
         self.settings = settings
         self.downloads = downloads
@@ -50,6 +55,8 @@ public struct AppServices: Sendable {
         self.updater = updater
         self.siteMedia = siteMedia
         self.siteTools = siteTools
+        self.linkGrabber = linkGrabber
+        self.safetyChecker = safetyChecker
     }
 }
 

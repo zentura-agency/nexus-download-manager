@@ -102,10 +102,20 @@ struct SiteMediaResolverTests {
         }
         let before = engine.argvRuns().count
         await #expect(throws: NexusError.self) {
-            _ = try await resolver(engine).resolve(pageURL: URL(string: "https://youtube.com.evil.tld/watch?v=BaW_jenozKc")!,
+            _ = try await resolver(engine).resolve(pageURL: URL(string: "file:///etc/passwd")!, cookieHeader: nil, userAgent: nil)
+        }
+        await #expect(throws: NexusError.self) {
+            _ = try await resolver(engine).resolve(pageURL: URL(string: "https://user:pw@www.youtube.com/watch?v=BaW_jenozKc")!,
                                                    cookieHeader: nil, userAgent: nil)
         }
         #expect(engine.argvRuns().count == before)
+        // A look-alike host is read as an ordinary page (explicit "Find Videos" only), with no session.
+        _ = try? await resolver(engine).resolve(pageURL: URL(string: "https://youtube.com.evil.tld/watch?v=BaW_jenozKc")!,
+                                                cookieHeader: "SID=secret", userAgent: "UA")
+        let lookalike = try #require(engine.argvRuns().last)
+        #expect(!lookalike.contains("--cookies"), "never the YouTube session")
+        #expect(!lookalike.contains { $0.contains("SID=secret") })
+        #expect(lookalike.contains("--flat-playlist"))
     }
 
     @Test("Too much output or a slow engine are plain errors")

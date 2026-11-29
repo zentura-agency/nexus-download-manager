@@ -38,12 +38,15 @@ public struct BrowserDownloadRequest: Codable, Sendable, Hashable {
     public var origin: BrowserRequestOrigin
     /// Title of the page the request came from (control characters removed); names media files.
     public var pageTitle: String?
+    /// The user asked Nexus's site engine to read this page ("Download this video" on a streaming
+    /// player of any site). Only together with `explicit`.
+    public var siteEngine: Bool?
 
     public init(url: URL, referrer: URL? = nil, pageURL: URL? = nil, fileName: String? = nil,
                 mimeType: String? = nil, fileSize: Int64? = nil, headers: [HTTPHeader] = [],
                 cookies: String? = nil, browser: BrowserKind, extensionVersion: String? = nil,
                 incognito: Bool = false, explicit: Bool = false, origin: BrowserRequestOrigin = .nativeMessaging,
-                pageTitle: String? = nil) {
+                pageTitle: String? = nil, siteEngine: Bool? = nil) {
         self.url = url
         self.referrer = referrer
         self.pageURL = pageURL
@@ -58,6 +61,7 @@ public struct BrowserDownloadRequest: Codable, Sendable, Hashable {
         self.explicit = explicit
         self.origin = origin
         self.pageTitle = pageTitle
+        self.siteEngine = siteEngine
     }
 
     /// Lower-cased file extension derived from the suggested file name or the URL path

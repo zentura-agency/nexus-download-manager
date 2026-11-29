@@ -35,6 +35,19 @@ public enum BrowserRequestRouting {
                                                cookieHeader: session ? request.cookies : nil,
                                                userAgent: session ? userAgent : nil))
         }
+        // A playlist or channel page on YouTube or Dailymotion sent on purpose: the picker lists its
+        // videos. No browser session for lists.
+        if uiAvailable, request.explicit || request.origin == .urlScheme, let list = SitePageClassifier.playlist(request.url) {
+            return .mediaPrompt(MediaCandidate(url: list.canonicalURL, kind: .sitePage, pageURL: list.canonicalURL,
+                                               pageTitle: MediaTitle.clean(request.pageTitle, pageURL: list.canonicalURL)))
+        }
+        // A page on any other site the user sent to the site engine ("Download this video" on a
+        // player that streams in pieces): the picker reads it. Never with the browser session.
+        if uiAvailable, request.explicit, request.siteEngine == true, request.origin == .nativeMessaging,
+           let page = SitePageClassifier.webPage(request.url) {
+            return .mediaPrompt(MediaCandidate(url: page.canonicalURL, kind: .sitePage, pageURL: page.canonicalURL,
+                                               pageTitle: MediaTitle.clean(request.pageTitle, pageURL: page.canonicalURL)))
+        }
         let isStream = mediaKind == .hls || mediaKind == .dash
         let pickedMedia = request.explicit && mediaKind != nil && request.origin == .nativeMessaging
         if uiAvailable, let kind = mediaKind, isStream || pickedMedia {

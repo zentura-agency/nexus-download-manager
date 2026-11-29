@@ -46,9 +46,10 @@ public enum YtDlpArgumentBuilder {
 
     // MARK: Validation
 
-    /// Accepts only supported site pages; returns the canonical form.
+    /// Accepts a named site's video page, or (for an explicit user action) a page on any other
+    /// site; returns the canonical form.
     public static func validatedPage(_ url: URL) throws -> SitePageMatch {
-        guard let match = SitePageClassifier.classify(url) else {
+        guard let match = SitePageClassifier.pageForSiteEngine(url) else {
             throw NexusError.siteMedia(.unsupported, "Nexus can't find a video at this address.")
         }
         let canonical = match.canonicalURL.absoluteString
@@ -72,6 +73,14 @@ public enum YtDlpArgumentBuilder {
         guard !selector.isEmpty, selector.count <= 1024, !selector.hasPrefix("-"),
               selector.allSatisfy({ allowed.contains($0) }) else {
             throw NexusError.invalidArgument("unsafe format selector")
+        }
+    }
+
+    /// `-S` fields: letters, digits and `:,+~.-` only (e.g. `res:1080,vcodec:h264,acodec:aac,ext:mp4:m4a`).
+    static func checkFormatSort(_ sort: String) throws {
+        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:,+~.-")
+        guard !sort.isEmpty, sort.count <= 200, !sort.hasPrefix("-"), sort.allSatisfy({ allowed.contains($0) }) else {
+            throw NexusError.invalidArgument("unsafe format sort")
         }
     }
 
@@ -132,12 +141,28 @@ public enum YtDlpArgumentBuilder {
 
     // MARK: Commands
 
-    /// `-J` (single JSON document) for the quality picker.
+    /// `-J` (single JSON document) for the quality picker. `flat`: a page on any other site may
+    /// hold several videos; they are listed, not each read in full.
     public static func resolveArguments(pageURL: URL, toolchain: SiteToolchain, cookieFile: URL? = nil,
-                                        userAgent: String? = nil, options: SiteRunOptions = SiteRunOptions()) throws -> [String] {
+                                        userAgent: String? = nil, options: SiteRunOptions = SiteRunOptions(),
+                                        flat: Bool = false) throws -> [String] {
         let page = try validatedPage(pageURL)
         let args = try hardenedPrefix(toolchain: toolchain, cookieFile: cookieFile, userAgent: userAgent, options: options)
-            + ["-J", "--", page.canonicalURL.absoluteString]
+            + ["-J"] + (flat ? ["--flat-playlist"] : []) + ["--", page.canonicalURL.absoluteString]
+        try assertSafe(args)
+        return args
+    }
+
+    /// Most videos listed from one playlist.
+    public static let maxPlaylistItems = 1000
+
+    /// The playlist, channel or album page `url`, flat: titles and pages of its videos, not their formats.
+    public static func playlistArguments(pageURL: URL, toolchain: SiteToolchain,
+                                         options: SiteRunOptions = SiteRunOptions()) throws -> [String] {
+        let canonical = try SitePageClassifier.playlist(pageURL)?.canonicalURL ?? validatedPage(pageURL).canonicalURL
+        guard !canonical.absoluteString.hasPrefix("-") else { throw NexusError.siteMedia(.unsupported, "Nexus can't find a video at this address.") }
+        let args = try hardenedPrefix(toolchain: toolchain, cookieFile: nil, userAgent: nil, options: options)
+            + ["-J", "--flat-playlist", "--yes-playlist", "--playlist-items", "1:\(maxPlaylistItems)", "--", canonical.absoluteString]
         try assertSafe(args)
         return args
     }
@@ -161,6 +186,15 @@ public enum YtDlpArgumentBuilder {
         if let convert = selection.audioConvert {
             guard allowedAudioConversions.contains(convert) else { throw NexusError.invalidArgument("audio format") }
             args += ["-x", "--audio-format", convert, "--audio-quality", "0"]
+        }
+        if let sort = selection.formatSort {
+            try checkFormatSort(sort)
+            args += ["-S", sort]
+        }
+        if let remux = selection.remuxVideo {
+            // Playlist items: whatever the site serves, the file has the container chosen up front.
+            guard allowedMergeFormats.contains(remux) else { throw NexusError.invalidArgument("remux format") }
+            args += ["--remux-video", remux]
         }
         if let index = selection.playlistIndex {
             guard (1...1000).contains(index) else { throw NexusError.invalidArgument("playlist item") }

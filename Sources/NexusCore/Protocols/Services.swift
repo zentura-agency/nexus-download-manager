@@ -101,6 +101,11 @@ public struct MediaVariant: Codable, Sendable, Hashable, Identifiable {
     public var engineVersion: String?
     /// 1-based item of a multi-item post (carousel); nil for single videos.
     public var playlistIndex: Int?
+    /// `mp4` or `mkv` for `--remux-video` (playlist items: one container whatever the site serves).
+    public var remuxVideo: String?
+    /// yt-dlp format sort (`-S`), e.g. `res:1080,vcodec:h264,acodec:aac` (playlist items, whose
+    /// formats aren't read in advance). `res` is the smaller side, so portrait videos count right.
+    public var formatSort: String?
 
     public init(id: String, kind: MediaKind, url: URL, representationID: String? = nil, audioURL: URL? = nil,
                 audioRepresentationID: String? = nil, width: Int? = nil, height: Int? = nil, bandwidth: Int? = nil,
@@ -109,7 +114,8 @@ public struct MediaVariant: Codable, Sendable, Hashable, Identifiable {
                 pageURL: URL? = nil, extractorKey: String? = nil, formatSelector: String? = nil,
                 fallbackSelector: String? = nil, videoFormatID: String? = nil, audioFormatID: String? = nil,
                 mux: SiteMuxMode? = nil, audioOnly: Bool? = nil, audioConvert: String? = nil,
-                mergeFormat: String? = nil, engineVersion: String? = nil, playlistIndex: Int? = nil) {
+                mergeFormat: String? = nil, engineVersion: String? = nil, playlistIndex: Int? = nil,
+                remuxVideo: String? = nil, formatSort: String? = nil) {
         self.id = id
         self.kind = kind
         self.url = url
@@ -136,6 +142,8 @@ public struct MediaVariant: Codable, Sendable, Hashable, Identifiable {
         self.mergeFormat = mergeFormat
         self.engineVersion = engineVersion
         self.playlistIndex = playlistIndex
+        self.remuxVideo = remuxVideo
+        self.formatSort = formatSort
     }
 
     public var resolutionLabel: String? {
@@ -180,6 +188,14 @@ public protocol SiteMediaResolving: Sendable {
     ///   - userAgent: the browser's exact User-Agent (sent with cookies so session and UA match).
     /// - Throws: ``NexusError/protectedContent(_:)`` for DRM, ``NexusError/siteMedia(_:_:)`` otherwise.
     func resolve(pageURL: URL, cookieHeader: String?, userAgent: String?) async throws -> SiteMediaInfo
+    /// Lists the videos of a playlist, channel or album page (titles and pages, not formats).
+    func resolvePlaylist(pageURL: URL) async throws -> SitePlaylistInfo
+}
+
+public extension SiteMediaResolving {
+    func resolvePlaylist(pageURL: URL) async throws -> SitePlaylistInfo {
+        throw NexusError.siteMedia(.unsupported, "Playlists aren't available.")
+    }
 }
 
 /// Installs, updates and reports the separately downloaded site tools (yt-dlp, Deno, ffmpeg).

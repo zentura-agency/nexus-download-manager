@@ -12,6 +12,25 @@ struct PrivacySettingsTab: View {
                 Text("When off, the last part of each peer address is hidden in the Peers tab.")
                     .font(Typography.caption).foregroundStyle(Palette.secondaryLabel)
             }
+            Section("Download Safety") {
+                Toggle("Ask before downloading programs from sites I haven't used before", isOn: vm.binding(\.privacy.warnRiskyDownloads))
+                Text("Also when a program comes over plain http, from a bare IP address, or with a name that hides its type. Archives from new sites get a note.")
+                    .font(Typography.caption).foregroundStyle(Palette.secondaryLabel)
+                Toggle("Check downloaded programs and installers", isOn: vm.binding(\.privacy.checkDownloadedPrograms))
+                Text("Disk images, installers and apps are checked with Gatekeeper (signature and Apple notarization). Any download is also scanned with ClamAV when it is installed (Homebrew: brew install clamav). macOS checks every download again when you open it.")
+                    .font(Typography.caption).foregroundStyle(Palette.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !vm.settings.privacy.trustedSites.isEmpty {
+                    ForEach(vm.settings.privacy.trustedSites, id: \.self) { site in
+                        LabeledContent(site) {
+                            Button("Remove") {
+                                Task { _ = await vm.model.updateSettings { $0.privacy.trustedSites.removeAll { $0 == site } } }
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+            }
             Section("Updates") {
                 Toggle("Check for updates automatically", isOn: vm.automaticUpdatesBinding)
                     .disabled(!vm.updaterAvailable)

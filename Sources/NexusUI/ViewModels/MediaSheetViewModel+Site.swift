@@ -14,7 +14,11 @@ extension MediaSheetViewModel {
         "Only download what you're allowed to save; many sites' terms limit downloading. DRM-protected "
         + "video is never downloaded, and your browser session is used only if you allow it and stays on this Mac."
 
-    var site: SiteKind? { SitePageClassifier.classify(candidate.url)?.site }
+    /// The candidate's site: a named site's video or playlist page, else `.web` (any other site).
+    var site: SiteKind? {
+        SitePageClassifier.classify(candidate.url)?.site ?? SitePageClassifier.playlist(candidate.url)?.site
+            ?? SitePageClassifier.webPage(candidate.url)?.site
+    }
 
     var isWaitingForGitHub: Bool {
         if case .waitingForGitHub = state { return true }
@@ -87,6 +91,10 @@ extension MediaSheetViewModel {
             state = .needsInstall
             return
         }
+        if isPlaylistAddress {
+            await loadPlaylist()
+            return
+        }
         let prefs = model.settings.siteVideo
         let allowedAlways = prefs.cookiesMode == .always && site.map { prefs.cookieSites.contains($0) } == true
         usedSession = (useSession || allowedAlways) && candidate.cookieHeader != nil
@@ -94,6 +102,11 @@ extension MediaSheetViewModel {
             let info = try await resolver.resolve(pageURL: candidate.url,
                                                   cookieHeader: usedSession ? candidate.cookieHeader : nil,
                                                   userAgent: usedSession ? candidate.userAgent : nil)
+            if let playlist = info.playlist {
+                // The page holds several videos: the user picks which.
+                showPlaylist(playlist)
+                return
+            }
             if info.isProtected {
                 state = .protected
                 return
