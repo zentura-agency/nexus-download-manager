@@ -76,6 +76,15 @@ struct DesignSystemTests {
         for s in NexusCoreStatuses.torrent { #expect(!s.symbolName.isEmpty) }
         #expect(NexusCoreStatuses.download.map(\.tone).contains(.error))
     }
+
+    /// EmptyStateView is shown in sheets (the media sheet's errors). A ContentUnavailableView that
+    /// appears there after the sheet's first render closes an AttributeGraph cycle with the sheet's
+    /// toolbar-dependent root layout, and the next accessibility request on the sheet never returns.
+    @Test("Empty state is built without ContentUnavailableView (accessibility hang in sheets)")
+    func emptyStateAvoidsContentUnavailableView() {
+        let body = EmptyStateView("Nothing", systemImage: "tray", message: "Empty", actionTitle: "Add", action: {}).body
+        #expect(!String(reflecting: type(of: body)).contains("ContentUnavailableView"))
+    }
 }
 
 enum NexusCoreStatuses {
