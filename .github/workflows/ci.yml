@@ -56,15 +56,24 @@ jobs:
       - name: Build
         run: swift build
       - name: Tests
-        # Two timing-sensitive tests run alone in the next steps, one at a time: on a 3-core runner
+        # Timing-sensitive tests run alone in the next steps, one at a time: on a 3-core runner
         # anything running in parallel starves them of CPU. Their expectations are unchanged.
-        # A few tests have absolute time limits (rate limiter, database speed, child-process timeout).
-        # On a slow virtual runner they can miss them, so a failing run is repeated once: a real
-        # failure fails both times, and the first run's output stays in the log.
+        # A few other tests have absolute time limits (child-process timeout). On a slow virtual
+        # runner they can miss them, so a failing run is repeated once: a real failure fails both
+        # times, and the first run's output stays in the log.
         run: |
-          swift test --skip 'HTTPStreamingTests|evenShare' || {
+          swift test --skip 'HTTPStreamingTests|evenShare|RateLimiterTests|PerformanceTests' || {
             echo "::warning::Tests failed once; running them again to tell a real failure from a slow runner"
-            swift test --skip 'HTTPStreamingTests|evenShare'
+            swift test --skip 'HTTPStreamingTests|evenShare|RateLimiterTests|PerformanceTests'
+          }
+      - name: Rate limiter and database speed (run alone)
+        # Absolute time limits (throughput within 4 s; 1,000 inserts within 2 s). Inside the parallel
+        # run above they took 5.5-6.6 s and 2.4-2.7 s on the runner; alone on this Mac 2.4 s and 0.5 s.
+        # Same limits, same retry rule as the main step.
+        run: |
+          swift test --filter 'RateLimiterTests|PerformanceTests' || {
+            echo "::warning::Timing tests failed once; running them again"
+            swift test --filter 'RateLimiterTests|PerformanceTests'
           }
       - name: Streaming backpressure (run alone, informational)
         # The strict test (at most 4 MiB buffered when the consumer is slow) passes on real Macs but
