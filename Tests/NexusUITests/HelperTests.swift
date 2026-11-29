@@ -150,6 +150,37 @@ struct HelperTests {
         #expect(AddDownloadViewModel.isValidSHA256(String(repeating: "0f", count: 32)))
     }
 
+    @Test("Add Download explains a rejected address in plain words")
+    func addressProblemsInPlainWords() {
+        func problems(_ text: String) -> [String] {
+            AddDownloadViewModel.validationProblems(urlText: text, expectedSHA256: "", speedLimitText: "")
+        }
+        let notAnAddress = "That doesn't look like a web address. Check it, or paste one like https://example.com/file.zip."
+        #expect(problems("not a web address") == [notAnAddress])
+        for text in ["asdf", "word/with/path", "https://", "https://exa mple.com/x", "https:example.com", "://example.com"] {
+            #expect(problems(text) == [notAnAddress], "\(text)")
+        }
+        #expect(problems("   ") == ["Type or paste a web address, like https://example.com/file.zip."])
+        #expect(problems("magnet:?xt=urn:btih:abc") == ["That's a magnet link. Use File → Add Magnet Link instead."])
+        #expect(problems("file:///etc/passwd")
+                == ["Nexus can't download “file:” links. Use an address that starts with https://, http:// or ftp://."])
+        #expect(problems("mailto:someone@example.com")
+                == ["Nexus can't download “mailto:” links. Use an address that starts with https://, http:// or ftp://."])
+        #expect(problems("https://example.com:99999/file.zip") == ["The port in this address must be a number from 1 to 65535."])
+        #expect(problems(String(repeating: "a", count: 40_000))
+                == ["That address is too long. Check that you pasted only one address."])
+        // No jargon: none of these says "URL", "host", "scheme" or "invalid".
+        for text in ["not a web address", "asdf", "   ", "https://", "javascript:alert(1)", "https://example.com:0/a",
+                     "https://exa mple.com\n/x", "https://example..com/x"] {
+            for problem in problems(text) {
+                #expect(["URL", "host", "scheme", "nvalid"].allSatisfy { !problem.contains($0) }, "\(text): \(problem)")
+            }
+        }
+        // Addresses that worked still do; credentials in the address are accepted (they fill Username and Password).
+        #expect(problems("https://user:pw@example.com/a/file.zip").isEmpty)
+        #expect(problems("example.com/file.zip").isEmpty)
+    }
+
     @Test("Media helpers pick kinds and file names")
     func mediaHelpers() {
         let base = MediaVariant(id: "a", kind: .dash, url: URL(string: "https://x.example/a.mpd")!, outputExtension: ".webm", label: "a")

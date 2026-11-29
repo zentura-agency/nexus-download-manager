@@ -134,6 +134,78 @@ struct PlaylistBatchAndSafetyUITests {
         #expect(await env.downloads.addedRequests.isEmpty)
     }
 
+    @Test("⌘N: a playlist or channel address is read by the site engine like a video page; only a file is probed")
+    func playlistAddressForm() async throws {
+        let env = TestEnvironment.make(siteMedia: FakePlaylistResolver(), siteTools: FakeSiteTools(ready: true))
+        let model = await env.startedModel()
+        defer { model.stop() }
+        let channel = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: "https://www.youtube.com/@NASA/shorts"))
+        #expect(channel.sitePage == nil && channel.sitePlaylist != nil)
+        // The form adapts as it does for a video page: no Probe, no file name, no connections.
+        #expect(channel.opensSitePicker)
+        #expect(!channel.canProbe)
+        #expect(channel.probeHelp == "Playlists are read by the site engine: Download lists their videos")
+        #expect(channel.fileNameNote == "Named after each video")
+        #expect(channel.automaticCategoryLabel == "Automatic (Videos or Music)")
+        await channel.probe()
+        #expect(channel.probeState == .idle, "Probe would only fetch the channel page's HTML")
+        #expect(await env.downloads.calls.contains("probe") == false)
+        // Download still opens the chooser with the form's choices.
+        #expect(await channel.submit())
+        #expect(channel.pendingSiteURL?.absoluteString == "https://www.youtube.com/@NASA/shorts")
+        #expect(channel.pendingSiteOptions != nil)
+        #expect(await env.downloads.addedRequests.isEmpty)
+
+        let video = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: "https://www.youtube.com/watch?v=jNQXAC9IVRw"))
+        #expect(video.opensSitePicker && !video.canProbe)
+        #expect(video.fileNameNote == "Named after the video")
+        #expect(video.probeHelp == "Video pages are read by the site engine: Download shows the qualities and sizes")
+        #expect(video.automaticCategoryLabel == "Automatic (Videos or Music)")
+
+        // A watch link that also names a playlist is a video page until "whole playlist" is chosen.
+        let both = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(
+            url: "https://www.youtube.com/watch?v=jNQXAC9IVRw&list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf"))
+        #expect(both.sitePage != nil && both.sitePlaylist != nil)
+        #expect(both.opensSitePicker && !both.canProbe)
+        #expect(both.fileNameNote == "Named after the video")
+        #expect(both.probeHelp == video.probeHelp)
+        both.wholePlaylist = true
+        #expect(both.opensSitePicker && !both.canProbe)
+        #expect(both.fileNameNote == "Named after each video")
+        #expect(both.probeHelp == channel.probeHelp)
+        #expect(await both.submit())
+        #expect(both.pendingSiteURL == PlaylistFixtures.listURL)
+
+        let file = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: "https://example.com/file.zip"))
+        #expect(!file.opensSitePicker && file.canProbe)
+        #expect(file.fileNameNote == nil)
+        #expect(file.fileName == "file.zip")
+        #expect(file.probeHelp == "Ask the server for the size, file name and resume support")
+        #expect(file.automaticCategoryLabel == "Automatic (Archives)")
+        await file.probe()
+        #expect(await env.downloads.calls.contains("probe"))
+        #expect(file.probeState != .idle)
+    }
+
+    @Test("⌘N: \"Find Videos on This Page\" is offered for pages on any site, never for a link to a file")
+    func findVideosOnlyForPages() async throws {
+        let env = TestEnvironment.make(siteMedia: FakePlaylistResolver(), siteTools: FakeSiteTools(ready: true))
+        let model = await env.startedModel()
+        defer { model.stop() }
+        for file in ["http://127.0.0.1:8766/files/Setup.dmg", "https://mirror.example.net/pub/tool.zip",
+                     "https://cdn.example.com/media/Talk.MP4?token=abc"] {
+            let vm = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: file))
+            #expect(vm.webPage == nil, "\(file) is a file: Download saves it")
+            #expect(!vm.findVideosOnPage())
+            #expect(vm.pendingSiteURL == nil)
+        }
+        for page in ["https://example.com/", "https://www.ted.com/talks/some_talk", "https://news.example.org/story?id=7",
+                     "https://example.com/watch.php?v=1"] {
+            let vm = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: page))
+            #expect(vm.webPage != nil, "\(page) is a page the site engine can read")
+        }
+    }
+
     @Test("Batch: a folder page's files are listed, picked by type, and saved in a folder named after the page")
     func folderPage() async throws {
         let base = "https://files.example.net/TV/Show/Season%2001/"

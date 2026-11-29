@@ -21,10 +21,11 @@ struct AddDownloadSheet: View {
                 urlSection
                 probeSection
                 Section {
-                    if vm.sitePage != nil {
-                        // The quality picker names the file after the video ("<title> [1080p].mp4").
+                    if let note = vm.fileNameNote {
+                        // The quality picker names the file after the video ("<title> [1080p].mp4"), the
+                        // playlist chooser each item after its video ("03 - <title>.mp4").
                         LabeledContent("File name") {
-                            Text("Named after the video").foregroundStyle(Palette.dialogSecondaryText)
+                            Text(note).foregroundStyle(Palette.dialogSecondaryText)
                         }
                     } else {
                         TextField("File name", text: $vm.fileName, prompt: Text("Automatic"))
@@ -39,16 +40,15 @@ struct AddDownloadSheet: View {
                         Button("Choose…") { Task { await vm.chooseDestination() } }
                     }
                     Picker("Category", selection: $vm.categoryID) {
-                        Text(vm.sitePage != nil ? "Automatic (Videos or Music)" : "Automatic (\(vm.automaticCategory?.name ?? "Others"))")
-                            .tag(Int64?.none)
+                        Text(vm.automaticCategoryLabel).tag(Int64?.none)
                         ForEach(model.categories) { Text($0.name).tag(Int64?.some($0.id)) }
                     }
                     Picker("Queue", selection: $vm.queueID) {
                         Text("Default (\(model.queueName(nil)))").tag(Int64?.none)
                         ForEach(model.queues.filter { !$0.isDefault }) { Text($0.name).tag(Int64?.some($0.id)) }
                     }
-                    if vm.sitePage == nil {
-                        // Site videos: the site engine decides how it connects.
+                    if !vm.opensSitePicker {
+                        // Site videos and playlists: the site engine decides how it connects.
                         Stepper(value: $vm.connections, in: 1...32) {
                             LabeledContent("Connections", value: "\(vm.connections)")
                         }
@@ -62,9 +62,9 @@ struct AddDownloadSheet: View {
                             ForEach(DownloadPriority.allCases, id: \.self) { Text($0.displayName).tag($0) }
                         }
                         TextField("Speed limit", text: $vm.speedLimitText, prompt: Text("Unlimited (e.g. 500 KB)"))
-                        if vm.sitePage == nil {
-                            // A site video is saved as the site engine delivers it: no checksum or
-                            // site credentials apply.
+                        if !vm.opensSitePicker {
+                            // A site video (or each video of a playlist) is saved as the site engine
+                            // delivers it: no checksum or site credentials apply.
                             TextField("Expected SHA-256", text: $vm.expectedSHA256, prompt: Text("Optional"))
                                 .font(Typography.mono)
                             TextField("Username", text: $vm.username, prompt: Text("Optional"))
@@ -216,9 +216,8 @@ struct AddDownloadSheet: View {
                 } label: {
                     Label("Probe", systemImage: "antenna.radiowaves.left.and.right")
                 }
-                .disabled(vm.parsedURL == nil || vm.isProbing || vm.sitePage != nil)
-                .help(vm.sitePage != nil ? "Video pages are read by the site engine: Download shows the qualities and sizes"
-                                         : "Ask the server for the size, file name and resume support")
+                .disabled(!vm.canProbe)
+                .help(vm.probeHelp)
                 if vm.isProbing { ProgressView().controlSize(.small) }
                 Spacer()
                 probeSummary
