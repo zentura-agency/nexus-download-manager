@@ -5,7 +5,7 @@ Status values: DONE · IN PROGRESS · TODO · BLOCKED (with reason).
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 1 | Inspect build 36, QA reports, parsers, git state | DONE | HLS/DASH parsers already cover byte-ranges, discontinuities, EXT-X-MAP, SegmentTemplate/Timeline/List/Base, Periods, BaseURL, DRM refusal |
-| 2 | Media detection: Content-Disposition, more MIME/extension types | DONE (5e93012) | avi, mpeg/mpg, m4v, 3gp, flv; filename*= and filename= |
+| 2 | Media detection: Content-Disposition, more MIME/extension types | DONE (c917d2e) | avi, mpeg/mpg, m4v, 3gp, flv; filename*= and filename= |
 | 3 | Segment classification (.ts/.m4s/iso.segment) never offered | DONE | |
 | 4 | Ad/measurement host filter | DONE | host list in policy.js |
 | 5 | Embedded players (iframes): `all_frames` | DONE | top frame alone answers "Download all links"; title from top frame only |

@@ -1,7 +1,7 @@
 # Final network interruption report
 
 **Objective:** Find out what Nexus does when the Mac loses its network in the middle of a download.
-**Environment:** Build 70 (1.0.0), commits 43bdee6…f9f97ad; macOS 27.2.1, Apple silicon; 2026-11-20. Wi-Fi (en0) was the Mac's only network interface and was switched off with the user's permission (`networksetup -setairportpower en0 off`). It was confirmed offline each time (`en0 inactive`, curl → 000). A temporary 300 KB/s speed limit kept the downloads running; it was reset to 0 afterwards.
+**Environment:** Build 70 (1.0.0), commits 3812dc5…9c92895; macOS 27.2.1, Apple silicon; 2026-11-20. Wi-Fi (en0) was the Mac's only network interface and was switched off with the user's permission (`networksetup -setairportpower en0 off`). It was confirmed offline each time (`en0 inactive`, curl → 000). A temporary 300 KB/s speed limit kept the downloads running; it was reset to 0 afterwards.
 
 ## Bugs found before the live test (code audit; each confirmed by an independent reviewer)
 | ID | Defect | Fix | Regression test |

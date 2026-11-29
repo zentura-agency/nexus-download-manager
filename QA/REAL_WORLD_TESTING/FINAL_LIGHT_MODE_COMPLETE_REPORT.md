@@ -38,7 +38,7 @@ macOS draws text-field placeholders in its own placeholder colour. I tried resty
 | Browser download pop-up | already covered in the previous round (L1/L2) | Tested and passed (earlier round) |
 | Category editor, Schedule editor, Rename, Trackers | use the same hint colour (code change applies to all sheets); not opened live in Light this round | Not tested (live) |
 
-## Fix (commit `c5bc81a`)
+## Fix (commit `3015b7a`)
 - **New colour token** `Palette.dialogSecondaryText` in `Sources/NexusUI/DesignSystem/DesignTokens.swift`: #666666 in Light, #9E9E9E in Dark.
 - **True contrast:** at least 4.7:1 on every window and control background:
   - Light: #FFFFFF, #FBFBFB, #F5F5F5, #ECECEC.

@@ -3,10 +3,10 @@
 Date: 2026-11-29.
 
 Builds covered:
-- **Build 97** (1.0.0, commit `8c2374e`), installed with `scripts/install-latest.sh` at 11:14 and run as a QA instance for the live Chrome check. The extension loaded in that check was version 1.0.0 from before the redesign: the in-page panel from `9e71574`, with the gradient "pill" button.
-- **Build 109** (commit `3ea60ad`): the redesigned button and panel (`3517daf`, `98b1bdf`) and 67 extension tests. Its release report says "dirty" only because `ci.yml` was edited during packaging.
-- **Build 121** (commit `1e128ad`), installed with `scripts/install-latest.sh` at 23:20. It has the round-2 overlay fixes (`11dd58a`) and the placement fix found in this round (`1e128ad`, section 10). All three browsers ran the extension from this build's app bundle.
-- **Build 122** (commit `b7c625e`): build 121 plus the Firefox fix found in this round (section 10). It changes only the extension's network filter. In Firefox that fix was checked live, loaded from `BrowserExtensions/dist/firefox`.
+- **Build 97** (1.0.0, commit `7aa8b72`), installed with `scripts/install-latest.sh` at 11:14 and run as a QA instance for the live Chrome check. The extension loaded in that check was version 1.0.0 from before the redesign: the in-page panel from `1ffac6c`, with the gradient "pill" button.
+- **Build 109** (commit `eff0099`): the redesigned button and panel (`969a52f`, `cc18899`) and 67 extension tests. Its release report says "dirty" only because `ci.yml` was edited during packaging.
+- **Build 121** (commit `fa6eb93`), installed with `scripts/install-latest.sh` at 23:20. It has the round-2 overlay fixes (`3c33e03`) and the placement fix found in this round (`fa6eb93`, section 10). All three browsers ran the extension from this build's app bundle.
+- **Build 122** (commit `22a6a4a`): build 121 plus the Firefox fix found in this round (section 10). It changes only the extension's network filter. In Firefox that fix was checked live, loaded from `BrowserExtensions/dist/firefox`.
 
 Environment: MacBook with Apple silicon, macOS 27.2.1. QA profile `NEXUS_DATA_DIR=/tmp/nxqa`. Google Chrome 158, Brave and Firefox, each with its own throwaway profile in `/tmp`. The user's own data, browsers and browser profiles were untouched.
 
@@ -28,11 +28,11 @@ Statuses used in this report:
 | Video title as panel header | PASS: live in all three browsers ("Me at the zoo") | sections 6 and 10 |
 | No duplicate "choose quality" rows | PASS: unit tests; live on YouTube, one row in all three browsers | sections 6 and 10 |
 | Extension tests | PASS: 69 of 69 (build 121); 70 of 70 with the Firefox fix | sections 7 and 10 |
-| Button placement on YouTube | FAIL on build 120 (over the search bar, then away from the corner). Fixed in `1e128ad`; PASS on build 121 in all three browsers | section 10 |
+| Button placement on YouTube | FAIL on build 120 (over the search bar, then away from the corner). Fixed in `fa6eb93`; PASS on build 121 in all three browsers | section 10 |
 | Chrome end to end: click, Nexus, picker, download | PASS (build 121): 240p MP4, checked with ffprobe | section 10 |
 | Brave end to end | PASS (build 121): M4A audio, checked with ffprobe | section 10 |
 | Firefox end to end (temporary add-on) | PASS (build 121): 240p MP4, checked with ffprobe | section 10 |
-| Firefox: YouTube's interface sounds listed in the panel | FAIL on build 121. Fixed in `b7c625e`; PASS live with the fixed add-on | section 10 |
+| Firefox: YouTube's interface sounds listed in the panel | FAIL on build 121. Fixed in `22a6a4a`; PASS live with the fixed add-on | section 10 |
 | Safari | NOT TESTED: excluded from this QA round | — |
 
 ## 1. Isolation: no personal browser profile
@@ -72,7 +72,7 @@ Root cause of the broken look: CSS specificity.
 - `.btn { padding }` and `.x { width }` have (0,1,0), so the reset beat them.
 - The button lost its padding, so the label ran into the separator. The × lost its width and shrank to about 9 px.
 
-The fix (`3517daf`) rules this out by construction:
+The fix (`969a52f`) rules this out by construction:
 - Every reset sits inside `:where()`, which has zero specificity. A component rule always wins.
 - The button and the panel start from `all: initial`. Text styles that a page sets on every element stop at the host.
 - A test fails if any reset is written outside `:host` or `:where()`.
@@ -81,7 +81,7 @@ The fix (`3517daf`) rules this out by construction:
 - Three design directions were rendered in headless Chrome on the same test page: **Native HUD**, **Solid brand** and **Light card**. The log records 35 states per direction. Examples: the button on bright, busy and dark video, hover and focus, the panel in light and dark, errors, narrow players and audio players.
 - A usage limit stopped the HUD direction and the judging agents before they finished. I judged the renders myself.
 - **Light card won**: a white card, a blue download icon, a × that is always visible, panel rows behind icon tiles, and a panel in light and dark.
-- From Solid brand I took one idea: the icon-only button for players narrower than 300 px (`98b1bdf`).
+- From Solid brand I took one idea: the icon-only button for players narrower than 300 px (`cc18899`).
 - The button is placed using its real width. Its right edge sits 10 px inside the video.
 
 ## 5. The chosen design (build 109)
@@ -130,13 +130,13 @@ The Chrome and Firefox extensions use the same overlay script (`BrowserExtension
 ## 7. Extension tests
 | Check | Result | Evidence |
 |---|---|---|
-| Build 97 (`8c2374e`) | PASS: 62 of 62 | `dist/backups/release-build97/release-report.txt` |
-| Build 109 (`3ea60ad`) | PASS: 67 of 67, 0 failed | `dist/release/release-report.txt`, `dist/node-test.log` |
-| What was added | The 5 overlay style tests (4 in `3517daf`, 1 in `98b1bdf`). No other test file changed between the two builds | `git diff 8c2374e..3ea60ad` |
+| Build 97 (`7aa8b72`) | PASS: 62 of 62 | `dist/backups/release-build97/release-report.txt` |
+| Build 109 (`eff0099`) | PASS: 67 of 67, 0 failed | `dist/release/release-report.txt`, `dist/node-test.log` |
+| What was added | The 5 overlay style tests (4 in `969a52f`, 1 in `cc18899`). No other test file changed between the two builds | `git diff 7aa8b72..eff0099` |
 | Failure handling (unit tests) | PASS: a missing or forbidden helper is told apart from "Nexus is not running"; private windows never send cookies; only the tab's own page goes to the site engine | `dist/node-test.log` |
 | Correct address (unit tests) | PASS: video links on YouTube, Dailymotion, Facebook, Instagram and X are recognised; the page's own post keeps its address; in a feed, the post's own link near the player wins | `dist/node-test.log` |
 | App side of the hand-off (Swift test) | PASS: "A video page sent on purpose opens the quality picker with the canonical URL and the session" (part of the 694 Swift tests in build 109) | `SiteVideoRoutingTests` |
-| CI | PASS: the CI job runs the same extension tests; CI was green on `cc1ba66` and `80b0310` | `.github/workflows/ci.yml`; log |
+| CI | PASS: the CI job runs the same extension tests; CI was green on `c5b09d5` and `03fd359` | `.github/workflows/ci.yml`; log |
 
 ## 8. Review findings for the overlay
 Four adversarial reviewers checked the release candidate. One of them covered the overlay. It found no change in behavior and six minor points. Two of these were there before the redesign.
@@ -144,14 +144,14 @@ Four adversarial reviewers checked the release candidate. One of them covered th
 | Check | Result | Evidence |
 |---|---|---|
 | Behavior: drag, dismiss, timer, docked audio button, panel, keyboard, messages | PASS: unchanged | log |
-| Right-to-left video titles | Minor finding. Fixed in `11dd58a`, with a test | `11dd58a` |
-| Forced-colors (high-contrast) mode | Minor finding. Fixed in `11dd58a`, with a test (not checked live in high-contrast mode) | `11dd58a` |
-| Pressed state of the primary row | Minor finding. Fixed in `11dd58a`, with a test | `11dd58a` |
+| Right-to-left video titles | Minor finding. Fixed in `3c33e03`, with a test | `3c33e03` |
+| Forced-colors (high-contrast) mode | Minor finding. Fixed in `3c33e03`, with a test (not checked live in high-contrast mode) | `3c33e03` |
+| Pressed state of the primary row | Minor finding. Fixed in `3c33e03`, with a test | `3c33e03` |
 | Prefix for the panel's custom CSS properties | Minor finding. Not changed: the properties live inside the closed shadow root, so a page can't collide with them | log |
-| The timer that hides the button after hover | Minor finding, older than the redesign. Fixed in `11dd58a`: the timer never moves a button the pointer rests on | `11dd58a` |
+| The timer that hides the button after hover | Minor finding, older than the redesign. Fixed in `3c33e03`: the timer never moves a button the pointer rests on | `3c33e03` |
 | Pages that use CSS zoom | Minor finding, older than the redesign. Not fixed; a known limitation | log |
 
-The round-2 fixes landed in `11dd58a` and are in build 121.
+The round-2 fixes landed in `3c33e03` and are in build 121.
 
 ## 9. End-to-end checks for the final build
 Planned steps, in each browser. Same isolation as section 1.
@@ -183,7 +183,7 @@ Loading the extension:
 |---|---|---|
 | Build 120: the button over YouTube's search bar | FAIL. YouTube moves a paused `<video>` to `top: -611px` inside its player, which clips it. The button followed the hidden video | log (DevTools measurements) |
 | Build 120: the button away from the corner | FAIL. YouTube sizes its player after the page loads, without a scroll or a window resize, so the button kept its first position (measured at left 556, top 90; the corner is at 613, 78) | E-b121-yt-fixed2.png |
-| Fix `1e128ad` | The button anchors on what the player shows: the visible part of the video, or the player when most of the video is clipped away. While shown, it is re-placed whenever that anchor moves. A test uses the measured YouTube numbers | `policy.js` `overlayAnchorRect`; `policy.test.mjs` |
+| Fix `fa6eb93` | The button anchors on what the player shows: the visible part of the video, or the player when most of the video is clipped away. While shown, it is re-placed whenever that anchor moves. A test uses the measured YouTube numbers | `policy.js` `overlayAnchorRect`; `policy.test.mjs` |
 | Chrome, build 121 | PASS: button at left 613, top 78 = the player's top-right corner (player 16–831 × 68–679) minus 10 px | E-b121-yt-121.png |
 | Chrome, build 121, YouTube's hidden-video state reproduced (`top: -611px`) | PASS: the button stays at 613, 78 | log |
 | Brave, build 121 | PASS: 613, 78 | log |
@@ -195,7 +195,7 @@ Loading the extension:
 | Panel in Chrome and Brave | PASS: "Download with Nexus", the title "Me at the zoo", one row "Download this video · Video or audio, any quality · YouTube", and the note about choosing in Nexus. No duplicate rows | E-b121-yt-panel.png, E-b121-brave-panel.png |
 | Panel in Firefox, build 121 | FAIL: four extra rows, success.mp3, open.mp3, no_input.mp3 and failure.mp3 (YouTube's voice-search sounds) | E-b121-ff-panel.png |
 | Cause | On a revisit Firefox first reports a 304 response for each sound, with no size and no type, and then the cached copy (206, 6,167 to 6,953 bytes). Only the 304 was judged, so the small-file filter (under 32 KB) could not apply. Recorded from the add-on's background page | log |
-| Fix `b7c625e` | Only 2xx responses are taken as media. A test covers 304, 404, 302, 200 and 206 | `policy.js` `isMediaResponseStatus`; `policy.test.mjs` |
+| Fix `22a6a4a` | Only 2xx responses are taken as media. A test covers 304, 404, 302, 200 and 206 | `policy.js` `isMediaResponseStatus`; `policy.test.mjs` |
 | Firefox with the fix (add-on from `dist/firefox`), after a revisit | PASS: only "Download this video" | E-b121-ff-panel2.png |
 | Nexus opens its picker | PASS in all three browsers: "Download Video", the title, the video's own address, Video / Audio only | log (Accessibility tree) |
 

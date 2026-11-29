@@ -9,7 +9,7 @@
 | Environment | MacBook with Apple silicon, macOS 27.2.1 |
 | QA profile | `NEXUS_DATA_DIR=/tmp/nxqa`. The user's own data untouched by the QA tests. The installer itself works on the real installation: it replaces the app and snapshots the user's database |
 | Signing | ad-hoc. No Developer ID signing, no notarization. The installer checks the ad-hoc signature with `codesign --verify --deep --strict` |
-| Installer | `scripts/install-latest.sh`, last changed in `9ca5e63` (2026-11-26). Tests in `scripts/tests/install-latest/` |
+| Installer | `scripts/install-latest.sh`, last changed in `9ed57ef` (2026-11-26). Tests in `scripts/tests/install-latest/` |
 | Times | local time (UTC+6), as in the install reports |
 | Sources | QA evidence log; `dist/install-reports/`; the installer and its tests; read-only checks at 19:59 local; the screenshots named below |
 
@@ -115,9 +115,9 @@ Safety rails: the script removes only confirmed Nexus bundles and refuses protec
 
 | Check | Result | Evidence |
 |---|---|---|
-| Suite present: 17 cases, 71 checks | Present (counted in `run.sh`) | `scripts/tests/install-latest/run.sh`; commit `9ca5e63` |
+| Suite present: 17 cases, 71 checks | Present (counted in `run.sh`) | `scripts/tests/install-latest/run.sh`; commit `9ed57ef` |
 | Suite run | PASS: re-run at 23:45 on 2026-11-29: "RESULT: 71 passed, 0 failed" | `run.sh` output |
-| Installer unchanged since the suite was added | PASS: the last change to `install-latest.sh` is `9ca5e63`, the commit that added the suite. No local changes | `git log`; `git status` |
+| Installer unchanged since the suite was added | PASS: the last change to `install-latest.sh` is `9ed57ef`, the commit that added the suite. No local changes | `git log`; `git status` |
 | shellcheck of `install-latest.sh` | PASS: CI job "Browser extensions and scripts", part of the green runs 46266497522 and 46268635908 | `ci.yml`; evidence log |
 | Rollback with a real build | NOT TESTED: all three real installs succeeded. Only the suite exercises rollback (T3 to T6) | install reports |
 

@@ -3,10 +3,10 @@
 **Date:** 2026-11-29
 **Objective:** Follow complete download journeys, from an address to a checked file on disk. The journeys are a new address, a playlist, a folder page, a risky file, pause and resume, cancel, audio only and the hand-off from the browser. This report also records the child-process bug that CI found.
 **Builds covered:**
-- 1.0.0 build 97 (commit `8c2374e`): GUI journeys on the QA instance (11:22–11:52) and the live engine suite (11:17–11:22). Build 97 was installed at 11:14 with `scripts/install-latest.sh` (`dist/install-reports/install-20261129-111447.txt`).
-- The child-process fix `52d009d` is in build 109 (commit `3ea60ad`). It was verified on CI: green at `cc1ba66` (run 46266497522) and at `80b0310` (run 46268635908). Build 109 was not installed, and no GUI journey ran on it.
-- 1.0.0 build 120 (commit `11dd58a`, installed 23:04): ⌘N re-checks and the accessibility-freeze re-check (QA instance, 23:05–23:06).
-- 1.0.0 build 121 (commit `1e128ad`, installed 23:20): journey F1 in Chrome, Brave and Firefox (23:22–23:27). It has the child-process fixes `52d009d` and `c6c3465`. Builds 121 and 122 change only the browser extension compared with build 120 (`git diff 11dd58a..b7c625e`).
+- 1.0.0 build 97 (commit `7aa8b72`): GUI journeys on the QA instance (11:22–11:52) and the live engine suite (11:17–11:22). Build 97 was installed at 11:14 with `scripts/install-latest.sh` (`dist/install-reports/install-20261129-111447.txt`).
+- The child-process fix `329c2a0` is in build 109 (commit `eff0099`). It was verified on CI: green at `c5b09d5` (run 46266497522) and at `03fd359` (run 46268635908). Build 109 was not installed, and no GUI journey ran on it.
+- 1.0.0 build 120 (commit `3c33e03`, installed 23:04): ⌘N re-checks and the accessibility-freeze re-check (QA instance, 23:05–23:06).
+- 1.0.0 build 121 (commit `fa6eb93`, installed 23:20): journey F1 in Chrome, Brave and Firefox (23:22–23:27). It has the child-process fixes `329c2a0` and `2457a3c`. Builds 121 and 122 change only the browser extension compared with build 120 (`git diff 3c33e03..22a6a4a`).
 - Every build is ad-hoc signed. There is no Developer ID signing and no notarization.
 
 **Environment:** MacBook with Apple silicon, macOS 27.2.1. QA profile `NEXUS_DATA_DIR=/tmp/nxqa`, downloads in `/tmp/nxqa-dl`. There were three local test servers on 127.0.0.1: a folder listing (Python web server, port 8766), a throttled server with range support (port 8767) and a slow server (port 8768, 50 KB/s per connection). The live engine suite used its own throwaway folder under `/tmp`. The user's own Nexus data, settings and browser profiles were not used.
@@ -25,7 +25,7 @@
 | F4 Pause → resume → completion | PASS | SHA-256 of the result equals the original's |
 | F5 Cancel → cleanup | PASS | F2-after-cancel.png; the partial file was deleted |
 | Site video: engine pause → resume → cancel | PASS | Live suite test 4 |
-| Child-process output loss, found by CI | PASS on CI after fix `52d009d`. The MAJOR review finding (a straggler holding `run()`) is fixed in `c6c3465`, with tests | Section 10 |
+| Child-process output loss, found by CI | PASS on CI after fix `329c2a0`. The MAJOR review finding (a straggler holding `run()`) is fixed in `2457a3c`, with tests | Section 10 |
 
 ## 1. New address → quality → download (F2)
 Steps, 11:22–11:25: ⌘N, paste a YouTube video address, then Download. This profile had no site tools yet, so Nexus first asked to install them. Then pick 240p and Download.
@@ -71,7 +71,7 @@ A local folder listing (Python web server on 127.0.0.1:8766) was opened in the D
 | ⌘N with `http://127.0.0.1:8766/…/Setup.dmg` | PASS | "Be careful with this download — The connection isn't encrypted (http), so the file could be changed on the way. The address is a bare IP address, not a named site." A "Trust 127.0.0.1" button is offered (S1-safety-notice.png, 11:48) |
 | Download → alert | PASS | "Download this file anyway?" with the same two reasons and "Programs from unknown sites can harm your Mac. macOS checks the file again when you open it." Buttons: Download Anyway and Cancel (S2-safety-alert.png) |
 | Cancel | PASS | No download record was added |
-| The same sheet offered "Find Videos on This Page" for a file link | FAIL on build 97; fixed in `a538827`; PASS on build 120: no hint and no Find Videos for `Setup.dmg` | S1-safety-notice.png. Covered under criterion B (02_NEW_DOWNLOAD_WORKFLOW.md) |
+| The same sheet offered "Find Videos on This Page" for a file link | FAIL on build 97; fixed in `b58f20e`; PASS on build 120: no hint and no Find Videos for `Setup.dmg` | S1-safety-notice.png. Covered under criterion B (02_NEW_DOWNLOAD_WORKFLOW.md) |
 
 ## 5. Pause → resume → completion (F4)
 A direct HTTP download from the throttled server with range support (127.0.0.1:8767): a 40 MB file on 8 connections.
@@ -120,7 +120,7 @@ Video: YouTube "Big Buck Bunny" (Blender, CC BY), run at 11:17–11:22. The firs
 | Firefox (temporary add-on) | PASS (build 121): "Me at the zoo [240p] (2).mp4", 635,506 bytes; ffprobe H.264 + AAC | 05, section 10 |
 | Safari | NOT TESTED | Excluded from this QA round |
 
-## 10. Child-process output loss: found by CI, fixed in `52d009d`
+## 10. Child-process output loss: found by CI, fixed in `329c2a0`
 `ChildProcess` runs the site tools (yt-dlp, ffmpeg, Deno) and reads what they print.
 
 - **What happened.** CI runs on GitHub's macOS 26 runner (Xcode 26.6, Swift 6.3.3), a busy virtual machine. The old code read the output with DispatchIO. On that runner, DispatchIO delivered nothing within 5 s of a quick child's exit, and a 5-second guard then discarded the output. stdout and stderr came back empty, so the engine's JSON, progress and warnings were lost. Resolver and download-handler tests failed.
@@ -130,28 +130,28 @@ Video: YouTube "Big Buck Bunny" (Blender, CC BY), run at 11:17–11:22. The firs
 | Check | Result | Evidence |
 |---|---|---|
 | Before the fix, on CI | FAIL | Resolver and download-handler tests failed with empty output (evidence log) |
-| After the fix, on CI (macOS 26) | PASS | All ChildProcess, resolver and handler tests pass. CI green at `cc1ba66` (run 46266497522) and at `80b0310` (run 46268635908) |
+| After the fix, on CI (macOS 26) | PASS | All ChildProcess, resolver and handler tests pass. CI green at `c5b09d5` (run 46266497522) and at `03fd359` (run 46268635908) |
 | Local test run with the fix | PASS | Build 109: 694 Swift tests passed, 0 failed (`dist/release/release-report.txt`) |
 | Independent review: no output lost | PASS | In a slow-consumer probe, the old code delivered 0 of 1,001 lines and the new code delivered all of them. ThreadSanitizer clean, file descriptors clean, 12,000 fast runs OK |
-| Review: a straggler that keeps writing | FAIL (MAJOR) on build 109; fixed in `c6c3465` | It held `run()` with no time limit, and neither Cancel nor the timeout could end it. Now, after the child exits, the pipes are drained for at most 10 s and then abandoned; Cancel and the timeout end `run()`. Tests: "A process outside the group that keeps writing can't hold run()…", "Cancelling after the child exited ends run() within seconds…", "…writes nonstop can't hold run() for long…" |
-| Review: minor points | Fixed in `c6c3465`, with tests | The group is killed repeatedly, so a grandchild forked during exit is caught ("A process forked in the child's group while the child exits is killed too"). The last line without a newline reaches the callback before `run()` returns ("The last line, without a newline, …"). Round-2 fixes in progress |
+| Review: a straggler that keeps writing | FAIL (MAJOR) on build 109; fixed in `2457a3c` | It held `run()` with no time limit, and neither Cancel nor the timeout could end it. Now, after the child exits, the pipes are drained for at most 10 s and then abandoned; Cancel and the timeout end `run()`. Tests: "A process outside the group that keeps writing can't hold run()…", "Cancelling after the child exited ends run() within seconds…", "…writes nonstop can't hold run() for long…" |
+| Review: minor points | Fixed in `2457a3c`, with tests | The group is killed repeatedly, so a grandchild forked during exit is caught ("A process forked in the child's group while the child exits is killed too"). The last line without a newline reaches the callback before `run()` returns ("The last line, without a newline, …"). Round-2 fixes in progress |
 | Journeys on a build with the fix | PASS: three site-video downloads through the GUI on build 121 (section 9). The playlist and folder-page journeys were not re-run | Section 9 |
 
 Notes:
-- Since `80b0310`, CI repeats the main test step once when it fails. A few tests have absolute time limits that a slow runner can miss. A real failure fails both times, and the first run's output stays in the log (`.github/workflows/ci.yml`).
-- Slow reading is now covered: "A slow callback still gets every line the child wrote when a process outside the group holds the pipes past the limit" (`c6c3465`, `Tests/NexusSiteMediaTests/ChildProcessTests.swift`).
+- Since `03fd359`, CI repeats the main test step once when it fails. A few tests have absolute time limits that a slow runner can miss. A real failure fails both times, and the first run's output stays in the log (`.github/workflows/ci.yml`).
+- Slow reading is now covered: "A slow callback still gets every line the child wrote when a process outside the group holds the pipes past the limit" (`2457a3c`, `Tests/NexusSiteMediaTests/ChildProcessTests.swift`).
 
 ## Findings and observations
 | Check | Result | Evidence |
 |---|---|---|
-| Engine output lost on a busy Mac (found by CI) | PASS on CI after `52d009d` | Section 10 |
-| Child-process straggler with no time limit (review) | Fixed in `c6c3465` | Section 10 |
-| ⌘N offered "Find Videos on This Page" for a `.dmg` link | Fixed in `a538827`; PASS on build 120 | S1-safety-notice.png; 02_NEW_DOWNLOAD_WORKFLOW.md |
+| Engine output lost on a busy Mac (found by CI) | PASS on CI after `329c2a0` | Section 10 |
+| Child-process straggler with no time limit (review) | Fixed in `2457a3c` | Section 10 |
+| ⌘N offered "Find Videos on This Page" for a `.dmg` link | Fixed in `b58f20e`; PASS on build 120 | S1-safety-notice.png; 02_NEW_DOWNLOAD_WORKFLOW.md |
 | After Cancel, Segments says "Segment details appear once the download starts." | FAIL (cosmetic, new, not yet filed) | F2-after-cancel.png |
 
 ## Open items
 **Not re-run on the final build**
-- The playlist and folder-page journeys (PASS on build 97). Since then their code changed in `3b254a6` (playlist positions), which has unit and live-suite tests.
+- The playlist and folder-page journeys (PASS on build 97). Since then their code changed in `64ecd5a` (playlist positions), which has unit and live-suite tests.
 - MP3 (converted) through the GUI.
 
 **NOT TESTED**

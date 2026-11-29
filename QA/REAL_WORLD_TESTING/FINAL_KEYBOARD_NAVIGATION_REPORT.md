@@ -1,6 +1,6 @@
 # Final keyboard navigation report
 
-**Environment:** Build 70 (1.0.0), commits 43bdee6…f9f97ad; macOS 27.2.1, Apple silicon; 2026-11-20. macOS "Keyboard navigation" (Full Keyboard Access) is **off** (the default; `AppleKeyboardUIMode` = 0). With it off, macOS moves Tab only between lists and text fields, and buttons are reached through their keyboard shortcuts. This is standard macOS behaviour, not a Nexus defect.
+**Environment:** Build 70 (1.0.0), commits 3812dc5…9c92895; macOS 27.2.1, Apple silicon; 2026-11-20. macOS "Keyboard navigation" (Full Keyboard Access) is **off** (the default; `AppleKeyboardUIMode` = 0). With it off, macOS moves Tab only between lists and text fields, and buttons are reached through their keyboard shortcuts. This is standard macOS behaviour, not a Nexus defect.
 
 ## Bugs found and fixed
 | ID | Defect | Fix | Verified |
