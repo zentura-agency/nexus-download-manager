@@ -33,6 +33,9 @@ public actor DownloadManager: DownloadEngine {
     var httpClient: HTTPClient
     var speed = DownloadSpeedMonitor()
     var globalOverride: Int64?
+    /// `--limit-rate` each running site video was started with (0 = unlimited); see
+    /// DownloadManager+SiteLimits.swift.
+    var siteRateLimits: [UUID: Int64] = [:]
     var started = false
     var lastPersist: TimeInterval = 0
     var backgroundTasks: [Task<Void, Never>] = []
@@ -429,11 +432,15 @@ public actor DownloadManager: DownloadEngine {
         try await stateManager.save(&item)
         items[id] = item
         await limiter(for: id).setLimit(item.speedLimit)
+        // A running site video restarts (keeping its partial files) with the new --limit-rate.
+        await reapplySiteLimits(onlyStricter: false)
     }
 
     public func setGlobalSpeedLimitOverride(_ bytesPerSecond: Int64?) async {
+        let before = effectiveGlobalLimit
         globalOverride = bytesPerSecond
         await globalLimiter.setLimit(bytesPerSecond ?? settings.downloads.globalSpeedLimit)
+        if effectiveGlobalLimit != before { await reapplySiteLimits(onlyStricter: false) }
     }
 
     public func startQueue(_ queueID: Int64) async throws {
@@ -549,7 +556,8 @@ public actor DownloadManager: DownloadEngine {
         // N4: nothing new starts while offline (each would fail at once); networkRestored() schedules.
         if deps.reachability?.isSatisfied == false { updateSleepGuard(); return }
         let toStart = QueueSelector.itemsToStart(items: Array(items.values), activeIDs: Set(running.keys),
-                                                 queues: queues, globalLimit: settings.downloads.maxConcurrentDownloads)
+                                                 queues: queues, globalLimit: settings.downloads.maxConcurrentDownloads,
+                                                 siteLimit: settings.siteVideo.maxConcurrentSiteJobs)
         for id in toStart { launch(id) }
         updateSleepGuard()
     }

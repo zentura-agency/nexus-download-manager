@@ -128,6 +128,20 @@ struct URLValidatorTests {
         #expect(throws: NexusError.self) { _ = try URLValidator.validateDownloadURL(s) }
     }
 
+    @Test("Without a scheme, only host-like text is an address: a single word is not", arguments: [
+        "asdf", "notaurl", "hello", "word/with/path",
+    ])
+    func singleWordIsNotAnAddress(_ s: String) {
+        #expect(throws: NexusError.self) { _ = try URLValidator.validateDownloadURL(s) }
+    }
+
+    @Test("Host names, IP addresses and localhost still work without a scheme; any host works with one", arguments: [
+        "localhost/file.zip", "192.168.1.10/file.zip", "[::1]/x.bin", "youtu.be/jNQXAC9IVRw", "http://nas/file.zip",
+    ])
+    func hostLikeAddresses(_ s: String) throws {
+        _ = try URLValidator.validateDownloadURL(s)
+    }
+
     @Test("Redirect validation blocks HTTPS downgrade and non-HTTP schemes")
     func redirects() throws {
         let https = try #require(URL(string: "https://a.com/x"))

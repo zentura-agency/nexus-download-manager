@@ -95,11 +95,12 @@ extension AppModel {
 
     /// Shows the quality picker for a supported video site page. `cookieHeader`/`userAgent` are the
     /// user's own browser session for that site (used only if they allow it); `asPrompt` shows it as
-    /// a floating pop-up (browser) instead of a sheet on the main window.
+    /// a floating pop-up (browser) instead of a sheet on the main window. `options` carries the
+    /// New Download form's choices (folder, queue, priority, speed limit, Start now).
     public func openSitePage(_ url: URL, title: String? = nil, cookieHeader: String? = nil, userAgent: String? = nil,
-                             asPrompt: Bool = false) {
+                             asPrompt: Bool = false, options: SiteDownloadOptions? = nil) {
         let candidate = MediaCandidate(url: url, kind: .sitePage, pageURL: url, pageTitle: title,
-                                       cookieHeader: cookieHeader, userAgent: userAgent)
+                                       cookieHeader: cookieHeader, userAgent: userAgent, siteOptions: options)
         if asPrompt {
             presentMediaPrompt(candidate)
         } else {

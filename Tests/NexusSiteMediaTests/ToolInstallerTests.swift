@@ -152,6 +152,42 @@ struct ToolInstallerTests {
         #expect(try await installer.installYtDlp(channel: .stable) == .alreadyCurrent(version: "2026.10.26"))
     }
 
+    @Test("Two installs at once (the pop-up's and Settings') run one after the other; both succeed")
+    func concurrentInstallsAreSerialized() async throws {
+        let host = try await FakeToolHost()
+        let zip = try FakeToolHost.ytDlpZip(version: "2026.10.26")
+        host.publishYtDlp(tag: "2026.10.26", zip: zip)
+        // A slow download (about half a second), so the two installs would overlap.
+        host.server.register(path: "/dl/yt-dlp/yt-dlp/2026.10.26/yt-dlp_macos.zip", data: zip,
+                             options: .init(bytesPerSecond: max(4096, zip.count * 2)))
+        let installer = host.installer()
+        async let first: Void = installer.install([.ytDlp])
+        async let second: Void = installer.install([.ytDlp])
+        _ = try await (first, second)
+        #expect(host.currentLink("yt-dlp") == "2026.10.26")
+        #expect(host.versionDirectories("yt-dlp") == ["2026.10.26"])
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: host.ytDlpDir.path).filter { $0.hasPrefix(".") }
+        #expect(leftovers.isEmpty, "no staging folder left behind")
+    }
+
+    @Test("Status: an install that stopped after yt-dlp isn't complete; tools the settings don't manage aren't required")
+    func completeness() async throws {
+        let host = try await FakeToolHost()
+        host.publishYtDlp(tag: "2026.10.26", zip: try FakeToolHost.ytDlpZip(version: "2026.10.26"))
+        let installer = host.installer()
+        _ = try await installer.installYtDlp(channel: .stable)
+        let status = await installer.toolsStatus()
+        #expect(status.isReady)
+        #expect(!status.isComplete)
+        #expect(status.missing == [.deno, .ffmpeg])
+        var prefs = SiteVideoSettings()
+        prefs.jsRuntime = .none
+        prefs.ffmpegSource = .none
+        let reduced = await host.installer(settings: prefs).toolsStatus()
+        #expect(reduced.isComplete, "with Deno and ffmpeg turned off, yt-dlp alone is complete")
+        #expect(reduced.missing.isEmpty)
+    }
+
     @Test("Refuses a release that is not immutable")
     func notImmutable() async throws {
         let host = try await FakeToolHost()

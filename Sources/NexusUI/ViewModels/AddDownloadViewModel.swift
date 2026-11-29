@@ -34,6 +34,8 @@ final class AddDownloadViewModel {
     var probeState: ProbeState = .idle
     /// Set by `submit` for a video site page; the sheet opens the picker after it closes.
     var pendingSitePage: SitePageMatch?
+    /// The form's choices that carry over to that site download (folder, queue, limit, Start now…).
+    var pendingSiteOptions: SiteDownloadOptions?
     /// Set when the engine reports a duplicate; the sheet then offers "Add anyway".
     var duplicateMessage: String?
     var submitError: String?
@@ -70,11 +72,19 @@ final class AddDownloadViewModel {
     /// Validates the form inputs; returns user-facing problems (empty when valid).
     nonisolated static func validationProblems(urlText: String, expectedSHA256: String, speedLimitText: String) -> [String] {
         var problems: [String] = []
-        do { _ = try URLValidator.validateDownloadURL(urlText) } catch {
+        var isSitePage = false
+        do {
+            let url = try URLValidator.validateDownloadURL(urlText)
+            isSitePage = SitePageClassifier.classify(url) != nil
+            if let site = SitePageClassifier.siteWithoutSingleVideo(url) {
+                problems.append(Self.notASingleVideoMessage(site))
+            }
+        } catch {
             problems.append(NexusError.wrap(error).errorDescription ?? "Invalid URL")
         }
+        // A site video is saved as the site engine delivers it, so a checksum doesn't apply.
         let sha = expectedSHA256.trimmingCharacters(in: .whitespaces)
-        if !sha.isEmpty, !isValidSHA256(sha) {
+        if !isSitePage, !sha.isEmpty, !isValidSHA256(sha) {
             problems.append("SHA-256 must be 64 hexadecimal characters.")
         }
         let limit = speedLimitText.trimmingCharacters(in: .whitespaces)
@@ -86,6 +96,12 @@ final class AddDownloadViewModel {
 
     nonisolated static func isValidSHA256(_ value: String) -> Bool {
         value.count == 64 && value.allSatisfy(\.isHexDigit)
+    }
+
+    /// Shown for a supported site's page that isn't one video (channel, profile, playlist, home).
+    nonisolated static func notASingleVideoMessage(_ site: SiteKind) -> String {
+        "This \(site.displayName) address isn't a single video (for example a channel, profile or playlist). "
+            + "Open the video itself and copy its address."
     }
 
     var problems: [String] {
@@ -136,8 +152,20 @@ final class AddDownloadViewModel {
     }
 
     /// The URL is a page on a supported video site: Download opens the quality picker instead.
+    /// Classifies the validated URL, so an address typed without "https://" (youtu.be/…) counts too.
     var sitePage: SitePageMatch? {
-        SitePageClassifier.classify(urlText.trimmingCharacters(in: .whitespacesAndNewlines))
+        parsedURL.flatMap { SitePageClassifier.classify($0) }
+    }
+
+    /// The form's choices that apply to a site video (the file is named after the video, and the
+    /// site engine decides connections; a checksum and credentials don't apply).
+    var siteOptions: SiteDownloadOptions {
+        let limit = speedLimitText.trimmingCharacters(in: .whitespaces)
+        return SiteDownloadOptions(
+            destinationDirectory: destinationEdited ? destination : nil,
+            categoryID: categoryID, queueID: queueID, priority: priority,
+            speedLimit: limit.isEmpty ? nil : Formatting.parseByteCount(limit).flatMap { $0 > 0 ? $0 : nil },
+            startImmediately: startNow)
     }
 
     /// HEAD/GET probe for size, name and resumability (not for video site pages, which are read by
@@ -201,12 +229,14 @@ final class AddDownloadViewModel {
 
     /// Adds the download. Returns true when the sheet should close.
     func submit(allowDuplicate: Bool = false) async -> Bool {
+        guard canSubmit else { return false }
         if let match = sitePage {
-            // Closes this form; the sheet opens the quality picker once it is gone.
+            // Closes this form; the sheet opens the quality picker once it is gone, with the
+            // folder, queue, priority, speed limit and Start now chosen here.
             pendingSitePage = match
+            pendingSiteOptions = siteOptions
             return true
         }
-        guard canSubmit else { return false }
         isSubmitting = true
         defer { isSubmitting = false }
         submitError = nil

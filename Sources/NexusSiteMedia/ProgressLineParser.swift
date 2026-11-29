@@ -111,6 +111,11 @@ public struct SiteProgressAggregator: Sendable {
         }
         if let d = progress.downloadedBytes { downloaded[key] = max(downloaded[key] ?? 0, d) }
         if let t = progress.totalBytes ?? progress.totalBytesEstimate, t > 0 { totals[key] = t }
+        // A track finished in an earlier run (resume after pause): yt-dlp reports it as
+        // "finished" with its size but no downloaded bytes. It counts as fully downloaded.
+        if progress.status == "finished", progress.downloadedBytes == nil, let t = progress.totalBytes, t > 0 {
+            downloaded[key] = max(downloaded[key] ?? 0, t)
+        }
         if progress.status == "finished", let d = downloaded[key], d > 0, progress.totalBytes == nil {
             totals[key] = d
         }

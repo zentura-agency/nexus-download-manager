@@ -78,6 +78,10 @@ public actor ToolInstaller: SiteToolStatusProviding, SiteToolchainProviding, Sit
     private let settings: @Sendable () async -> SiteVideoSettings
     private var integrityChecked = false
     private var lastEngineRefresh: Date?
+    /// The tool operation in progress (install, update, roll back, remove, engine refresh). The
+    /// next one waits for it: two operations changing the same tool folder at once would delete
+    /// each other's staging folder (the pop-up's install and Settings' Install, for example).
+    private var lastOperation: Task<Void, Never>?
 
     public init(paths: AppPaths, policy: ToolSourcePolicy = .production, fetcher: (any ToolFetching)? = nil,
                 hooks: ToolInstallerHooks = .standard,
@@ -144,6 +148,10 @@ public actor ToolInstaller: SiteToolStatusProviding, SiteToolchainProviding, Sit
     public func toolsStatus() async -> SiteToolsStatus {
         let state = loadState()
         let prefs = await settings()
+        var managed = Set(SiteTool.allCases)
+        if !prefs.customYtDlpPath.isEmpty { managed.remove(.ytDlp) }
+        if prefs.jsRuntime != .managedDeno { managed.remove(.deno) }
+        if prefs.ffmpegSource != .managed { managed.remove(.ffmpeg) }
         var statuses: [SiteToolStatus] = []
         for tool in SiteTool.allCases {
             let record = state[tool]
@@ -173,17 +181,40 @@ public actor ToolInstaller: SiteToolStatusProviding, SiteToolchainProviding, Sit
             }
             statuses.append(status)
         }
-        return SiteToolsStatus(tools: statuses)
+        return SiteToolsStatus(tools: statuses, managed: managed)
+    }
+
+    /// Runs `work` after the operation already in progress, if any. Cancelling the caller
+    /// (closing the pop-up) cancels its own operation only.
+    private func serialized<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        let previous = lastOperation
+        let task = Task<T, any Error> {
+            await previous?.value
+            try Task.checkCancellation()
+            return try await work()
+        }
+        lastOperation = Task { _ = try? await task.value }
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     public func install(_ tools: Set<SiteTool>) async throws {
-        let prefs = await settings()
-        if tools.contains(.ytDlp) { _ = try await installYtDlp(channel: prefs.channel) }
-        if tools.contains(.deno) { _ = try await installDeno() }
-        if tools.contains(.ffmpeg) { _ = try await installFFmpeg() }
+        try await serialized { [self] in
+            let prefs = await settings()
+            if tools.contains(.ytDlp) { _ = try await installYtDlp(channel: prefs.channel) }
+            if tools.contains(.deno) { _ = try await installDeno() }
+            if tools.contains(.ffmpeg) { _ = try await installFFmpeg() }
+        }
     }
 
     public func checkForUpdates() async throws -> Bool {
+        try await serialized { [self] in try await updateInstalledTools() }
+    }
+
+    private func updateInstalledTools() async throws -> Bool {
         let state = loadState()
         let prefs = await settings()
         var changed = false
@@ -196,6 +227,10 @@ public actor ToolInstaller: SiteToolStatusProviding, SiteToolchainProviding, Sit
     }
 
     public func rollback(_ tool: SiteTool) async throws {
+        try await serialized { [self] in try await rollBack(tool) }
+    }
+
+    private func rollBack(_ tool: SiteTool) async throws {
         var state = loadState()
         var record = state[tool]
         guard let previous = record.previous else {
@@ -218,6 +253,10 @@ public actor ToolInstaller: SiteToolStatusProviding, SiteToolchainProviding, Sit
     }
 
     public func remove(_ tool: SiteTool) async throws {
+        try await serialized { [self] in try await removeTool(tool) }
+    }
+
+    private func removeTool(_ tool: SiteTool) throws {
         var state = loadState()
         try? FileManager.default.removeItem(at: toolDirectory(tool))
         state[tool] = ToolRecord()
@@ -227,6 +266,10 @@ public actor ToolInstaller: SiteToolStatusProviding, SiteToolchainProviding, Sit
     // MARK: SiteEngineUpdating
 
     public func refreshEngineAfterSiteChange() async -> Bool {
+        (try? await serialized { [self] in await refreshEngine() }) ?? false
+    }
+
+    private func refreshEngine() async -> Bool {
         let prefs = await settings()
         guard prefs.autoUpdate, prefs.customYtDlpPath.isEmpty, loadState()[.ytDlp].current != nil else { return false }
         if let last = lastEngineRefresh, Date().timeIntervalSince(last) < 600 { return false }

@@ -24,21 +24,29 @@ final class FakeSiteResolver: SiteMediaResolving, @unchecked Sendable {
 final class FakeSiteTools: SiteToolStatusProviding, @unchecked Sendable {
     private let lock = NSLock()
     private var ready: Bool
+    /// Only yt-dlp is installed (an install that stopped part-way).
+    private var partial: Bool
     private(set) var installed: Set<SiteTool> = []
     /// The first `rateLimitedAttempts` installs fail as GitHub's rate limit does.
     var rateLimitedAttempts = 0
+    /// The first `failingAttempts` installs fail with a checksum error.
+    var failingAttempts = 0
     private(set) var attempts = 0
-    init(ready: Bool) { self.ready = ready }
+    init(ready: Bool, partial: Bool = false) { self.ready = ready; self.partial = partial }
     func toolsStatus() async -> SiteToolsStatus {
-        let ready = lock.withLock { self.ready }
-        return SiteToolsStatus(tools: SiteTool.allCases.map { SiteToolStatus(tool: $0, isInstalled: ready, version: ready ? "1" : nil) })
+        let (ready, partial) = lock.withLock { (self.ready, self.partial) }
+        return SiteToolsStatus(tools: SiteTool.allCases.map { tool in
+            let on = ready || (partial && tool == .ytDlp)
+            return SiteToolStatus(tool: tool, isInstalled: on, version: on ? "1" : nil)
+        })
     }
     func install(_ tools: Set<SiteTool>) async throws {
-        let limited = lock.withLock { () -> Bool in
+        let (limited, failing) = lock.withLock { () -> (Bool, Bool) in
             attempts += 1
-            return attempts <= rateLimitedAttempts
+            return (attempts <= rateLimitedAttempts, attempts <= failingAttempts)
         }
         if limited { throw NexusError.siteMedia(.rateLimited, "GitHub is limiting requests from this network right now.") }
+        if failing { throw NexusError.siteMedia(.engineMissing, "The Deno download failed its checksum check.") }
         lock.withLock { installed = tools; ready = true }
     }
     func checkForUpdates() async throws -> Bool { false }
@@ -71,6 +79,13 @@ struct SiteVideoPickerHelperTests {
                 "best available; the unavailable 2160p row (needs ffmpeg) is skipped")
         #expect(MediaSheetViewModel.defaultSiteRow(audio, mode: .audio, maxHeight: nil, audioFormat: .mp3) == "mp3")
         #expect(MediaSheetViewModel.defaultSiteRow(audio, mode: .audio, maxHeight: nil, audioFormat: .m4a) == "m4a")
+    }
+
+    @Test func detailsExplainWhySiteVideosHaveNoSegments() {
+        #expect(DownloadDetailView.noSegmentsMessage(kind: .site, supportsRanges: nil).contains("site engine"))
+        #expect(DownloadDetailView.noSegmentsMessage(kind: .hls, supportsRanges: nil).contains("playlist"))
+        #expect(DownloadDetailView.noSegmentsMessage(kind: .http, supportsRanges: nil) == "Segment details appear once the download starts.")
+        #expect(DownloadDetailView.noSegmentsMessage(kind: .http, supportsRanges: false).contains("doesn't support ranges"))
     }
 
     @Test func sessionIsOfferedOnlyForSignInStyleFailures() {
@@ -222,5 +237,115 @@ struct SiteVideoUITests {
         #expect(await form.submit())
         #expect(form.pendingSitePage?.site == .dailymotion)
         #expect(await env.downloads.addedRequests.isEmpty, "nothing was added as a plain file")
+    }
+    @Test("An install that stopped after yt-dlp asks again and installs the rest before reading the page")
+    func partialInstallAsksAgain() async throws {
+        let tools = FakeSiteTools(ready: false, partial: true)
+        let resolver = FakeSiteResolver(info: SiteFixtures.info)
+        let env = TestEnvironment.make(siteMedia: resolver, siteTools: tools)
+        let model = await env.startedModel()
+        defer { model.stop() }
+        let vm = MediaSheetViewModel(model: model, candidate: MediaCandidate(url: SiteFixtures.page, kind: .sitePage, pageURL: SiteFixtures.page))
+        await vm.load()
+        #expect(vm.state == .needsInstall, "yt-dlp alone isn't enough: Deno and ffmpeg are missing")
+        #expect(resolver.calls.isEmpty)
+        await vm.installSiteTools()
+        #expect(tools.installed == [.ytDlp, .deno, .ffmpeg])
+        #expect(vm.siteInfo != nil)
+    }
+
+    @Test("A failed install says so and offers Try Again, which runs the verified install again")
+    func installFailureOffersTryAgain() async throws {
+        let tools = FakeSiteTools(ready: false)
+        tools.failingAttempts = 1
+        let env = TestEnvironment.make(siteMedia: FakeSiteResolver(info: SiteFixtures.info), siteTools: tools)
+        let model = await env.startedModel()
+        defer { model.stop() }
+        let vm = MediaSheetViewModel(model: model, candidate: MediaCandidate(url: SiteFixtures.page, kind: .sitePage, pageURL: SiteFixtures.page))
+        await vm.load()
+        await vm.installSiteTools()
+        guard case .installFailed(let message) = vm.state else {
+            Issue.record("expected the install-failed state, got \(vm.state)")
+            return
+        }
+        #expect(message.contains("checksum"))
+        #expect(vm.isInstallFailed)
+        await vm.installSiteTools()
+        #expect(tools.attempts == 2)
+        #expect(vm.siteInfo != nil)
+    }
+
+    @Test("The picker's heading is the video's title once read, never \"watch\" or the video id")
+    func headingShowsTheVideoTitle() async throws {
+        let env = TestEnvironment.make(siteMedia: FakeSiteResolver(info: SiteFixtures.info), siteTools: FakeSiteTools(ready: true))
+        let model = await env.startedModel()
+        defer { model.stop() }
+        let vm = MediaSheetViewModel(model: model, candidate: MediaCandidate(url: SiteFixtures.page, kind: .sitePage, pageURL: SiteFixtures.page))
+        #expect(vm.heading == "YouTube video")
+        await vm.load()
+        #expect(vm.heading == "Me at the zoo")
+    }
+
+    @Test("⌘N: an address without https:// opens the picker, the form's choices carry over, a channel page is explained")
+    func newDownloadFormForSiteVideos() async throws {
+        let env = TestEnvironment.make(siteMedia: FakeSiteResolver(info: SiteFixtures.info), siteTools: FakeSiteTools(ready: true))
+        let model = await env.startedModel()
+        defer { model.stop() }
+        let typed = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: "youtu.be/jNQXAC9IVRw"))
+        #expect(typed.sitePage?.site == .youtube)
+        typed.destination = "/tmp/Chosen"
+        typed.destinationEdited = true
+        typed.priority = .high
+        typed.speedLimitText = "500 KB"
+        typed.startNow = false
+        #expect(await typed.submit())
+        #expect(await env.downloads.addedRequests.isEmpty, "never added as a plain download of the HTML page")
+        let options = try #require(typed.pendingSiteOptions)
+        #expect(options.destinationDirectory == "/tmp/Chosen")
+        #expect(options.priority == .high)
+        #expect(options.startImmediately == false)
+        #expect(options.speedLimit == Formatting.parseByteCount("500 KB"))
+
+        let vm = MediaSheetViewModel(model: model, candidate: MediaCandidate(url: SiteFixtures.page, kind: .sitePage,
+                                                                               pageURL: SiteFixtures.page, siteOptions: options))
+        await vm.load()
+        let request = try vm.makeSiteRequest(info: try #require(vm.siteInfo), row: try #require(vm.selectedSiteRow))
+        #expect(request.destinationDirectory == "/tmp/Chosen")
+        #expect(request.priority == .high)
+        #expect(request.speedLimit == options.speedLimit)
+        #expect(request.startImmediately == false)
+        #expect(request.categoryID == CategoryClassifier.videosID)
+
+        let channel = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: "https://www.youtube.com/@NASA"))
+        #expect(channel.sitePage == nil)
+        #expect(channel.problems.contains(AddDownloadViewModel.notASingleVideoMessage(.youtube)))
+        #expect(!channel.canSubmit)
+        #expect(await channel.submit() == false)
+        #expect(await env.downloads.addedRequests.isEmpty)
+
+        let word = AddDownloadViewModel(model: model, prefill: AddDownloadPrefill(url: "asdf"))
+        #expect(!word.problems.isEmpty)
+        #expect(!word.canSubmit)
+    }
+    @Test("A page without sound opens on Video even when the default mode is Audio")
+    func silentPageFallsBackToVideo() async throws {
+        var silent = SiteFixtures.info
+        silent.audioRows = []
+        let env = TestEnvironment.make(siteMedia: FakeSiteResolver(info: silent), siteTools: FakeSiteTools(ready: true))
+        let model = await env.startedModel()
+        defer { model.stop() }
+        await model.updateSettings { $0.siteVideo.defaultMode = .audio }
+        let vm = MediaSheetViewModel(model: model, candidate: MediaCandidate(url: SiteFixtures.page, kind: .sitePage, pageURL: SiteFixtures.page))
+        await vm.load()
+        #expect(vm.siteMode == .video)
+        #expect(vm.selectedSiteRow?.id == "v1080")
+        // With audio available, the Audio default still wins.
+        let env2 = TestEnvironment.make(siteMedia: FakeSiteResolver(info: SiteFixtures.info), siteTools: FakeSiteTools(ready: true))
+        let model2 = await env2.startedModel()
+        defer { model2.stop() }
+        await model2.updateSettings { $0.siteVideo.defaultMode = .audio }
+        let vm2 = MediaSheetViewModel(model: model2, candidate: MediaCandidate(url: SiteFixtures.page, kind: .sitePage, pageURL: SiteFixtures.page))
+        await vm2.load()
+        #expect(vm2.siteMode == .audio)
     }
 }

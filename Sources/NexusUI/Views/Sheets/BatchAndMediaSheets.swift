@@ -179,7 +179,7 @@ struct MediaSheet: View {
     var body: some View {
         SheetScaffold(title: Self.sheetTitle(vm.candidate.kind), width: 600) {
             VStack(alignment: .leading, spacing: Spacing.m) {
-                Text(vm.title).font(Typography.sectionTitle).lineLimit(2)
+                Text(vm.heading).font(Typography.sectionTitle).lineLimit(2)
                 // Site pages show their canonical address (only the video's id, nothing secret).
                 Text(vm.candidate.kind == .sitePage ? vm.candidate.url.absoluteString : URLValidator.redacted(vm.candidate.url))
                     .font(Typography.monoCaption)
@@ -190,12 +190,17 @@ struct MediaSheet: View {
             }
         } footer: {
             Button("Reload Qualities") { Task { await vm.load() } }
-                .disabled(vm.state == .loading || vm.state == .installing || vm.state == .needsInstall || vm.isWaitingForGitHub)
+                .disabled(vm.state == .loading || vm.state == .installing || vm.state == .needsInstall || vm.isWaitingForGitHub
+                          || vm.isInstallFailed)
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
                 .keyboardShortcut(.cancelAction)
             if vm.state == .needsInstall {
                 Button("Install and Continue") { vm.startInstall() }
+                    .keyboardShortcut(.defaultAction)
+            } else if vm.isInstallFailed {
+                // Runs the same fully verified install again.
+                Button("Try Again") { vm.startInstall() }
                     .keyboardShortcut(.defaultAction)
             } else {
                 Button("Download") {
@@ -225,6 +230,9 @@ struct MediaSheet: View {
             LoadingStateView(message: "Downloading and checking yt-dlp, Deno and ffmpeg…")
         case .waitingForGitHub(let message):
             EmptyStateView("Waiting for GitHub", systemImage: "clock.arrow.circlepath", message: message)
+        case .installFailed(let message):
+            EmptyStateView("Couldn't Install Site Video Support", systemImage: "exclamationmark.triangle",
+                           message: message + " Choose Try Again to retry.")
         case .site(let info):
             SiteQualityPicker(vm: vm, info: info)
         case .protected:

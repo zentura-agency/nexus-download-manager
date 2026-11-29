@@ -10,6 +10,7 @@ final class RecordingSiteHandler: SiteMediaDownloadHandling, @unchecked Sendable
     private var cookieValues: [String?] = []
     private var plain = 0
     private var dirs: [URL] = []
+    private var runs: [(id: UUID, speedLimit: Int64?)] = []
     let hang: Bool
 
     init(hang: Bool = false) { self.hang = hang }
@@ -17,6 +18,8 @@ final class RecordingSiteHandler: SiteMediaDownloadHandling, @unchecked Sendable
     var cookies: [String?] { lock.withLock { cookieValues } }
     var plainCalls: Int { lock.withLock { plain } }
     var workDirectories: [URL] { lock.withLock { dirs } }
+    /// Every start of the site engine: which download, and the --limit-rate it was given.
+    var starts: [(id: UUID, speedLimit: Int64?)] { lock.withLock { runs } }
 
     func canHandle(_ kind: DownloadKind) -> Bool { kind == .site }
 
@@ -31,6 +34,7 @@ final class RecordingSiteHandler: SiteMediaDownloadHandling, @unchecked Sendable
         lock.withLock {
             cookieValues.append(cookies)
             dirs.append(workingDirectory)
+            runs.append((item.id, item.speedLimit))
         }
         let part = workingDirectory.appendingPathComponent("tmp/nexus.137.mp4.part")
         try FileManager.default.createDirectory(at: part.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -46,10 +50,11 @@ final class RecordingSiteHandler: SiteMediaDownloadHandling, @unchecked Sendable
 
 @Suite("Site downloads in the engine", .serialized)
 struct SiteKindEngineTests {
-    func start(_ handler: RecordingSiteHandler) async throws -> (LocalHTTPServer, EngineHarness, DownloadManager) {
+    func start(_ handler: RecordingSiteHandler, configure: @escaping @Sendable (inout AppSettings) -> Void = { _ in })
+        async throws -> (LocalHTTPServer, EngineHarness, DownloadManager) {
         let server = LocalHTTPServer()
         try await server.start()
-        let h = try await EngineHarness(server: server)
+        let h = try await EngineHarness(server: server, configure: configure)
         let m = DownloadManager(dependencies: DownloadEngineDependencies(
             repository: h.repository, queues: h.queues, history: h.history, categories: StaticCategoryRepository(),
             settings: h.settings, paths: h.paths, secretStore: h.secrets, mediaHandlers: [handler]))
@@ -57,9 +62,10 @@ struct SiteKindEngineTests {
         return (server, h, m)
     }
 
-    func request(cookies: String? = "SID=abc") -> NewDownloadRequest {
+    func request(cookies: String? = "SID=abc", allowDuplicate: Bool = false) -> NewDownloadRequest {
         NewDownloadRequest(url: URL(string: "https://www.youtube.com/watch?v=BaW_jenozKc")!, kind: .site, source: .media,
-                           fileName: "Video.mp4", cookies: cookies, mediaVariantJSON: #"{"kind":"sitePage"}"#)
+                           fileName: "Video.mp4", cookies: cookies, allowDuplicate: allowDuplicate,
+                           mediaVariantJSON: #"{"kind":"sitePage"}"#)
     }
 
     @Test(".site items run through the media path, get their Keychain cookies, and complete")
@@ -97,5 +103,62 @@ struct SiteKindEngineTests {
         try await m.cancel(item.id)
         _ = try await waitForStatus(m, item.id, [.cancelled])
         #expect(!FileManager.default.fileExists(atPath: work.path))
+    }
+    @Test("Site videos: each gets an equal share of the global limit; a running one restarts with the smaller share")
+    func globalLimitIsShared() async throws {
+        let handler = RecordingSiteHandler(hang: true)
+        let (server, h, m) = try await start(handler) { $0.downloads.globalSpeedLimit = 1_000_000 }
+        defer { server.stop(); h.cleanup() }
+        let first = try await m.add(request(cookies: nil, allowDuplicate: true))
+        try await waitUntil("first started") { handler.starts.count == 1 }
+        #expect(handler.starts[0].id == first.id && handler.starts[0].speedLimit == 1_000_000, "alone: the whole limit")
+        let second = try await m.add(request(cookies: nil, allowDuplicate: true))
+        // The second starts with half; the first is restarted with half (it continues from its files).
+        try await waitUntil("first restarted with its share") {
+            handler.starts.contains { $0.id == first.id && $0.speedLimit == 500_000 }
+                && handler.starts.contains { $0.id == second.id && $0.speedLimit == 500_000 }
+        }
+        _ = try await waitForStatus(m, first.id, [.downloading])
+        _ = try await waitForStatus(m, second.id, [.downloading])
+        let firstRuns = handler.starts.filter { $0.id == first.id }.count
+        try await Task.sleep(nanoseconds: 300_000_000)
+        #expect(handler.starts.filter { $0.id == first.id }.count == firstRuns, "no restart loop")
+        try await m.cancel(first.id)
+        try await m.cancel(second.id)
+    }
+
+    @Test("Site videos: a new per-download limit or a schedule's bandwidth limit restarts the running video with it")
+    func limitChangesApplyToRunningSiteVideos() async throws {
+        let handler = RecordingSiteHandler(hang: true)
+        let (server, h, m) = try await start(handler)
+        defer { server.stop(); h.cleanup() }
+        let item = try await m.add(request(cookies: nil, allowDuplicate: true))
+        try await waitUntil("started") { handler.starts.count == 1 }
+        #expect(handler.starts[0].speedLimit == nil, "no limit set: unlimited")
+        try await m.setSpeedLimit(item.id, bytesPerSecond: 200_000)
+        try await waitUntil("restarted with 200 KB/s") { handler.starts.last?.speedLimit == 200_000 }
+        await m.setGlobalSpeedLimitOverride(100_000)
+        try await waitUntil("restarted with the schedule's limit") { handler.starts.last?.speedLimit == 100_000 }
+        await m.setGlobalSpeedLimitOverride(nil)
+        try await waitUntil("back to its own limit") { handler.starts.last?.speedLimit == 200_000 }
+        let partial = try #require(handler.workDirectories.last).appendingPathComponent("tmp/nexus.137.mp4.part")
+        #expect(FileManager.default.fileExists(atPath: partial.path), "restarts keep the partial files")
+        try await m.cancel(item.id)
+    }
+
+    @Test("At most maxConcurrentSiteJobs site videos run at once; other downloads still start")
+    func siteJobCap() async throws {
+        let handler = RecordingSiteHandler(hang: true)
+        let (server, h, m) = try await start(handler) { $0.siteVideo.maxConcurrentSiteJobs = 1 }
+        defer { server.stop(); h.cleanup() }
+        let first = try await m.add(request(cookies: nil, allowDuplicate: true))
+        let second = try await m.add(request(cookies: nil, allowDuplicate: true))
+        try await waitUntil("one started") { handler.starts.count >= 1 }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        #expect(Set(handler.starts.map(\.id)).count == 1)
+        #expect(await m.download(second.id)?.status == .queued)
+        try await m.cancel(first.id)
+        try await waitUntil("the second starts when the first stops") { handler.starts.contains { $0.id == second.id } }
+        try await m.cancel(second.id)
     }
 }

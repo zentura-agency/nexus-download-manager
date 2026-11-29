@@ -33,6 +33,21 @@ struct QueueSelectorTests {
         #expect(picked.filter { id in main.contains { $0.id == id } }.count == 2)
     }
 
+    @Test("At most `siteLimit` site videos run at once; other downloads still get the free slots")
+    func siteLimit() {
+        let q = [DownloadQueueInfo(id: 1, name: "Main", maxConcurrent: 10, isDefault: true)]
+        var sites = (0..<3).map { item(position: $0) }
+        for i in sites.indices { sites[i].kind = .site }
+        let http = item(position: 5)
+        let picked = QueueSelector.itemsToStart(items: sites + [http], activeIDs: [], queues: q, globalLimit: 4, siteLimit: 2)
+        #expect(picked == [sites[0].id, sites[1].id, http.id])
+        // One site video already running: only one more may start.
+        let more = QueueSelector.itemsToStart(items: sites + [http], activeIDs: [sites[0].id], queues: q, globalLimit: 4, siteLimit: 2)
+        #expect(more == [sites[1].id, http.id])
+        // Without a site limit, nothing changes.
+        #expect(QueueSelector.itemsToStart(items: sites, activeIDs: [], queues: q, globalLimit: 4).count == 3)
+    }
+
     @Test("Stopped queues and non-queued items are skipped")
     func stopped() {
         let q = [DownloadQueueInfo(id: 1, name: "Main", maxConcurrent: 4, isDefault: true, isRunning: false)]

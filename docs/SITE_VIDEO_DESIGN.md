@@ -390,6 +390,9 @@ Match on substrings, case-insensitive, with curly and straight apostrophes norma
    - `MediaKind.sitePage` (Services.swift:15-17).
 3. **SiteMediaDownloadHandler** (`canHandle(.site)`). Register it in DependencyContainer.swift:81 next to HLS and DASH.
    - It does not use MediaThrottle; the rate limit is applied with `--limit-rate` = global limit ÷ active jobs.
+     - Implemented in `DownloadManager+SiteLimits.swift`: the lower of the item's own limit and its share of the global limit, or of a schedule's bandwidth override.
+     - A running site job restarts with its partial files kept when its limit changes, for example when another site job starts and the shares get smaller.
+     - `maxConcurrentSiteJobs` (default 2) is enforced by `QueueSelector`.
    - The online check uses the existing scheduler pause.
    - Output is written to `outputURL` (.partial) by moving the NXF file. Then `complete()` (Execution.swift:301-341) does finalize, conflict handling and quarantining of the *output media*, which is correct.
 4. **SitePageClassifier** (NexusCore, pure).

@@ -83,8 +83,9 @@ final class DependencyContainer: Sendable {
         let siteRunOptions: @Sendable () async -> SiteRunOptions = {
             let s = await siteSettingsService.current
             let proxy = SiteRunOptions.proxy(from: s.downloads.proxy)
-            return SiteRunOptions(proxyURL: proxy.url,
-                                  limitRateBytesPerSecond: s.downloads.globalSpeedLimit > 0 ? s.downloads.globalSpeedLimit : nil,
+            // No global limit here: the download engine hands each site video its --limit-rate
+            // (its own limit, or its share of the global or scheduled one; DownloadManager+SiteLimits).
+            return SiteRunOptions(proxyURL: proxy.url, limitRateBytesPerSecond: nil,
                                   preferCompatibleMP4: s.siteVideo.preferCompatibleMP4, proxyRefusal: proxy.refusal)
         }
         let siteHandler = SiteMediaDownloadHandler(

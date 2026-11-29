@@ -32,6 +32,9 @@ public struct MediaCandidate: Codable, Sendable, Hashable, Identifiable {
     public var cookieHeader: String?
     /// Site pages only: the browser's exact User-Agent (sent together with the cookies). Runtime only.
     public var userAgent: String?
+    /// Site pages opened from the New Download form: the folder, category, queue, priority,
+    /// speed limit and "Start now" chosen there. Runtime only.
+    public var siteOptions: SiteDownloadOptions?
 
     private enum CodingKeys: String, CodingKey {
         case url, kind, mimeType, pageURL, pageTitle, sizeBytes, detectedAt
@@ -39,9 +42,10 @@ public struct MediaCandidate: Codable, Sendable, Hashable, Identifiable {
 
     public init(url: URL, kind: MediaKind, mimeType: String? = nil, pageURL: URL? = nil,
                 pageTitle: String? = nil, sizeBytes: Int64? = nil, detectedAt: Date = Date(),
-                cookieHeader: String? = nil, userAgent: String? = nil) {
+                cookieHeader: String? = nil, userAgent: String? = nil, siteOptions: SiteDownloadOptions? = nil) {
         self.cookieHeader = cookieHeader
         self.userAgent = userAgent
+        self.siteOptions = siteOptions
         self.url = url
         self.kind = kind
         self.mimeType = mimeType

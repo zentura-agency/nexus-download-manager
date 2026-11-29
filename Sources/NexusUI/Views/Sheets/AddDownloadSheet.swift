@@ -21,7 +21,14 @@ struct AddDownloadSheet: View {
                 urlSection
                 probeSection
                 Section {
-                    TextField("File name", text: $vm.fileName, prompt: Text("Automatic"))
+                    if vm.sitePage != nil {
+                        // The quality picker names the file after the video ("<title> [1080p].mp4").
+                        LabeledContent("File name") {
+                            Text("Named after the video").foregroundStyle(Palette.dialogSecondaryText)
+                        }
+                    } else {
+                        TextField("File name", text: $vm.fileName, prompt: Text("Automatic"))
+                    }
                     HStack {
                         LabeledContent("Save to") {
                             Text(vm.destinationEdited ? vm.destination : automaticDestination)
@@ -32,17 +39,21 @@ struct AddDownloadSheet: View {
                         Button("Choose…") { Task { await vm.chooseDestination() } }
                     }
                     Picker("Category", selection: $vm.categoryID) {
-                        Text("Automatic (\(vm.automaticCategory?.name ?? "Others"))").tag(Int64?.none)
+                        Text(vm.sitePage != nil ? "Automatic (Videos or Music)" : "Automatic (\(vm.automaticCategory?.name ?? "Others"))")
+                            .tag(Int64?.none)
                         ForEach(model.categories) { Text($0.name).tag(Int64?.some($0.id)) }
                     }
                     Picker("Queue", selection: $vm.queueID) {
                         Text("Default (\(model.queueName(nil)))").tag(Int64?.none)
                         ForEach(model.queues.filter { !$0.isDefault }) { Text($0.name).tag(Int64?.some($0.id)) }
                     }
-                    Stepper(value: $vm.connections, in: 1...32) {
-                        LabeledContent("Connections", value: "\(vm.connections)")
+                    if vm.sitePage == nil {
+                        // Site videos: the site engine decides how it connects.
+                        Stepper(value: $vm.connections, in: 1...32) {
+                            LabeledContent("Connections", value: "\(vm.connections)")
+                        }
+                        .accessibilityValue("\(vm.connections) connections")
                     }
-                    .accessibilityValue("\(vm.connections) connections")
                     Toggle("Start now", isOn: $vm.startNow)
                 }
                 Section {
@@ -51,15 +62,19 @@ struct AddDownloadSheet: View {
                             ForEach(DownloadPriority.allCases, id: \.self) { Text($0.displayName).tag($0) }
                         }
                         TextField("Speed limit", text: $vm.speedLimitText, prompt: Text("Unlimited (e.g. 500 KB)"))
-                        TextField("Expected SHA-256", text: $vm.expectedSHA256, prompt: Text("Optional"))
-                            .font(Typography.mono)
-                        TextField("Username", text: $vm.username, prompt: Text("Optional"))
-                            .textContentType(.username)
-                        SecureField("Password", text: $vm.password, prompt: Text("Optional"))
-                            .textContentType(.password)
-                        Text("Credentials are stored in the Keychain only.")
-                            .font(Typography.caption)
-                            .foregroundStyle(Palette.dialogSecondaryText)
+                        if vm.sitePage == nil {
+                            // A site video is saved as the site engine delivers it: no checksum or
+                            // site credentials apply.
+                            TextField("Expected SHA-256", text: $vm.expectedSHA256, prompt: Text("Optional"))
+                                .font(Typography.mono)
+                            TextField("Username", text: $vm.username, prompt: Text("Optional"))
+                                .textContentType(.username)
+                            SecureField("Password", text: $vm.password, prompt: Text("Optional"))
+                                .textContentType(.password)
+                            Text("Credentials are stored in the Keychain only.")
+                                .font(Typography.caption)
+                                .foregroundStyle(Palette.dialogSecondaryText)
+                        }
                     }
                 }
             }
@@ -100,6 +115,7 @@ struct AddDownloadSheet: View {
         Task {
             guard await vm.submit(allowDuplicate: allowDuplicate) else { return }
             let site = vm.pendingSitePage
+            let options = vm.pendingSiteOptions
             let inPrompt = promptClose != nil
             let model = self.model
             dismiss()
@@ -107,11 +123,11 @@ struct AddDownloadSheet: View {
             // No browser session here: cookies captured for this form belong to the original
             // download (possibly another site or a private window), never to the typed video page.
             if inPrompt {
-                model.openSitePage(site.canonicalURL, asPrompt: true)
+                model.openSitePage(site.canonicalURL, asPrompt: true, options: options)
             } else {
                 // Let this sheet finish closing before the quality picker opens in its place.
                 try? await Task.sleep(nanoseconds: 350_000_000)
-                model.openSitePage(site.canonicalURL)
+                model.openSitePage(site.canonicalURL, options: options)
             }
         }
     }
@@ -156,8 +172,9 @@ struct AddDownloadSheet: View {
                 } label: {
                     Label("Probe", systemImage: "antenna.radiowaves.left.and.right")
                 }
-                .disabled(vm.parsedURL == nil || vm.isProbing)
-                .help("Ask the server for the size, file name and resume support")
+                .disabled(vm.parsedURL == nil || vm.isProbing || vm.sitePage != nil)
+                .help(vm.sitePage != nil ? "Video pages are read by the site engine: Download shows the qualities and sizes"
+                                         : "Ask the server for the size, file name and resume support")
                 if vm.isProbing { ProgressView().controlSize(.small) }
                 Spacer()
                 probeSummary

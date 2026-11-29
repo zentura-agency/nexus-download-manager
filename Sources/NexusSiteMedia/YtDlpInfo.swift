@@ -64,10 +64,13 @@ struct YtDlpFormat: Decodable, Sendable, Hashable {
     /// `has_drm` is true, or the string "maybe".
     var hasDRM: Bool
     var url: String?
+    /// yt-dlp's audio language rank: 10 original, 5 default, -1 other (dubbed), -10 descriptive.
+    var languagePreference: Int?
 
     enum CodingKeys: String, CodingKey {
         case formatID = "format_id", ext, proto = "protocol", vcodec, acodec, width, height, fps, tbr, abr, vbr
         case filesize, filesizeApprox = "filesize_approx", formatNote = "format_note", hasDRM = "has_drm", url
+        case languagePreference = "language_preference"
     }
 
     init(from decoder: any Decoder) throws {
@@ -97,6 +100,7 @@ struct YtDlpFormat: Decodable, Sendable, Hashable {
             hasDRM = false
         }
         url = c.flexibleString(.url)
+        languagePreference = c.flexibleDouble(.languagePreference).map { Int(clamping: Int64($0)) }
     }
 }
 

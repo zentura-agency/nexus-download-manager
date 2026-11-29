@@ -39,11 +39,15 @@ public enum QueueSelector {
         return over
     }
 
+    /// `siteLimit`: at most this many site videos (`.site`, run by the site engine) at once
+    /// (Settings `siteVideo.maxConcurrentSiteJobs`; gentler on the sites' guest limits). Other
+    /// downloads still use the free slots.
     public static func itemsToStart(
         items: [DownloadItem],
         activeIDs: Set<UUID>,
         queues: [DownloadQueueInfo],
-        globalLimit: Int
+        globalLimit: Int,
+        siteLimit: Int = .max
     ) -> [UUID] {
         let defaultQueue = queues.first(where: \.isDefault)
         let queueByID = Dictionary(uniqueKeysWithValues: queues.map { ($0.id, $0) })
@@ -52,8 +56,10 @@ public enum QueueSelector {
             return defaultQueue
         }
         var activePerQueue: [Int64: Int] = [:]
+        var activeSite = 0
         for item in items where activeIDs.contains(item.id) {
             if let q = queue(of: item) { activePerQueue[q.id, default: 0] += 1 }
+            if item.kind == .site { activeSite += 1 }
         }
         var free = max(0, globalLimit - activeIDs.count)
         guard free > 0 else { return [] }
@@ -67,6 +73,7 @@ public enum QueueSelector {
             }
         var result: [UUID] = []
         for item in candidates where free > 0 {
+            if item.kind == .site, activeSite >= max(1, siteLimit) { continue }
             let q = queue(of: item)
             if let q {
                 guard q.isRunning else { continue }
@@ -74,6 +81,7 @@ public enum QueueSelector {
                 guard used < max(1, q.maxConcurrent) else { continue }
                 activePerQueue[q.id] = used + 1
             }
+            if item.kind == .site { activeSite += 1 }
             result.append(item.id)
             free -= 1
         }

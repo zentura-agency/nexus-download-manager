@@ -87,6 +87,10 @@ extension DownloadManager {
         let previous = settings
         settings = next
         await globalLimiter.setLimit(globalOverride ?? next.downloads.globalSpeedLimit)
+        if globalOverride == nil, previous.downloads.globalSpeedLimit != next.downloads.globalSpeedLimit {
+            // Site videos are limited when yt-dlp starts: running ones restart with their new share.
+            await reapplySiteLimits(onlyStricter: false)
+        }
         await budget.setCapacity(next.resources.maxTotalHTTPConnections)
         let networkChanged = previous.downloads.proxy != next.downloads.proxy
             || previous.downloads.connectionTimeoutSeconds != next.downloads.connectionTimeoutSeconds

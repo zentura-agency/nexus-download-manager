@@ -17,6 +17,8 @@ final class MediaSheetViewModel {
         /// Site page: GitHub (where yt-dlp and Deno come from) is rate-limiting this network; the
         /// verified install is retried automatically. Nothing is installed without full verification.
         case waitingForGitHub(String)
+        /// Site page: the install stopped with an error (not a rate limit); "Try Again" retries it.
+        case installFailed(String)
         /// Site page: qualities read by the site engine.
         case site(SiteMediaInfo)
     }
@@ -134,6 +136,15 @@ final class MediaSheetViewModel {
         if let t = MediaTitle.clean(candidate.pageTitle, pageURL: candidate.pageURL) { return t }
         if let name = FilenameSanitizer.fileName(from: candidate.url) { return (name as NSString).deletingPathExtension }
         return "Media"
+    }
+
+    /// The sheet's heading: for a site page, the video's own title once the page has been read,
+    /// and "<Site> video" before that (never a URL fragment such as "watch" or the video id).
+    var heading: String {
+        guard candidate.kind == .sitePage else { return title }
+        if let info = siteInfo, let t = MediaTitle.clean(info.title, pageURL: info.pageURL) { return t }
+        if let t = MediaTitle.clean(candidate.pageTitle, pageURL: candidate.pageURL) { return t }
+        return site.map { "\($0.displayName) video" } ?? "Video"
     }
 
     /// Engine request for `variant` (mediaVariantJSON = JSON-encoded variant).
