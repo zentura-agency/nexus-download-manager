@@ -1,6 +1,12 @@
 import SwiftUI
 
 /// Empty-state placeholder for lists and screens, with an optional call to action.
+///
+/// Built from plain stacks, not `ContentUnavailableView`: a ContentUnavailableView that appears in a
+/// sheet after the sheet's first render (the media sheet going from "Reading the video page…" to an
+/// error) closes an AttributeGraph cycle between the sheet's root layout, which reads the content's
+/// toolbar preference, and the view's own size-fitting layout. The next accessibility request on
+/// that sheet then never finishes and the main thread stays at 100 %.
 struct EmptyStateView: View {
     var title: String
     var systemImage: String
@@ -18,16 +24,28 @@ struct EmptyStateView: View {
     }
 
     var body: some View {
-        ContentUnavailableView {
-            Label(title, systemImage: systemImage)
-        } description: {
+        VStack(spacing: Spacing.s) {
+            Image(systemName: systemImage)
+                .font(.largeTitle)
+                .imageScale(.large)
+                .foregroundStyle(.secondary)
+                .padding(.bottom, Spacing.xs)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(Typography.screenTitle)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
             Text(message)
-        } actions: {
+                .font(Typography.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
                     .buttonStyle(.borderedProminent)
+                    .padding(.top, Spacing.s)
             }
         }
+        .padding(Spacing.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
