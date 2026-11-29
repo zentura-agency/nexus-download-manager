@@ -137,3 +137,4 @@ This is an intermittent toolchain problem, not a code error. Re-running usually 
 - `scripts/lib/swift-retry.sh` defines `swift_retry`. It runs a command up to **4 times**, but only retries when the output contains exactly that message. Any other failure is returned at once with its output and exit code.
 - `scripts/build-release.sh` uses it for `swift build --build-tests`, then runs `swift test --skip-build` without retries, so real test failures are never hidden.
 - Locally, either re-run the build or, as [DEVELOPMENT.md](DEVELOPMENT.md) describes for incremental builds, delete `.build/arm64-apple-macosx/debug/<Target>Tests.build` and rebuild.
+
