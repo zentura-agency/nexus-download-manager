@@ -22,9 +22,12 @@
     el.hidden = false;
   }
 
-  function reasonText(reason) {
+  function reasonText(reason, what) {
     switch (reason) {
-      case 'app-unavailable': return 'Nexus is not running. The browser will handle downloads.';
+      // A site video has no browser download to fall back to.
+      case 'app-unavailable': return what === 'site' ? 'Nexus is not running. Open Nexus, then try again.'
+        : 'Nexus is not running. The browser will handle downloads.';
+      case 'host-missing': return 'Nexus isn\u2019t set up for this browser yet. In Nexus, open Tools \u2192 Browser Integration and set up this browser.';
       case 'disabled': return 'Integration is turned off for this browser in Nexus.';
       case 'excluded': return 'This download is excluded by your Nexus filters.';
       case 'invalid': return 'This link cannot be downloaded by Nexus.';
@@ -63,7 +66,7 @@
       el.textContent = 'Connected' + (status.appVersion ? ' · v' + status.appVersion : '');
       el.className = 'status ok';
     } else {
-      el.textContent = 'Nexus not running';
+      el.textContent = status && status.hostMissing ? 'Not set up for this browser' : 'Nexus not running';
       el.className = 'status bad';
     }
     const toggle = $('capture-toggle');
@@ -134,7 +137,7 @@
       siteButton.onclick = async () => {
         siteButton.disabled = true;
         const result = await command('nexus:sendSiteVideo', { tabId: currentTab.id, url: site.url });
-        showMessage(result.ok ? 'Opened in Nexus \u2013 choose video or audio there.' : reasonText(result.reason), result.ok);
+        showMessage(result.ok ? 'Opened in Nexus \u2013 choose video or audio there.' : reasonText(result.reason, 'site'), result.ok);
         siteButton.disabled = false;
       };
     }

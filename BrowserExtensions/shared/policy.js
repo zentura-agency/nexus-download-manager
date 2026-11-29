@@ -388,17 +388,14 @@
    * Dailymotion, Facebook, Instagram and X. Their players stream through MediaSource, so network
    * sniffing finds nothing usable; what Nexus needs is the video's own page (permalink).
    */
+  // Which supported site a page belongs to (any subdomain): for the "open the video itself" hint.
+  // Whether a page is one video is decided by siteVideoMatch below.
   const SITE_VIDEO_SITES = Object.freeze([
-    { name: 'YouTube', domains: ['youtube.com', 'youtu.be', 'youtube-nocookie.com'], shortHost: 'youtu.be',
-      paths: [/^\/watch\/?$/, /^\/shorts\/[\w-]+/, /^\/live\/[\w-]+/, /^\/embed\/[\w-]+/] },
-    { name: 'Dailymotion', domains: ['dailymotion.com', 'dai.ly'], shortHost: 'dai.ly',
-      paths: [/^\/video\/[a-z0-9]+/i, /^\/embed\/video\/[a-z0-9]+/i, /^\/player(?:\/[\w-]+)?\.html$/] },
-    { name: 'Facebook', domains: ['facebook.com', 'fb.watch'], shortHost: 'fb.watch',
-      paths: [/^\/reel\/\d+/, /\/videos\/(?:[\w.-]+\/)?\d+/, /^\/watch\/?$/, /^\/share\/[vr]\/[\w-]+/] },
-    { name: 'Instagram', domains: ['instagram.com'],
-      paths: [/^\/(?:[\w.]+\/)?(?:reel|reels|p|tv)\/[\w-]+/] },
-    { name: 'X', domains: ['x.com', 'twitter.com'],
-      paths: [/^\/\w+\/status\/\d+/, /^\/i\/status\/\d+/, /^\/i\/spaces\/\w+/] },
+    { name: 'YouTube', domains: ['youtube.com', 'youtu.be', 'youtube-nocookie.com'] },
+    { name: 'Dailymotion', domains: ['dailymotion.com', 'dai.ly'] },
+    { name: 'Facebook', domains: ['facebook.com', 'fb.watch'] },
+    { name: 'Instagram', domains: ['instagram.com'] },
+    { name: 'X', domains: ['x.com', 'twitter.com'] },
   ]);
 
   function siteVideoSite(url) {
@@ -407,33 +404,160 @@
     return SITE_VIDEO_SITES.find((s) => hostMatches(host, s.domains)) || null;
   }
 
+  /*
+   * The app's SitePageClassifier (Sources/NexusCore/Utilities/SitePageClassifier.swift), rule for
+   * rule: exact hosts, known video paths with well-formed IDs, and the same canonical address. A
+   * page the app would refuse never gets a "Download this video" button (it would end up as a
+   * download of the site's HTML). BrowserExtensions/tests/site-video-urls.json is checked by both
+   * the extension's and the app's tests, so the two can't drift apart.
+   */
+  const SITE_VIDEO_HOSTS = Object.freeze({
+    'youtube.com': 'YouTube', 'www.youtube.com': 'YouTube', 'm.youtube.com': 'YouTube', 'music.youtube.com': 'YouTube',
+    'youtu.be': 'YouTube', 'youtube-nocookie.com': 'YouTube', 'www.youtube-nocookie.com': 'YouTube',
+    'dailymotion.com': 'Dailymotion', 'www.dailymotion.com': 'Dailymotion', 'dai.ly': 'Dailymotion', 'geo.dailymotion.com': 'Dailymotion',
+    'facebook.com': 'Facebook', 'www.facebook.com': 'Facebook', 'm.facebook.com': 'Facebook', 'web.facebook.com': 'Facebook',
+    'fb.watch': 'Facebook',
+    'instagram.com': 'Instagram', 'www.instagram.com': 'Instagram',
+    'x.com': 'X', 'www.x.com': 'X', 'mobile.x.com': 'X', 'twitter.com': 'X', 'www.twitter.com': 'X', 'mobile.twitter.com': 'X',
+  });
+  const SITE_URL_MAX = 4096;
+  const isYouTubeID = (s) => /^[A-Za-z0-9_-]{11}$/.test(s);
+  const isDailymotionID = (s) => /^[A-Za-z0-9]{5,12}$/.test(s);
+  const isNumericID = (s) => /^[0-9]{5,25}$/.test(s);
+  const isToken = (s, min, max) => s.length >= min && s.length <= max && /^[A-Za-z0-9_-]+$/.test(s);
+  // Instagram user names and Facebook page names may contain dots ("nasa.gov", "john.smith").
+  const isName = (s, min, max) => s.length >= min && s.length <= max && /^[A-Za-z0-9_.-]+$/.test(s) && !/^\.+$/.test(s);
+  const isXUser = (s) => /^[A-Za-z0-9_]{1,15}$/.test(s);
+
+  /** `{ name, id, url }` for the page of one video on a supported site (canonical https URL), else null. */
+  function siteVideoMatch(value) {
+    if (typeof value !== 'string') return null;
+    const raw = value.trim();
+    if (!raw || raw.length > SITE_URL_MAX || /[\u0000- \u007f]/.test(raw)) return null;
+    const u = parseURL(raw);
+    if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password) return null;
+    if (u.port && u.port !== '80' && u.port !== '443') return null;
+    const host = u.hostname.toLowerCase().replace(/\.$/, '');
+    const name = SITE_VIDEO_HOSTS[host];
+    if (!name) return null;
+    const seg = u.pathname.split('/').filter(Boolean);
+    const q = (key) => u.searchParams.get(key);
+    const make = (url, id) => ({ name, id, url });
+    if (name === 'YouTube') {
+      if (host === 'youtu.be') return seg.length === 1 && isYouTubeID(seg[0]) ? make('https://www.youtube.com/watch?v=' + seg[0], seg[0]) : null;
+      if (host.endsWith('youtube-nocookie.com')) {
+        return seg.length === 2 && seg[0] === 'embed' && isYouTubeID(seg[1]) ? make('https://www.youtube.com/watch?v=' + seg[1], seg[1]) : null;
+      }
+      const base = host === 'music.youtube.com' ? 'https://music.youtube.com' : 'https://www.youtube.com';
+      if (seg.length === 1 && seg[0] === 'watch') { const v = q('v'); return v && isYouTubeID(v) ? make(base + '/watch?v=' + v, v) : null; }
+      if (seg.length !== 2 || !isYouTubeID(seg[1])) return null;
+      if (seg[0] === 'shorts') return make('https://www.youtube.com/shorts/' + seg[1], seg[1]);
+      if (['live', 'embed', 'v'].includes(seg[0])) return make(base + '/watch?v=' + seg[1], seg[1]);
+      return null;
+    }
+    if (name === 'Dailymotion') {
+      const canonical = (rawID) => {
+        const id = String(rawID).split('_')[0]; // old addresses append "_title-slug"
+        return isDailymotionID(id) ? make('https://www.dailymotion.com/video/' + id, id) : null;
+      };
+      if (host === 'dai.ly') return seg.length === 1 ? canonical(seg[0]) : null;
+      if (host === 'geo.dailymotion.com') return (seg[0] === 'player.html' || seg[0] === 'player') && q('video') ? canonical(q('video')) : null;
+      if (seg.length === 2 && seg[0] === 'video') return canonical(seg[1]);
+      if (seg.length === 3 && seg[0] === 'embed' && seg[1] === 'video') return canonical(seg[2]);
+      return null;
+    }
+    if (name === 'Facebook') {
+      const watch = (id) => (id && isNumericID(id) ? make('https://www.facebook.com/watch/?v=' + id, id) : null);
+      if (host === 'fb.watch') return seg.length === 1 && isToken(seg[0], 4, 32) ? make('https://fb.watch/' + seg[0] + '/', seg[0]) : null;
+      switch (seg[0]) {
+        case undefined: return null;
+        case 'watch': case 'video.php': return seg.length === 1 ? watch(q('v')) : null;
+        case 'reel': return seg.length === 2 && isNumericID(seg[1]) ? make('https://www.facebook.com/reel/' + seg[1], seg[1]) : null;
+        case 'share':
+          return seg.length === 3 && (seg[1] === 'v' || seg[1] === 'r') && isToken(seg[2], 6, 32)
+            ? make('https://www.facebook.com/share/' + seg[1] + '/' + seg[2] + '/', seg[2]) : null;
+        case 'videos': return seg.length === 2 ? watch(seg[1]) : null;
+        default:
+          // /<page>/videos/<id> and /<page>/videos/<slug>/<id>
+          return seg.length >= 3 && seg.length <= 4 && seg[1] === 'videos' && isName(seg[0], 1, 80) ? watch(seg[seg.length - 1]) : null;
+      }
+    }
+    if (name === 'Instagram') {
+      const kinds = ['p', 'reel', 'reels', 'tv'];
+      const post = (kind, code) => (isToken(code, 5, 64)
+        ? make('https://www.instagram.com/' + (kind === 'reels' ? 'reel' : kind) + '/' + code + '/', code) : null);
+      if (seg.length === 2 && kinds.includes(seg[0])) return post(seg[0], seg[1]);
+      if (seg.length === 3 && seg[0] === 'stories') {
+        return isName(seg[1], 1, 30) && isNumericID(seg[2]) ? make('https://www.instagram.com/stories/' + seg[1] + '/' + seg[2] + '/', seg[2]) : null;
+      }
+      if (seg.length === 3 && kinds.includes(seg[1]) && isName(seg[0], 1, 30)) return post(seg[1], seg[2]); // /<user>/reel/<code>
+      return null;
+    }
+    // X: /<user>/status/<id>, /i/status/<id>, /i/web/status/<id> (optionally /video/<n> or /photo/<n>), /i/spaces/<id>
+    const status = (user, id, rest) => {
+      if (!isNumericID(id)) return null;
+      let suffix = '';
+      if (rest.length) {
+        if (rest.length !== 2 || (rest[0] !== 'video' && rest[0] !== 'photo') || !/^[0-9]{1,2}$/.test(rest[1])) return null;
+        if (rest[0] === 'video' && Number(rest[1]) >= 1) suffix = '/video/' + Number(rest[1]);
+      }
+      return make('https://x.com/' + user + '/status/' + id + suffix, id);
+    };
+    if (seg.length < 3) return null;
+    if (seg[0] === 'i') {
+      if (seg[1] === 'status') return status('i', seg[2], seg.slice(3));
+      if (seg[1] === 'web') return seg.length >= 4 && seg[2] === 'status' ? status('i', seg[3], seg.slice(4)) : null;
+      if (seg[1] === 'spaces') {
+        return seg.length === 3 && isToken(seg[2], 10, 20) && /^[A-Za-z0-9]+$/.test(seg[2]) ? make('https://x.com/i/spaces/' + seg[2], seg[2]) : null;
+      }
+      return null;
+    }
+    return seg[1] === 'status' && isXUser(seg[0]) ? status(seg[0], seg[2], seg.slice(3)) : null;
+  }
+
   /** True when `url` is the page of one video or post on a supported video site. */
   function isSiteVideoPage(url) {
-    const u = parseURL(url);
-    if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) return false;
-    const site = siteVideoSite(u.href);
-    if (!site) return false;
-    if (site.shortHost && hostMatches(u.hostname, [site.shortHost])) return u.pathname.length > 1;
-    if (site.name === 'YouTube' && /^\/watch\/?$/.test(u.pathname)) return !!u.searchParams.get('v');
-    if (site.name === 'Facebook' && /^\/watch\/?$/.test(u.pathname)) return !!u.searchParams.get('v');
-    if (site.name === 'Dailymotion' && /\.html$/.test(u.pathname)) return !!u.searchParams.get('video');
-    return site.paths.some((re) => re.test(u.pathname));
+    return siteVideoMatch(url) !== null;
   }
 
   /**
-   * The video the user is looking at on a supported site, as `{ name, url }`, or null.
+   * The video the user is looking at on a supported site, as `{ name, url }` (canonical), or null.
    * `nearbyLinks` are links around the player: feed posts (X, Instagram, Facebook) carry their own
-   * permalink there, while the page URL is the feed. The URL is returned without its #fragment.
+   * permalink there, while the page URL is the feed. A link to the page's own post gives the
+   * page's address (which may carry X's "/video/<n>"). `options.preferPage`: the player is the
+   * page's main player, so on YouTube and Dailymotion (one video per page) the page itself is the
+   * video, whatever end-screen or "next" links sit near the player.
    */
-  function siteVideoTarget(pageURL, nearbyLinks) {
+  function siteVideoTarget(pageURL, nearbyLinks, options) {
     const site = siteVideoSite(pageURL);
     if (!site) return null;
-    const clean = (value) => { const u = parseURL(value); if (!u) return null; u.hash = ''; return u.href; };
-    for (const href of Array.isArray(nearbyLinks) ? nearbyLinks.slice(0, 200) : []) {
-      if (siteVideoSite(href) === site && isSiteVideoPage(href)) return { name: site.name, url: clean(href) };
+    const page = siteVideoMatch(pageURL);
+    if (page && options && options.preferPage && (page.name === 'YouTube' || page.name === 'Dailymotion')) {
+      return { name: page.name, url: page.url };
     }
-    if (isSiteVideoPage(pageURL)) return { name: site.name, url: clean(pageURL) };
-    return null;
+    for (const href of Array.isArray(nearbyLinks) ? nearbyLinks.slice(0, 200) : []) {
+      const m = siteVideoMatch(href);
+      if (!m || m.name !== site.name) continue;
+      if (page && m.id === page.id) return { name: page.name, url: page.url };
+      return { name: m.name, url: m.url };
+    }
+    return page ? { name: page.name, url: page.url } : null;
+  }
+
+  /**
+   * True when two addresses show the same video page (same site video id), or for other pages the
+   * same host and path. Used to tell a stale Open Graph tag (left from the first page load of a
+   * site that changes videos in place) from the current page's.
+   */
+  function sameSitePage(a, b) {
+    const ma = siteVideoMatch(a);
+    const mb = siteVideoMatch(b);
+    if (ma || mb) return !!(ma && mb && ma.name === mb.name && ma.id === mb.id);
+    const ua = parseURL(a);
+    const ub = parseURL(b);
+    if (!ua || !ub) return true;
+    const key = (u) => u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '');
+    return key(ua) === key(ub);
   }
 
   /** A hint for supported sites when no single video is in view (home page, search…), else ''. */
@@ -636,6 +760,17 @@
     return '';
   }
 
+  /**
+   * True when `sendNativeMessage` failed because the browser can't start Nexus's helper at all:
+   * its registration (host manifest) is missing for this browser or doesn't allow this extension.
+   * Chromium: "Specified native messaging host not found." / "Access to the specified native
+   * messaging host is forbidden."; Firefox: "No such native application com.nexusdm.native_host".
+   */
+  function isNativeHostMissingError(error) {
+    const text = String((error && (error.message || error)) || '');
+    return /native messaging host not found|no such native application|native messaging host is forbidden/i.test(text);
+  }
+
   /** True for MediaSource players (blob:/mediasource: sources): the browser only receives pieces. */
   function isStreamPlayer(src) {
     return typeof src === 'string' && /^(blob|mediasource):/i.test(src);
@@ -680,8 +815,11 @@
     formatBytes,
     MIN_NETWORK_MEDIA_BYTES,
     isMediaNoise,
+    isNativeHostMissingError,
     isSiteVideoPage,
+    siteVideoMatch,
     siteVideoTarget,
+    sameSitePage,
     siteVideoHint,
     queryAllDeep,
     mediaFileName,

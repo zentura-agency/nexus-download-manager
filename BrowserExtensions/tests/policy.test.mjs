@@ -193,8 +193,8 @@ test('B8: tiny network-only media (UI sounds) is noise; page media elements neve
 
 test('Site videos: video permalinks on YouTube, Dailymotion, Facebook, Instagram and X are recognised', () => {
   const pages = [
-    'https://www.youtube.com/watch?v=jNQXAC9IVRw', 'https://m.youtube.com/watch?v=x', 'https://youtu.be/jNQXAC9IVRw',
-    'https://www.youtube.com/shorts/abc_DEF-1', 'https://www.youtube-nocookie.com/embed/jNQXAC9IVRw',
+    'https://www.youtube.com/watch?v=jNQXAC9IVRw', 'https://m.youtube.com/watch?v=jNQXAC9IVRw', 'https://youtu.be/jNQXAC9IVRw',
+    'https://www.youtube.com/shorts/abc_DEF-123', 'https://www.youtube-nocookie.com/embed/jNQXAC9IVRw',
     'https://www.dailymotion.com/video/x5kesuj', 'https://dai.ly/x5kesuj', 'https://geo.dailymotion.com/player.html?video=x89eyek',
     'https://www.facebook.com/cnn/videos/10155529876156509/', 'https://www.facebook.com/reel/1234567890',
     'https://www.facebook.com/watch/?v=274175099429670', 'https://fb.watch/abcDEF/',
@@ -207,7 +207,7 @@ test('Site videos: video permalinks on YouTube, Dailymotion, Facebook, Instagram
     assert.ok(target && target.url.startsWith('https://'), url);
     assert.equal(Policy.siteVideoHint(url), '', url);
   }
-  for (const url of ['https://www.youtube.com/', 'https://www.youtube.com/watch', 'https://www.youtube.com/results?search_query=x',
+  for (const url of ['https://www.youtube.com/', 'https://www.youtube.com/watch', 'https://www.youtube.com/watch?v=x', 'https://www.youtube.com/results?search_query=x',
     'https://www.facebook.com/', 'https://www.facebook.com/watch/', 'https://www.instagram.com/', 'https://x.com/home', 'https://www.dailymotion.com/']) {
     assert.equal(Policy.isSiteVideoPage(url), false, url);
     assert.equal(Policy.siteVideoTarget(url, []), null, url);
@@ -228,6 +228,52 @@ test('Site videos: in a feed the post\'s own permalink near the player wins; lin
   assert.deepEqual(Policy.siteVideoTarget('https://www.instagram.com/', ['https://www.instagram.com/reel/Chunk8-jurw/']),
     { name: 'Instagram', url: 'https://www.instagram.com/reel/Chunk8-jurw/' });
   assert.equal(Policy.siteVideoTarget('https://archive.org/', ['https://x.com/a/status/1']), null, 'only on supported sites');
+});
+
+test('Site videos: the extension and the app classify the same addresses the same way (shared table)', () => {
+  const table = JSON.parse(readFileSync(new URL('./site-video-urls.json', import.meta.url), 'utf8'));
+  assert.ok(table.cases.length >= 50);
+  for (const c of table.cases) {
+    const m = Policy.siteVideoMatch(c.url);
+    if (c.site === null) {
+      assert.equal(m, null, c.url);
+      assert.equal(Policy.isSiteVideoPage(c.url), false, c.url);
+    } else {
+      assert.ok(m, c.url);
+      assert.equal(m.name, c.site, c.url);
+      assert.equal(m.url, c.canonical, c.url);
+    }
+  }
+});
+
+test("Site videos: the page's own post keeps its address; a reel's audio link and end screens are not sent", () => {
+  // Instagram reel page: the "Original audio" link near the player is not a video.
+  assert.deepEqual(Policy.siteVideoTarget('https://www.instagram.com/reel/Chunk8-jurw/',
+    ['https://www.instagram.com/someuser/', 'https://www.instagram.com/reels/audio/290315579897542/', 'https://www.instagram.com/reel/Chunk8-jurw/']),
+  { name: 'Instagram', url: 'https://www.instagram.com/reel/Chunk8-jurw/' });
+  // X: the post's bare timestamp link must not drop "/video/2" from the page address.
+  assert.deepEqual(Policy.siteVideoTarget('https://x.com/user/status/1600649710662213632/video/2',
+    ['https://x.com/user', 'https://x.com/user/status/1600649710662213632']),
+  { name: 'X', url: 'https://x.com/user/status/1600649710662213632/video/2' });
+  // X thread: a reply's own video keeps the reply's address.
+  assert.deepEqual(Policy.siteVideoTarget('https://x.com/user/status/1600649710662213632', ['https://x.com/other/status/1700000000000000000']),
+    { name: 'X', url: 'https://x.com/other/status/1700000000000000000' });
+  // YouTube main player: the page is the video, whatever end-screen links sit in the player.
+  assert.deepEqual(Policy.siteVideoTarget('https://www.youtube.com/watch?v=jNQXAC9IVRw', ['https://www.youtube.com/watch?v=dQw4w9WgXcQ'],
+    { preferPage: true }), { name: 'YouTube', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw' });
+  // …but a preview in the sidebar (not the main player) is that video.
+  assert.deepEqual(Policy.siteVideoTarget('https://www.youtube.com/watch?v=jNQXAC9IVRw', ['https://www.youtube.com/watch?v=dQw4w9WgXcQ']),
+    { name: 'YouTube', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+  // X sub-pages the app refuses get no button.
+  assert.equal(Policy.siteVideoTarget('https://x.com/user/status/1600649710662213632/likes', []), null);
+});
+
+test('Site videos: a stale Open Graph tag (from the first video of an in-page session) is told apart', () => {
+  assert.equal(Policy.sameSitePage('https://www.youtube.com/watch?v=jNQXAC9IVRw', 'https://www.youtube.com/watch?v=jNQXAC9IVRw&t=4'), true);
+  assert.equal(Policy.sameSitePage('https://www.youtube.com/watch?v=jNQXAC9IVRw', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'), false);
+  assert.equal(Policy.sameSitePage('https://www.instagram.com/reel/Chunk8-jurw/', 'https://www.instagram.com/reels/Chunk8-jurw/'), true);
+  assert.equal(Policy.sameSitePage('https://example.com/a/', 'https://www.example.com/a'), true);
+  assert.equal(Policy.sameSitePage('https://example.com/a', 'https://example.com/b'), false);
 });
 
 test('B10: one file reached through a stable link and its mirrors is listed once', () => {
@@ -452,4 +498,12 @@ test('L2: popup light palette meets WCAG AA for ok/bad text', () => {
     const hex = new RegExp(name + ':\\s*#([0-9a-f]{6})', 'i').exec(light)[1];
     assert.ok(ratio(hex, 'eef1f5') >= 4.5, name + ' ' + ratio(hex, 'eef1f5').toFixed(2));
   }
+});
+
+test('Native host errors: a missing or forbidden helper is told apart from other failures', () => {
+  assert.equal(Policy.isNativeHostMissingError(new Error('Specified native messaging host not found.')), true);
+  assert.equal(Policy.isNativeHostMissingError(new Error('Access to the specified native messaging host is forbidden.')), true);
+  assert.equal(Policy.isNativeHostMissingError(new Error('No such native application com.nexusdm.native_host')), true);
+  assert.equal(Policy.isNativeHostMissingError(new Error('Native host has exited.')), false);
+  assert.equal(Policy.isNativeHostMissingError(null), false);
 });
