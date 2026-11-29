@@ -267,14 +267,15 @@ public enum SiteFormatPlanner {
         var rows: [SiteFormatRow] = []
         if heights.isEmpty {
             // No resolution information at all (some progressive Facebook/X formats): one "best" row.
-            let options = videos.flatMap { options(for: $0, audios: audios, ctx) }
-            if let row = makeVideoRow(options, height: nil, ctx) { rows.append(row) }
+            // (Locals aren't named "options": Swift 6.3 resolves the call below to such a local.)
+            let candidates = videos.flatMap { options(for: $0, audios: audios, ctx) }
+            if let row = makeVideoRow(candidates, height: nil, ctx) { rows.append(row) }
             return rows
         }
         for height in heights {
             let atHeight = videos.filter { $0.displayHeight == height }
-            let options = atHeight.flatMap { options(for: $0, audios: audios, ctx) }
-            if let row = makeVideoRow(options, height: height, ctx) { rows.append(row) }
+            let candidates = atHeight.flatMap { options(for: $0, audios: audios, ctx) }
+            if let row = makeVideoRow(candidates, height: height, ctx) { rows.append(row) }
         }
         // Complete files (video and audio) whose resolution the site doesn't report, next to formats
         // that do (Facebook's "sd"/"hd" progressive MP4s, seen live): one row each, best first. They
