@@ -288,6 +288,24 @@
   }
 
   /**
+   * The rectangle the button should sit on. Some players hide the real <video> outside a clipping
+   * frame (YouTube moves a paused one to top:-611px inside #movie_player). Use the part the frame
+   * shows; when most of the media is clipped away, use the frame itself. Tiny frames are ignored.
+   */
+  function overlayAnchorRect(media, frame) {
+    if (!media || !frame || frame.width < 120 || frame.height < 68) return media;
+    const left = Math.max(media.left, frame.left);
+    const right = Math.min(media.right, frame.right);
+    const top = Math.max(media.top, frame.top);
+    const bottom = Math.min(media.bottom, frame.bottom);
+    const w = Math.max(0, right - left);
+    const h = Math.max(0, bottom - top);
+    const area = media.width * media.height;
+    if (area > 0 && w * h >= 0.5 * area) return { left, top, right, bottom, width: w, height: h };
+    return { left: frame.left, top: frame.top, right: frame.right, bottom: frame.bottom, width: frame.width, height: frame.height };
+  }
+
+  /**
    * Final button position after the user dragged it: the default anchor plus the drag offset,
    * kept fully on screen (B19).
    */
@@ -940,6 +958,7 @@
     originPattern,
     overlayEligible,
     overlayButtonPosition,
+    overlayAnchorRect,
     clampOverlayPosition,
     primaryMediaIndex,
     overlayItems,
