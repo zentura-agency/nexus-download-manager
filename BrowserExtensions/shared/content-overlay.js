@@ -259,6 +259,22 @@
     return el instanceof HTMLAudioElement ? 'audio' : 'video';
   }
 
+  /** The nearest clipping ancestor's rectangle (within a few levels), or null. */
+  function clipFrameRect(el) {
+    let node = el.parentElement;
+    for (let i = 0; node && i < 6; i += 1, node = node.parentElement) {
+      const s = getComputedStyle(node);
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      return node.getBoundingClientRect();
+    }
+    return null;
+  }
+
+  function mediaRect(el) {
+    const r = el.getBoundingClientRect();
+    return el instanceof Element ? Pol.overlayAnchorRect(r, clipFrameRect(el)) : r;
+  }
+
   let deepCache = { at: 0, els: [] };
   function mediaElements() {
     const list = [];
@@ -266,7 +282,7 @@
     if (Date.now() - deepCache.at > 1000) deepCache = { at: Date.now(), els: Pol.queryAllDeep(document, 'video, audio', 100) };
     for (const el of deepCache.els) {
       if (!el.isConnected) continue;
-      const r = el.getBoundingClientRect();
+      const r = mediaRect(el);
       if (Pol.overlayEligible(r, window.innerWidth, window.innerHeight, kindOf(el))) list.push({ el, rect: r });
     }
     return list;
@@ -288,7 +304,7 @@
     if (!target || !button) return;
     let r = null;
     if (!docked) {
-      r = target.getBoundingClientRect();
+      r = mediaRect(target);
       if (!Pol.overlayEligible(r, window.innerWidth, window.innerHeight, targetKind)) { hide(); return; }
     }
     // Small players (and small windows) get the icon-only button: the label would cover most of
@@ -329,6 +345,7 @@
     button.setAttribute('aria-label', audio ? 'Download this audio with Nexus' : 'Download this video with Nexus');
     chip.style.display = 'inline-flex';
     place();
+    watchLayout();
     clearTimeout(hideTimer);
     // The main player keeps its button; another player's button fades after a pause and the
     // button goes back to the main player. A docked audio button stays while it plays.
@@ -339,6 +356,21 @@
         if (primary && primary.isConnected) show(primary); else hide();
       }, HIDE_DELAY_MS);
     }
+  }
+
+  // Players resize and move after load without a scroll or window resize (YouTube sizes its
+  // player late): while the button shows, re-place it whenever its anchor moves.
+  let layoutTimer = null;
+  let lastAnchor = '';
+  function watchLayout() {
+    if (layoutTimer) return;
+    layoutTimer = setInterval(() => {
+      if (!target || !chip || chip.style.display === 'none') { clearInterval(layoutTimer); layoutTimer = null; lastAnchor = ''; return; }
+      if (docked || drag) return;
+      const r = mediaRect(target);
+      const key = [r.left, r.top, r.width, r.height].map(Math.round).join(',');
+      if (key !== lastAnchor) { lastAnchor = key; place(); }
+    }, 400);
   }
 
   function hide() {
@@ -398,7 +430,7 @@
   function findPrimary() {
     if (dismissed || !enabled) return;
     const list = Pol.queryAllDeep(document, 'video, audio', 100);
-    const rects = list.map((el) => el.getBoundingClientRect());
+    const rects = list.map((el) => mediaRect(el));
     const kinds = list.map((el) => kindOf(el));
     const i = Pol.primaryMediaIndex(rects, kinds, window.innerWidth, window.innerHeight);
     const found = i >= 0 ? list[i] : null;

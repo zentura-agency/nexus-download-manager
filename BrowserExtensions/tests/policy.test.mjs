@@ -147,6 +147,22 @@ overlayTest('overlay button stays inside the video and on screen', () => {
   overlayAssert.equal(pos.top, 8);
 });
 
+overlayTest('overlay anchors on what the player frame shows, not a hidden <video>', () => {
+  const R = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const frame = R(16, 68, 815, 611);
+  // YouTube parks a paused <video> at top:-611px inside #movie_player: anchor on the frame.
+  overlayAssert.deepEqual(OverlayPolicy.overlayAnchorRect(R(16, -543, 815, 611), frame), frame);
+  overlayAssert.equal(OverlayPolicy.overlayButtonPosition(OverlayPolicy.overlayAnchorRect(R(16, -543, 815, 611), frame), 1200, 'video', 200).top, 78);
+  // A video fully inside its frame keeps its own rectangle.
+  const inside = R(100, 100, 400, 300);
+  overlayAssert.deepEqual(OverlayPolicy.overlayAnchorRect(inside, R(0, 0, 1000, 800)), inside);
+  // Mostly visible: the visible part (top edge cut by the frame).
+  overlayAssert.deepEqual(OverlayPolicy.overlayAnchorRect(R(0, 0, 400, 300), R(0, 100, 400, 400)), R(0, 100, 400, 200));
+  // No frame, or a tiny one (an icon-sized wrapper): the media itself.
+  overlayAssert.deepEqual(OverlayPolicy.overlayAnchorRect(inside, null), inside);
+  overlayAssert.deepEqual(OverlayPolicy.overlayAnchorRect(inside, R(0, 0, 100, 50)), inside);
+});
+
 overlayTest('overlay items: streams first, direct source added once, non-http dropped', () => {
   const items = OverlayPolicy.overlayItems([
     { url: 'https://cdn.example/clip.mp4', size: 1000 },
