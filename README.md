@@ -297,7 +297,7 @@ Your downloaded files are never removed.
 
 ## Build from source
 
-You need the Xcode Command Line Tools (Swift 6.4 or later) and Homebrew.
+You need Xcode 26 or its Command Line Tools (Swift 6.3 or later) and Homebrew. CI builds with Xcode 26.6 (Swift 6.3); releases are built with Swift 6.4.
 
 ```bash
 git clone https://github.com/zentura-agency/nexus-download-manager.git
