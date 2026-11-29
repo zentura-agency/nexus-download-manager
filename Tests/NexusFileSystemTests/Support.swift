@@ -29,7 +29,7 @@ struct TempDir {
 func randomBytes(_ count: Int, seed: UInt64 = 42) -> Data {
     var state = seed | 1
     var out = Data(count: count)
-    out.withUnsafeMutableBytes { raw in
+    out.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in   // typed: Swift 6.3 finds two overloads
         for i in 0..<count {
             state ^= state >> 12
             state ^= state << 25
