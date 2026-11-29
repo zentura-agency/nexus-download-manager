@@ -92,16 +92,6 @@ extension MediaSheetViewModel {
         }
     }
 
-    /// The address a playlist item is saved under. Videos that share their page's address get
-    /// "#item-N", so each stays a download of its own (duplicates are found by address); the
-    /// engine drops the fragment and uses the position instead.
-    nonisolated static func playlistItemAddress(_ entry: SitePlaylistEntry) -> URL {
-        guard let position = entry.pagePosition,
-              var parts = URLComponents(url: entry.url, resolvingAgainstBaseURL: false) else { return entry.url }
-        parts.fragment = "item-\(position)"
-        return parts.url ?? entry.url
-    }
-
     /// "<NN> - <title>.<ext>", numbered by playlist position (2 or 3 digits).
     nonisolated static func playlistFileName(entry: SitePlaylistEntry, count: Int, ext: String) -> String {
         let width = max(2, String(max(count, entry.index)).count)
@@ -137,11 +127,13 @@ extension MediaSheetViewModel {
         let categoryID = options.categoryID ?? (playlistMode == .audio ? CategoryClassifier.musicID : CategoryClassifier.videosID)
         let folder = playlistFolder(title: info.title, categoryID: categoryID)
         return entries.compactMap { entry in
+            // Made from the entry's page (for a video without one: the page it is on, at its
+            // position), saved under the entry's own address (SitePlaylistEntry.itemAddress).
             let variant = Self.playlistVariant(entryURL: entry.url, mode: playlistMode, maxHeight: playlistQuality.maxHeight,
                                                audioFormat: playlistAudioFormat, preferMP4: prefs.preferCompatibleMP4,
                                                pagePosition: entry.pagePosition)
             guard let json = try? JSONEncoder().encode(variant), let text = String(data: json, encoding: .utf8) else { return nil }
-            return NewDownloadRequest(url: Self.playlistItemAddress(entry), kind: .site, source: .media,
+            return NewDownloadRequest(url: entry.itemAddress, kind: .site, source: .media,
                                       fileName: Self.playlistFileName(entry: entry, count: info.entries.count, ext: variant.outputExtension),
                                       destinationDirectory: folder, categoryID: categoryID,
                                       queueID: options.queueID, priority: options.priority,

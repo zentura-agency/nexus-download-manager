@@ -83,12 +83,15 @@ struct PlaylistBatchAndSafetyUITests {
         #expect(variant.formatSelector == "bv+ba/b/bv")
     }
 
-    @Test("Videos that share their page's address download by position, each as its own download")
+    @Test("Videos without a page of their own download from the page by position, each saved under an address of its own")
     func itemsByPosition() async throws {
         let pageURL = URL(string: "https://www.w3schools.com/html/html5_video.asp")!
+        let file = URL(string: "https://www.w3schools.com/html/mov_horse.mp4")!
+        // As the site engine lists them: the first two players show the same file, the third a file of its own.
         let list = SitePlaylistInfo(site: .web, pageURL: pageURL, title: "HTML Video", entries: [
             SitePlaylistEntry(index: 1, url: pageURL, title: "HTML Video (1)", pagePosition: 1),
             SitePlaylistEntry(index: 2, url: pageURL, title: "HTML Video (2)", pagePosition: 2),
+            SitePlaylistEntry(index: 3, url: pageURL, title: "Horse", pagePosition: 3, directURL: file),
         ])
         var page = SiteMediaInfo(site: .web, pageURL: pageURL, title: "HTML Video")
         page.playlist = list
@@ -97,17 +100,18 @@ struct PlaylistBatchAndSafetyUITests {
         defer { model.stop() }
         let vm = MediaSheetViewModel(model: model, candidate: MediaCandidate(url: pageURL, kind: .sitePage, pageURL: pageURL))
         await vm.load()
-        #expect(vm.selectedPlaylistEntries.count == 2)
+        #expect(vm.selectedPlaylistEntries.count == 3)
         #expect(await vm.downloadPlaylist())
         let requests = await env.downloads.addedRequests
-        #expect(requests.map(\.url.absoluteString).sorted() == [pageURL.absoluteString + "#item-1", pageURL.absoluteString + "#item-2"],
-                "two addresses, so the second isn't taken for a duplicate of the first")
+        #expect(requests.map(\.url.absoluteString).sorted()
+                    == [pageURL.absoluteString + "#item-1", pageURL.absoluteString + "#item-2", file.absoluteString].sorted(),
+                "three addresses, so none is taken for a duplicate of another")
         let variants = try requests.map { try JSONDecoder().decode(MediaVariant.self, from: Data(try #require($0.mediaVariantJSON).utf8)) }
-        #expect(Set(variants.compactMap(\.playlistIndex)) == [1, 2])
-        #expect(variants.allSatisfy { $0.pageURL == pageURL }, "the engine gets the page itself")
+        #expect(Set(variants.compactMap(\.playlistIndex)) == [1, 2, 3])
+        #expect(variants.allSatisfy { $0.pageURL == pageURL }, "the engine gets the page itself, also for the video whose file link is known")
         // A video with an address of its own is saved under it, unchanged.
         let own = SitePlaylistEntry(index: 3, url: URL(string: "https://www.w3schools.com/html/movie.mp4")!, title: "Bear")
-        #expect(MediaSheetViewModel.playlistItemAddress(own) == own.url)
+        #expect(own.itemAddress == own.url)
     }
 
     @Test("Audio from a playlist: MP3 or M4A, numbered names, Music")

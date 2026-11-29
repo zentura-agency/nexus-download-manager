@@ -49,13 +49,16 @@ public enum SiteFormatPlanner {
         var extraItems = 0
         if root.type == "playlist" || root.entries != nil {
             let entries = root.entries ?? []
-            guard let index = entries.firstIndex(where: { !$0.formats.isEmpty || $0.topLevelFormat != nil }) else {
+            // The offset in the full list is yt-dlp's position (--playlist-items): empty places count.
+            guard let index = entries.firstIndex(where: { $0.map { !$0.formats.isEmpty || $0.topLevelFormat != nil } ?? false }),
+                  let item = entries[index] else {
                 throw NexusError.siteMedia(.noFormats, StderrClassifier.message(for: .noFormats, site: site))
             }
-            info = entries[index]
+            info = item
             if info.title == nil { info.title = root.title }
             playlistIndex = index + 1
-            extraItems = max(entries.count, root.playlistCount ?? 0) - 1
+            // An empty place is not another item that could be offered.
+            extraItems = max(entries.count(where: { $0 != nil }), root.playlistCount ?? 0) - 1
         }
         let title = cleanTitle(info.title ?? root.title)
         var result = SiteMediaInfo(

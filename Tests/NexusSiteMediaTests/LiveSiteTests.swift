@@ -371,10 +371,12 @@ struct LiveSiteTests {
         var jobs: [(item: DownloadItem, out: URL, choice: String)] = []
         if let list = info.playlist, !list.entries.isEmpty {
             for e in list.entries {
-                Live.log("web-entry", e.index, e.url.absoluteString, e.title.prefix(60), "position=\(e.pagePosition.map(String.init) ?? "-")")
+                Live.log("web-entry", e.index, e.url.absoluteString, e.title.prefix(60), "position=\(e.pagePosition.map(String.init) ?? "-")",
+                         "saved-as=\(e.itemAddress.absoluteString)")
             }
-            // The first two, the way the chooser saves them: the item's own address (or the page plus
-            // its position), so the second is a different video, not a copy of the first.
+            // The first two, the way the chooser saves them: made from the entry's page (for a video
+            // without one, the page plus its position), saved under the entry's own address, so the
+            // second is a different download, not a copy of the first.
             for entry in list.entries.prefix(2) {
                 var variant = MediaVariant(id: "playlist-video", kind: .sitePage, url: entry.url, height: 1080, outputExtension: "mp4",
                                            label: "Up to 1080p", pageURL: entry.url, formatSelector: "bv+ba/b/bv",
@@ -382,7 +384,7 @@ struct LiveSiteTests {
                                            remuxVideo: "mp4", formatSort: "res:1080,vcodec:h264,acodec:aac,ext:mp4:m4a")
                 variant.playlistIndex = entry.pagePosition
                 let out = Live.paths.root.appendingPathComponent("Downloads/web-entry-\(entry.index).mp4")
-                let item = DownloadItem(kind: .site, source: .media, url: entry.url, fileName: out.lastPathComponent,
+                let item = DownloadItem(kind: .site, source: .media, url: entry.itemAddress, fileName: out.lastPathComponent,
                                         destinationDirectory: out.deletingLastPathComponent().path,
                                         mediaVariantJSON: String(decoding: try JSONEncoder().encode(variant), as: UTF8.self))
                 jobs.append((item, out, "entry \(entry.index), \(variant.label)"))
@@ -405,6 +407,7 @@ struct LiveSiteTests {
             results.append(result)
         }
         #expect(results.count == jobs.count, "every chosen video downloads (none is taken for a duplicate)")
+        #expect(Set(jobs.map(\.item.url)).count == jobs.count, "each chosen video is saved under an address of its own")
     }
 
     @Test("9. Clean up the throwaway folder")

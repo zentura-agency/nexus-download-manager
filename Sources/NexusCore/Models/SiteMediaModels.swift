@@ -52,23 +52,44 @@ public struct SitePlaylistMatch: Sendable, Hashable {
 
 /// One video of a playlist, as listed by the site engine (not resolved yet).
 public struct SitePlaylistEntry: Sendable, Hashable, Identifiable {
-    /// 1-based position in the playlist.
+    /// 1-based position in the playlist, counted the way the site engine counts (a place it lists
+    /// as empty counts too).
     public var index: Int
-    /// The video's own page (what each download is made from).
+    /// The page the download is made from: the video's own page, or for a video without one, the
+    /// page it is on (see `pagePosition`).
     public var url: URL
     public var title: String
     public var durationSeconds: Double?
-    /// Set when the entry has no address of its own (several videos on one page that all carry the
+    /// Set when the entry has no page of its own (several videos on one page that all carry the
     /// page's address): its position on the page, which the engine downloads with --playlist-items.
     public var pagePosition: Int?
+    /// For a video downloaded by its position: the plain link to its file that the listing showed,
+    /// when no other video of the page has the same one. It only names the download
+    /// (`itemAddress`); the video itself is fetched from the page when the download starts, so the
+    /// quality choice applies and a link that has expired by then doesn't matter.
+    public var directURL: URL?
     public var id: String { "\(index)|\(url.absoluteString)" }
 
-    public init(index: Int, url: URL, title: String, durationSeconds: Double? = nil, pagePosition: Int? = nil) {
+    public init(index: Int, url: URL, title: String, durationSeconds: Double? = nil, pagePosition: Int? = nil,
+                directURL: URL? = nil) {
         self.index = index
         self.url = url
         self.title = title
         self.durationSeconds = durationSeconds
         self.pagePosition = pagePosition
+        self.directURL = directURL
+    }
+
+    /// The address the download is saved under, by which a second copy is found: the video's own
+    /// page; for a video downloaded by its position, its file's link (`directURL`), else the page
+    /// with "#item-N" (the engine drops the fragment and uses the position). So each video of a
+    /// page is a download of its own, and adding the same one again is still caught.
+    public var itemAddress: URL {
+        guard let position = pagePosition else { return url }
+        if let directURL { return directURL }
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        parts.fragment = "item-\(position)"
+        return parts.url ?? url
     }
 }
 
@@ -196,8 +217,9 @@ public struct SiteMediaInfo: Sendable, Hashable {
     /// Short info lines for the picker (e.g. "Some qualities may be missing (YouTube restriction).").
     public var notices: [String]
     public var engineVersion: String?
-    /// The page holds several videos (a playlist, an album, a page with many players): they are
-    /// listed here and the picker offers to choose among them.
+    /// The page holds several videos (a playlist, an album, a page with many players), or one the
+    /// engine can only fetch by its position on the page: they are listed here and the picker
+    /// offers to choose among them.
     public var playlist: SitePlaylistInfo?
 
     public init(site: SiteKind, pageURL: URL, title: String, extractorKey: String? = nil, durationSeconds: Double? = nil,
