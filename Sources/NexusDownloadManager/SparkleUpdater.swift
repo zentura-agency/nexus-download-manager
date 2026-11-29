@@ -9,15 +9,17 @@ import Sparkle
 /// `NEXUS_SPARKLE_PUBLIC_KEY`, see scripts/release.config). Automatic checks follow *Check for
 /// updates automatically* in Settings → Privacy (on by default): Sparkle reads the appcast of the
 /// newest GitHub release about once a day, shows the release notes and installs the update after
-/// verifying its Ed25519 signature.
+/// verifying its Ed25519 signature. `UpdateCheckDriver` keeps **Check Now** working with them off.
 @MainActor
 final class SparkleUpdater: UpdateChecking, @unchecked Sendable {
     // @unchecked: the controller is only touched on the main actor (all methods hop there).
     private let controller: SPUStandardUpdaterController
+    private let driver: UpdateCheckDriver
     nonisolated let isAvailable = true
 
     init() {
         controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
+        driver = UpdateCheckDriver(control: SparkleControl(controller: controller))
     }
 
     static func makeIfConfigured(bundle: Bundle = .main) -> SparkleUpdater? {
@@ -29,15 +31,28 @@ final class SparkleUpdater: UpdateChecking, @unchecked Sendable {
     }
 
     nonisolated func checkForUpdates() async {
-        await MainActor.run {
-            controller.updater.checkForUpdates()
-        }
+        await MainActor.run { driver.checkNow() }
     }
 
     nonisolated func setAutomaticChecks(_ enabled: Bool) async {
-        await MainActor.run {
-            controller.updater.automaticallyChecksForUpdates = enabled
-            if enabled { controller.startUpdater() }
-        }
+        await MainActor.run { driver.setAutomaticChecks(enabled) }
     }
+}
+
+/// Sparkle's controller seen through `UpdaterControlling`.
+@MainActor
+private final class SparkleControl: UpdaterControlling {
+    private let controller: SPUStandardUpdaterController
+
+    init(controller: SPUStandardUpdaterController) {
+        self.controller = controller
+    }
+
+    var automaticallyChecksForUpdates: Bool {
+        get { controller.updater.automaticallyChecksForUpdates }
+        set { controller.updater.automaticallyChecksForUpdates = newValue }
+    }
+
+    func startUpdater() { controller.startUpdater() }
+    func checkForUpdates() { controller.updater.checkForUpdates() }
 }
