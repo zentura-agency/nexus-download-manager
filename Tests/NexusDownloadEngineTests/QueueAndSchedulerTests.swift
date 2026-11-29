@@ -205,12 +205,23 @@ struct QueueProcessingTests {
         try await m.start()
         var ids: [UUID] = []
         for i in 0..<4 {
-            server.register(path: "/e\(i).bin", data: DeterministicData.bytes(count: 8 << 20, seed: UInt64(350 + i)),
+            // 64 MiB: large enough that no download finishes while the share is measured.
+            server.register(path: "/e\(i).bin", data: DeterministicData.bytes(count: 64 << 20, seed: UInt64(350 + i)),
                             options: .init(bytesPerSecond: 256 << 10))
             ids.append(try await m.add(NewDownloadRequest(url: server.url(for: "/e\(i).bin"), maxConnections: 8)).id)
             if i == 0 { try await waitUntil("first takes the pool", timeout: 5) { await m.budgetInUse() == 8 } }
         }
-        try await Task.sleep(nanoseconds: 2_000_000_000)   // let connections rebalance
+        // The pool rebalances one connection at a time (a download above its fair share gives one
+        // back), so wait until every download holds its share (8 slots / 4 = 2), however long that
+        // takes on this machine; a pool that is never shared still fails here. Then let it settle.
+        let all = ids
+        try await waitUntil("every download holds its share of the pool", timeout: 60) {
+            for id in all {
+                guard let s = await m.snapshot(id), (1...2).contains(s.activeConnections) else { return false }
+            }
+            return true
+        }
+        try await Task.sleep(nanoseconds: 1_000_000_000)
         var start: [Int64] = []
         for id in ids { start.append(await m.download(id)?.downloadedBytes ?? 0) }
         try await Task.sleep(nanoseconds: 3_000_000_000)
