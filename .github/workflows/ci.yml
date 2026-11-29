@@ -56,8 +56,10 @@ jobs:
       - name: Build
         run: swift build
       - name: Tests
-        # Two timing-sensitive tests run alone in the next step: on a 3-core runner the rest of the
-        # suite (running in parallel) starves them of CPU. Their expectations are unchanged.
+        # Two timing-sensitive tests run alone in the next steps, one at a time: on a 3-core runner
+        # anything running in parallel starves them of CPU. Their expectations are unchanged.
         run: swift test --skip 'HTTPStreamingTests|evenShare'
-      - name: Timing-sensitive tests (run alone)
-        run: swift test --filter 'HTTPStreamingTests|evenShare'
+      - name: Streaming backpressure (run alone)
+        run: swift test --filter HTTPStreamingTests
+      - name: Connection pool fairness (run alone)
+        run: swift test --filter evenShare
