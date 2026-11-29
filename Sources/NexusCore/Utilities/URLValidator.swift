@@ -67,38 +67,93 @@ public enum URLValidator {
         case otherLinkType(String)
         /// A port number outside 1–65535.
         case badPort
-        /// A host name and port typed without "https://" ("localhost:8080/…", "nas:5000/…"), which
-        /// reads as an unknown kind of link. (Dotted names such as "example.com:8080/…" get https:// added.)
+        /// A host name and port, or a user name and password, typed without "https://"
+        /// ("localhost:8080/…", "nas:5000/…", "admin:secret@nas/…"), which reads as an unknown kind of
+        /// link. (Dotted names such as "example.com:8080/…" get https:// added.)
         case missingScheme
+        /// Two or more addresses on separate lines, which Batch Download adds together.
+        case severalAddresses
         /// Invisible characters (zero-width spaces, line breaks…) copied along with the address.
         case hiddenCharacters
-        /// Anything else: a word, a name with spaces, a missing "//", no or a malformed host name.
+        /// Anything else: a word, a name with spaces, a missing "//", a label pasted with the address
+        /// ("Link: https://…"), no or a malformed host name.
         case notAnAddress
     }
 
+    /// Kinds of link that are never a host name typed without "https://", even with digits or an "@"
+    /// after the colon ("tel:5551234", "sms:12345", "mailto:5551234@example.com", "sip:alice@example.com").
+    static let nonWebSchemes: Set<String> = [
+        "tel", "sms", "mailto", "geo", "facetime", "facetime-audio", "callto", "fax", "news", "sip", "sips", "xmpp", "javascript",
+    ]
+
     /// The ``AddressProblem`` behind an error thrown by ``validateDownloadURL(_:)``.
-    /// `input`: the text that was turned down, to tell "nas:5000/file" (a host and port) from a link type.
+    /// `input`: the text that was turned down, to tell "nas:5000/file" (a host and port) from a link type,
+    /// and several addresses on separate lines from invisible characters.
     public static func addressProblem(for error: any Error, input: String = "") -> AddressProblem {
         switch error as? NexusError {
         case .invalidURL(Reason.empty)?: return .empty
         case .invalidURL(Reason.tooLong)?: return .tooLong
         case .invalidURL(Reason.invalidPort)?: return .badPort
-        case .invalidURL(Reason.controlCharacters)?: return .hiddenCharacters
+        case .invalidURL(Reason.controlCharacters)?: return hasSeveralAddresses(input) ? .severalAddresses : .hiddenCharacters
         case .unsupportedScheme("magnet")?: return .magnetLink
-        // "localhost:8080/x" or "nas:5000/x": a host name and port, read as the kind of link.
-        case .unsupportedScheme(let scheme)? where scheme == "localhost" || startsWithPort(input, after: scheme):
+        // "https:example.com" or "http:5000" (no "//"), "://example.com" and ":8080/x" name no other kind of link.
+        case .unsupportedScheme(let scheme)? where scheme.isEmpty || downloadSchemes.contains(scheme):
+            return .notAnAddress
+        // "Link: https://…", "Size: 4 GB": a label, not a kind of link (none has a space right after its colon).
+        case .unsupportedScheme(let scheme)? where remainder(of: input, after: scheme)?.first?.isWhitespace == true:
+            return .notAnAddress
+        // "localhost:8080/x", "nas:5000/x", "admin:secret@nas/x": a host name with a port, or a user name
+        // and password, read as the kind of link.
+        case .unsupportedScheme(let scheme)? where !nonWebSchemes.contains(scheme)
+                && (scheme == "localhost" || startsWithPort(input, after: scheme) || startsWithUserInfo(input, after: scheme)):
             return .missingScheme
-        // "https:example.com" (no "//") and "://example.com" name no other kind of link.
-        case .unsupportedScheme(let scheme)? where !scheme.isEmpty && !downloadSchemes.contains(scheme):
+        case .unsupportedScheme(let scheme)?:
             return .otherLinkType(scheme)
         default: return .notAnAddress
         }
     }
 
-    private static func startsWithPort(_ input: String, after scheme: String) -> Bool {
+    /// What follows "<scheme>:" at the start of `input`, or nil when `input` doesn't start with it.
+    private static func remainder(of input: String, after scheme: String) -> Substring? {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard text.lowercased().hasPrefix(scheme + ":") else { return false }
-        return text.dropFirst(scheme.count + 1).first?.isASCII == true && text.dropFirst(scheme.count + 1).first?.isNumber == true
+        guard text.lowercased().hasPrefix(scheme + ":") else { return nil }
+        return text.dropFirst(scheme.count + 1)
+    }
+
+    /// "nas:5000", "nas:5000/…", "nas:5000?…": 1 to 5 digits after the colon, then "/", "?", "#" or the end.
+    private static func startsWithPort(_ input: String, after scheme: String) -> Bool {
+        guard let rest = remainder(of: input, after: scheme) else { return false }
+        let digits = rest.prefix { $0.isASCII && $0.isNumber }
+        guard (1...5).contains(digits.count) else { return false }
+        guard let next = rest.dropFirst(digits.count).first else { return true }
+        return next == "/" || next == "?" || next == "#"
+    }
+
+    /// "admin:secret@nas:5000/…": a password, "@" and a host name (and port) before the first "/", with no spaces.
+    private static func startsWithUserInfo(_ input: String, after scheme: String) -> Bool {
+        guard let rest = remainder(of: input, after: scheme) else { return false }
+        let authority = rest.prefix { $0 != "/" }
+        guard !authority.contains(where: \.isWhitespace), let at = authority.lastIndex(of: "@") else { return false }
+        let host = authority[authority.index(after: at)...].prefix { $0 != "?" && $0 != "#" }
+        return !host.isEmpty && host.allSatisfy { $0.isLetter || $0.isNumber || "-._:[]".contains($0) }
+    }
+
+    /// At least two lines of `input` are web addresses: several addresses pasted at once. Only the
+    /// first 50 lines that aren't blank are read, so a long paste stays quick to check.
+    private static func hasSeveralAddresses(_ input: String) -> Bool {
+        var addresses = 0
+        var read = 0
+        for line in input.split(whereSeparator: \.isNewline) {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty else { continue }
+            if (try? validateDownloadURL(text)) != nil {
+                addresses += 1
+                if addresses == 2 { return true }
+            }
+            read += 1
+            if read == 50 { break }
+        }
+        return false
     }
 
     /// Reasons of ``NexusError/invalidURL(_:)`` that ``addressProblem(for:)`` tells apart.

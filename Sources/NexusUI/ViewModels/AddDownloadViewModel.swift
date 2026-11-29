@@ -123,6 +123,8 @@ final class AddDownloadViewModel {
             return "The port in this address must be a number from 1 to 65535."
         case .missingScheme:
             return "Add https:// (or http://) at the start of the address."
+        case .severalAddresses:
+            return "That's more than one address. Use File → Batch Download (⌘B) to add several at once."
         case .hiddenCharacters:
             return "The address contains invisible characters. Type it again, or copy it once more."
         case .notAnAddress:
@@ -132,11 +134,13 @@ final class AddDownloadViewModel {
 
     /// Shown for a supported site's page that isn't one video (channel, profile, playlist, home).
     nonisolated static func notASingleVideoMessage(_ site: SiteKind) -> String {
-        // What Nexus can open on each site: YouTube lists playlists and channels, Dailymotion playlists.
+        // What Nexus can open on each site: YouTube lists playlists and channels, Dailymotion playlists;
+        // on Facebook only videos and reels open, not posts (SitePageClassifier.facebook).
         let open: String
         switch site {
         case .youtube: open = "Open the video, playlist or channel itself and copy its address."
         case .dailymotion: open = "Open the video or playlist itself and copy its address."
+        case .facebook: open = "Open the video or reel itself and copy its address."
         default: open = "Open the video or post itself and copy its address."
         }
         return "This \(site.displayName) address isn't a video or a playlist (for example a search, profile or home page). " + open
@@ -236,9 +240,11 @@ final class AddDownloadViewModel {
     }
 
     /// A page on any other site: "Find Videos on This Page" lets the site engine read it. Not a link
-    /// to a file (Setup.dmg, tool.zip, movie.mp4), which Download saves as it is.
+    /// to a known type of file (Setup.dmg, tool.zip, movie.mp4), which Download saves as it is. A page
+    /// whose name has a dot (article.v2) keeps the button, and so does a stream playlist (.m3u8, .mpd):
+    /// Download would save only its short text, while the site engine fetches the video.
     var webPage: SitePageMatch? {
-        guard let url = parsedURL, !PageLinkExtractor.isFileLink(url) else { return nil }
+        guard let url = parsedURL, !PageLinkExtractor.isKnownFileLink(url) else { return nil }
         return SitePageClassifier.webPage(url)
     }
 
