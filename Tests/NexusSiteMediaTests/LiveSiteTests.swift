@@ -365,14 +365,36 @@ struct LiveSiteTests {
         let info = try await Live.resolver.resolve(pageURL: match.canonicalURL, cookieHeader: nil, userAgent: nil)
         Live.log("web-resolve", raw, info.title.prefix(60), "video-rows=\(info.videoRows.count)", "audio-rows=\(info.audioRows.count)",
                  info.playlist.map { "playlist=\($0.entries.count)" } ?? "single")
-        let row = try #require(info.videoRows.filter(\.isAvailable).last, "a video was found on the page")
-        let out = Live.paths.root.appendingPathComponent("Downloads/web-video.\(row.variant.outputExtension)")
+        // A page with several videos opens the playlist chooser, like a playlist (MediaSheetViewModel.loadSite).
+        // The first one downloads with the variant the chooser builds for the default "Video, up to 1080p" in
+        // compatible MP4 (MediaSheetViewModel.playlistVariant). A page with one video offers its quality rows.
+        let item: DownloadItem
+        let choice: String
+        let out: URL
+        if let list = info.playlist, let entry = list.entries.first {
+            for e in list.entries {
+                Live.log("web-entry", e.index, e.url.absoluteString, e.title.prefix(60))
+            }
+            let variant = MediaVariant(id: "playlist-video", kind: .sitePage, url: entry.url, height: 1080, outputExtension: "mp4",
+                                       label: "Up to 1080p", pageURL: entry.url, formatSelector: "bv+ba/b/bv",
+                                       fallbackSelector: "bv+ba/b/bv", mux: .ffmpeg, audioOnly: false, mergeFormat: "mp4",
+                                       remuxVideo: "mp4", formatSort: "res:1080,vcodec:h264,acodec:aac,ext:mp4:m4a")
+            out = Live.paths.root.appendingPathComponent("Downloads/web-entry-\(entry.index).mp4")
+            item = DownloadItem(kind: .site, source: .media, url: entry.url, fileName: out.lastPathComponent,
+                                destinationDirectory: out.deletingLastPathComponent().path,
+                                mediaVariantJSON: String(decoding: try JSONEncoder().encode(variant), as: UTF8.self))
+            choice = "entry \(entry.index), \(variant.label)"
+        } else {
+            let row = try #require(info.videoRows.filter(\.isAvailable).last, "a video was found on the page")
+            out = Live.paths.root.appendingPathComponent("Downloads/web-video.\(row.variant.outputExtension)")
+            item = try Live.item(info, row, name: out.lastPathComponent)
+            choice = row.label
+        }
         try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
         let work = Live.paths.temporaryDirectory.appendingPathComponent("media-\(UUID().uuidString)", isDirectory: true)
-        try await Live.handler.download(item: try Live.item(info, row, name: out.lastPathComponent), headers: [], cookies: nil,
-                                        workingDirectory: work, outputURL: out) { _, _ in }
+        try await Live.handler.download(item: item, headers: [], cookies: nil, workingDirectory: work, outputURL: out) { _, _ in }
         let result = try await Live.probe(out)
-        Live.log("web-video", row.label, result.video ?? "NO VIDEO", result.audio ?? "no audio",
+        Live.log("web-video", choice, result.video ?? "NO VIDEO", result.audio ?? "no audio",
                  String(format: "%.2fs", result.duration), result.size, "B")
         #expect(result.video != nil)
         #expect(result.duration > 0)
