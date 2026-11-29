@@ -1,0 +1,22 @@
+{
+  "comment": "Playlist, channel and album addresses: what both the extension (policy.js sitePlaylistMatch) and the app (SitePageClassifier.playlist) make of them. Checked by BrowserExtensions/tests/policy.test.mjs and Tests/NexusCoreTests/PlaylistLinksAndSafetyTests.swift.",
+  "cases": [
+    { "url": "https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf", "canonical": "https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf" },
+    { "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw&list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf&index=3", "canonical": "https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf" },
+    { "url": "https://m.youtube.com/@NASA", "canonical": "https://www.youtube.com/@NASA/videos" },
+    { "url": "https://www.youtube.com/@NASA/shorts", "canonical": "https://www.youtube.com/@NASA/shorts" },
+    { "url": "https://www.youtube.com/@NASA/streams", "canonical": "https://www.youtube.com/@NASA/streams" },
+    { "url": "https://www.youtube.com/channel/UCLA_DiR1FfKNvjuUpBHmylQ", "canonical": "https://www.youtube.com/channel/UCLA_DiR1FfKNvjuUpBHmylQ/videos" },
+    { "url": "https://www.youtube.com/c/NASA/videos", "canonical": "https://www.youtube.com/c/NASA/videos" },
+    { "url": "https://www.dailymotion.com/playlist/x6hynp", "canonical": "https://www.dailymotion.com/playlist/x6hynp" },
+    { "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw&list=RDjNQXAC9IVRw", "canonical": null },
+    { "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw&list=ULjNQXAC9IVRw", "canonical": null },
+    { "url": "https://www.youtube.com/@NASA/community", "canonical": null },
+    { "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw", "canonical": null },
+    { "url": "https://youtu.be/jNQXAC9IVRw?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf", "canonical": null },
+    { "url": "https://www.youtube.com:8443/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf", "canonical": null },
+    { "url": "https://user:pw@www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf", "canonical": null },
+    { "url": "https://example.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf", "canonical": null },
+    { "url": "https://dai.ly/x6hynp", "canonical": null }
+  ]
+}

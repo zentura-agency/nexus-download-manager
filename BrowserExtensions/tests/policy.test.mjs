@@ -507,3 +507,50 @@ test('Native host errors: a missing or forbidden helper is told apart from other
   assert.equal(Policy.isNativeHostMissingError(new Error('Native host has exited.')), false);
   assert.equal(Policy.isNativeHostMissingError(null), false);
 });
+
+test('Overlay: one row per stream even when it is fetched again with fresh tokens; distinct rows are numbered', () => {
+  const a = 'https://dms.licdn.com/playlist/vid/v2/D4E05AQH/mp4-720p/0/1690000000000?e=1701300000&v=beta&t=AAA';
+  const b = 'https://dms.licdn.com/playlist/vid/v2/D4E05AQH/mp4-720p/0/1690000000000?e=1701300999&v=beta&t=BBB';
+  assert.equal(Policy.streamIdentity(a), Policy.streamIdentity(b), 'tokens and expiry are ignored');
+  assert.notEqual(Policy.streamIdentity('https://cdn.example.com/hls/master.m3u8?video=1'),
+    Policy.streamIdentity('https://cdn.example.com/hls/master.m3u8?video=2'), 'content ids are kept');
+  const items = Policy.overlayItems([
+    { url: a, kind: 'hls', size: null, source: 'network' },
+    { url: b, kind: 'hls', size: null, source: 'network' },
+  ], null, 'video');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].url, b, 'the newest (valid) token is kept');
+  assert.deepEqual(Policy.numberDuplicateTitles(['Video – choose quality', 'Video – choose quality', 'clip.mp4']),
+    ['Video 1 – choose quality', 'Video 2 – choose quality', 'clip.mp4']);
+  assert.deepEqual(Policy.numberDuplicateTitles(['a.mp4', 'a.mp4']), ['a.mp4 (1)', 'a.mp4 (2)']);
+});
+
+test('Overlay: the panel always opens fully inside the window, below the button or above it', () => {
+  const below = Policy.overlayPanelPosition({ top: 100, bottom: 134, left: 900, right: 1100 }, 1280, 800, 360, 440);
+  assert.deepEqual(below, { left: 740, top: 140, width: 360, maxHeight: 440 });
+  const above = Policy.overlayPanelPosition({ top: 700, bottom: 734, left: 900, right: 1100 }, 1280, 800, 360, 440);
+  assert.equal(above.top, 254);
+  const narrow = Policy.overlayPanelPosition({ top: 10, bottom: 44, left: 10, right: 200 }, 300, 400, 360, 440);
+  assert.equal(narrow.width, 284);
+  assert.equal(narrow.left, 8);
+  assert.ok(narrow.top >= 8 && narrow.top + narrow.maxHeight <= 392);
+});
+
+test('Site engine: any other site’s page qualifies, named sites and media files don’t', () => {
+  for (const url of ['https://www.ted.com/talks/some_talk', 'https://vimeo.com/76979871', 'http://news.example.org/story?id=7']) {
+    assert.equal(Policy.isWebVideoPage(url), true, url);
+  }
+  for (const url of ['https://www.youtube.com/watch?v=jNQXAC9IVRw', 'https://www.linkedin.com/feed/', 'https://cdn.example.com/a/video.mp4',
+    'https://cdn.example.com/master.m3u8', 'ftp://example.com/x', 'https://user:pw@example.com/', 'javascript:alert(1)', null]) {
+    assert.equal(Policy.isWebVideoPage(url), false, String(url));
+  }
+});
+
+test('Playlists: the extension and the app read the same addresses the same way (shared table)', () => {
+  const table = JSON.parse(readFileSync(new URL('./site-playlist-urls.json', import.meta.url), 'utf8'));
+  for (const c of table.cases) {
+    const m = Policy.sitePlaylistMatch(c.url);
+    assert.equal(m ? m.url : null, c.canonical, c.url);
+  }
+  assert.equal(Policy.siteVideoHint('https://www.youtube.com/@NASA'), '', 'a channel page offers its playlist, not the hint');
+});

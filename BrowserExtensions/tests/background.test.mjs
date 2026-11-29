@@ -179,3 +179,31 @@ test('A missing native host is reported as such, not as "Nexus is not running"; 
   assert.deepEqual([likes.ok, likes.reason], [false, 'invalid']);
   assert.equal(ok.sent.filter((m) => m.type === 'download').length, 0);
 });
+
+test('Site engine button: only the tab’s own page goes to Nexus, flagged for the site engine', async () => {
+  const NB = loadBackground();
+  const { api, sent, listeners } = commandAPI();
+  api.tabs.get = async (id) => ({ id, url: 'https://www.ted.com/talks/some_talk', title: 'A talk', incognito: false });
+  NB.createBackground({ api, browserKind: 'chrome', features: {}, pollConfig: false }).start();
+  const ok = await command(listeners, { cmd: 'nexus:sendSiteVideo', url: 'https://www.ted.com/talks/some_talk', generic: true, tabId: 3 });
+  assert.equal(ok.ok, true);
+  const msg = sent.find((m) => m.type === 'download');
+  assert.ok(msg && JSON.stringify(msg).includes('"siteEngine":true') && JSON.stringify(msg).includes('"explicit":true'));
+  sent.length = 0;
+  const other = await command(listeners, { cmd: 'nexus:sendSiteVideo', url: 'https://evil.example/elsewhere', generic: true, tabId: 3 });
+  assert.deepEqual([other.ok, other.reason], [false, 'invalid'], 'an address other than the tab’s page is refused');
+  assert.equal(sent.filter((m) => m.type === 'download').length, 0);
+});
+
+test('Download this playlist: the tab’s own playlist page only, explicit', async () => {
+  const NB = loadBackground();
+  const { api, sent, listeners } = commandAPI();
+  api.tabs.get = async (id) => ({ id, url: 'https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf', title: 'Talks', incognito: false });
+  NB.createBackground({ api, browserKind: 'chrome', features: {}, pollConfig: false }).start();
+  const ok = await command(listeners, { cmd: 'nexus:sendPlaylist', tabId: 4, url: 'https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf' });
+  assert.equal(ok.ok, true);
+  const msg = sent.find((m) => m.type === 'download');
+  assert.ok(msg && JSON.stringify(msg).includes('playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf') && JSON.stringify(msg).includes('"explicit":true'));
+  const other = await command(listeners, { cmd: 'nexus:sendPlaylist', tabId: 4, url: 'https://www.youtube.com/playlist?list=PLzzzzzzzzzzzzzzzzzz' });
+  assert.deepEqual([other.ok, other.reason], [false, 'invalid']);
+});
