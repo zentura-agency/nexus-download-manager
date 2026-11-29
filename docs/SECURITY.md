@@ -30,7 +30,10 @@ Out of scope: an attacker who already runs code as the same user (they can read 
 | BitTorrent DHT | **On by default.** The libtorrent session starts at launch and bootstraps from `dht.libtorrent.org`, `router.bittorrent.com`, `router.utorrent.com` and `dht.transmissionbt.com` even when no torrents exist. Turn DHT off in Settings → BitTorrent to prevent this. |
 | LSD (local multicast) | on by default, LAN only |
 | UPnP / NAT-PMP (router port mapping) | off by default |
-| Sparkle update checks | only when the build was configured with a feed URL and EdDSA key (`NEXUS_SPARKLE_FEED_URL`, `NEXUS_SPARKLE_PUBLIC_KEY`, https feed required) **and** the user turns on *Check for updates* (`privacy.checkForUpdates`, default off). Without both, no update traffic happens. |
+| Sparkle update checks | **On by default** in release builds (decision of 2026-11-29). About once a day Sparkle reads `https://github.com/zentura-agency/nexus-download-manager/releases/latest/download/appcast.xml` (`scripts/release.config`). An update is installed only after its Ed25519 signature verifies against the public key in the app. Turn checks off in Settings → Privacy (`privacy.checkForUpdates`); then no update traffic happens. Builds without a feed URL and key never check. |
+| Site video tools | when the user installs site video support: the GitHub API and release assets of yt-dlp and Deno, and ffmpeg.martin-riedl.de, each checksum-verified (see [SITE_VIDEO_DESIGN.md](SITE_VIDEO_DESIGN.md)) |
+| Site engine | the video, playlist or other page the user explicitly opens in the picker (yt-dlp reads it; never with a browser session for sites other than YouTube, Dailymotion, Facebook, Instagram, X and LinkedIn, and for those only when the user allows it) |
+| Folder pages | the page the user asks Batch Download to list file links from (its own ephemeral session: no cookies, no cache, at most 8 MiB) |
 
 ### Inbound listeners
 

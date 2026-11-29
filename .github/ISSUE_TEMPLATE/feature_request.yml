@@ -1,0 +1,19 @@
+name: Feature request
+description: An idea for Nexus
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: The task or problem, in your own words.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Nexus help?
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else (examples, screenshots, similar apps)

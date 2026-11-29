@@ -127,3 +127,41 @@ In order, the script:
 9. Checks that exactly one installed copy remains, with the expected build. It writes a report to `dist/install-reports/` (`latest.txt` points to the newest).
 
 To go back to an older build, extract its archive with `ditto -x -k <zip> <folder>` and install that app with `scripts/install-latest.sh --app <folder>/<name>.app`. If that build is older than the database's last migration, restore the matching `pre-install-*` database copy first, with Nexus quit.
+
+## Updates (Sparkle) and publishing a release on GitHub
+
+Installed copies check for updates **about once a day** (Settings → Privacy, on by default). Sparkle reads `https://github.com/zentura-agency/nexus-download-manager/releases/latest/download/appcast.xml`. That address always points at the `appcast.xml` of the **newest** GitHub release, so publishing a release is all it takes to notify every installed copy.
+
+**Public values.** `scripts/release.config` holds the public values: the repository, the feed URL and the Ed25519 **public** key. `scripts/build-app.sh` writes them into the app's `Info.plist` (`SUFeedURL`, `SUPublicEDKey`).
+
+**The private update key.** It signs every update and is **not** in the repository. It lives at `~/.nexus-release/sparkle_ed25519_private.key` (folder `0700`, file `0600`), or wherever `NEXUS_SPARKLE_PRIVATE_KEY_FILE` points.
+
+> **Back up the private key now**, for example in your password manager. Without it, no installed copy will accept another update, and users would have to download and install a new release by hand. Anyone who has the key can sign updates, so never commit it, paste it into an issue, or put it in a CI log.
+
+### Publishing a release
+
+1. Update `VERSION`, for example `1.0.1`. Move the *Unreleased* notes in `CHANGELOG.md` under the new version. Commit both.
+2. Build the release from a clean, committed tree:
+   ```bash
+   scripts/build-release.sh          # tests, app, DMG, ZIP, SHA256SUMS.txt, RELEASE_NOTES.md
+   ```
+3. Edit `dist/release/RELEASE_NOTES.md` if needed (Sparkle shows it in the update window), then sign the ZIP and write the feed:
+   ```bash
+   scripts/make-appcast.sh v1.0.1    # signs, verifies the signature, writes dist/release/appcast.xml
+   ```
+4. Install it on your Mac and check it:
+   ```bash
+   scripts/install-latest.sh
+   ```
+5. Publish it:
+   ```bash
+   gh release create v1.0.1 --repo zentura-agency/nexus-download-manager --title "Nexus Download Manager 1.0.1" \
+     --notes-file dist/release/RELEASE_NOTES.md \
+     dist/release/NexusDownloadManager.dmg dist/release/NexusDownloadManager-ARM64.zip \
+     dist/release/SHA256SUMS.txt dist/release/appcast.xml
+   ```
+
+**Rules:**
+- The tag in step 3 and step 5 must match: the feed points at `releases/download/<tag>/NexusDownloadManager-ARM64.zip`.
+- The build number (`CFBundleVersion`, the commit count) must grow with every release. Sparkle compares it to decide what's newer.
+- Don't publish a release without `appcast.xml`: `latest/download/appcast.xml` would then point nowhere, and installed copies would show a "couldn't check" message until the next release.

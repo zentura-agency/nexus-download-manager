@@ -1,0 +1,46 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for reporting. Security problems go to [Security → Report a vulnerability](https://github.com/zentura-agency/nexus-download-manager/security/advisories/new), not here."
+  - type: input
+    id: version
+    attributes:
+      label: Nexus version
+      description: App menu → About Nexus Download Manager, e.g. 1.0.0 (96)
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac
+      placeholder: macOS 15.2, MacBook Air M2
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Downloads (HTTP/FTP), Site videos or playlists, BitTorrent, Browser extension, Batch / folder pages, Safety checks, Updates, Interface, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. …\n2. …\n3. …"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots (optional)
+      description: Console.app, subsystem com.nexusdm.NexusDownloadManager. Remove anything private (addresses with tokens, file names you don't want to share).
