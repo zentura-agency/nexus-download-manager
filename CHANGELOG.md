@@ -44,6 +44,7 @@ First public release. Version 1.0.0 was first built internally on 2026-11-19. Th
   - Settings offers *Install Missing Components*.
   - Two installs at once (pop-up and Settings) no longer delete each other's files.
   - A failed install shows *Couldn't Install Site Video Support* with *Try Again*.
+  - The install notice now says the tools are also used for LinkedIn and many other sites.
 - **Error messages:**
   - X, Instagram and Facebook errors get plain messages, including "This post has no video to download."
   - yt-dlp's command-line advice is no longer shown.

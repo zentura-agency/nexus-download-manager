@@ -97,6 +97,26 @@ struct SiteVideoPickerHelperTests {
         #expect(MediaSheetViewModel.siteFileName(title: "Me at the zoo", row: SiteFixtures.row("v720", .video, height: 720)) == "Me at the zoo [720p].mp4")
         #expect(MediaSheetViewModel.siteFileName(title: "Me at the zoo", row: SiteFixtures.row("mp3", .audio, height: nil, convert: "mp3")) == "Me at the zoo.mp3")
     }
+
+    /// The first-use notice (also shown in Settings → Site Video) is what the user agrees to before
+    /// anything is installed. A new named site must be added to it (and to README.md and the
+    /// release notes template).
+    @Test("The install notice names every named site, says other sites use the tools too, and keeps each license")
+    @MainActor
+    func installNoticeCoversEverySite() {
+        let notice = MediaSheetViewModel.siteNotice
+        let words = Set(notice.components(separatedBy: CharacterSet.alphanumerics.inverted))
+        for site in SiteKind.named {
+            #expect(words.contains(site.displayName), "the install notice doesn't name \(site.displayName)")
+        }
+        #expect(notice.contains("many other sites"), "pages on any other site (SiteKind.web) use the same tools")
+        for (tool, license) in [("yt-dlp", "GPLv3+"), ("Deno", "MIT"), ("ffmpeg", "GPL")] {
+            let details = notice.components(separatedBy: "\(tool) (").dropFirst().first?.prefix { $0 != ")" } ?? ""
+            #expect(details.contains(license), "\(tool)'s license (\(license)) is missing from the install notice")
+        }
+        #expect(notice.contains("published checksums"))
+        #expect(notice.contains("About 130 MB"))
+    }
 }
 
 @Suite("Site video picker and routing", .serialized)
