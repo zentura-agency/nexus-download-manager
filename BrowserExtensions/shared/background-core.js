@@ -473,6 +473,7 @@
 
     function onHeadersReceived(details) {
       if (!details || details.tabId < 0) return;
+      if (!Pol.isMediaResponseStatus(details.statusCode)) return;
       let contentType = '';
       let size = null;
       let disposition = '';

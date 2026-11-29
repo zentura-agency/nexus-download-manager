@@ -199,6 +199,18 @@ overlayTest('audio players get smaller thresholds, a button above them, and audi
   overlayAssert.equal(OverlayPolicy.overlayItems([], 'https://cdn.example/noext', 'audio')[0].kind, 'directAudio');
 });
 
+test('Network capture: only 2xx responses are media (Firefox reports a size-less 304 first)', () => {
+  // Firefox, YouTube revisit: no_input.mp3 arrives as 304 (no Content-Length, no Content-Type),
+  // then as a cached 206 with content-length 6953. Only the 206 may be judged, and it is noise.
+  assert.equal(Policy.isMediaResponseStatus(304), false);
+  assert.equal(Policy.isMediaResponseStatus(404), false);
+  assert.equal(Policy.isMediaResponseStatus(302), false);
+  assert.equal(Policy.isMediaResponseStatus(200), true);
+  assert.equal(Policy.isMediaResponseStatus(206), true);
+  assert.equal(Policy.isMediaResponseStatus(undefined), true);
+  assert.equal(Policy.isMediaNoise({ url: 'https://www.youtube.com/s/search/audio/no_input.mp3', size: 6953, source: 'network' }), true);
+});
+
 test('B8: tiny network-only media (UI sounds) is noise; page media elements never are', () => {
   // YouTube's voice-search sounds: open.mp3 ~6 KB, seen only on the network.
   assert.equal(Policy.isMediaNoise({ url: 'https://www.gstatic.com/s/search/open.mp3', size: 6349, source: 'network' }), true);
