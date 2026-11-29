@@ -172,6 +172,25 @@ struct SiteFormatPlannerTests {
         #expect(info.audioRows.allSatisfy { $0.variant.playlistIndex == 2 })
     }
 
+    @Test("Carousel: the item's position counts a place the engine lists as empty (null), as --playlist-items does")
+    func carouselPositionCountsEmptyPlaces() throws {
+        let json = """
+        {"_type":"playlist","id":"C0carousel1","title":"Post by nasa","entries":[
+         null,
+         {"id":"v2","title":"Video 2 by nasa","duration":12,"formats":[
+          {"format_id":"18","ext":"mp4","protocol":"https","vcodec":"avc1.42001E","acodec":"mp4a.40.2","width":640,"height":360,"tbr":500,"url":"https://cdn.example.com/18.mp4"}
+         ]}
+        ]}
+        """
+        let info = try SiteFormatPlanner.plan(json: Data(json.utf8), pageURL: URL(string: "https://www.instagram.com/p/C0carousel1/")!,
+                                              site: .instagram, capabilities: Self.withFFmpeg, engineVersion: "2026.10.26")
+        #expect(info.title == "Video 2 by nasa")
+        let best = try #require(info.videoRows.first)
+        #expect(best.variant.playlistIndex == 2, "--playlist-items 1 is the empty place")
+        #expect(info.audioRows.allSatisfy { $0.variant.playlistIndex == 2 })
+        #expect(info.additionalItemCount == 0, "an empty place isn't offered as another item")
+    }
+
     @Test("X: progressive MP4 without ffmpeg, HLS video+audio merged with ffmpeg")
     func twitter() throws {
         let page = "https://x.com/NASA/status/1712345678901234567"

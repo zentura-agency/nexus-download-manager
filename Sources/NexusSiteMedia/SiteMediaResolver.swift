@@ -86,12 +86,15 @@ public struct SiteMediaResolver: SiteMediaResolving {
         }
         if flat, let root = try? JSONDecoder().decode(YtDlpInfo.self, from: output.stdout), root.entries != nil {
             let playlist = Self.playlistInfo(root, site: page.site, pageURL: page.canonicalURL)
-            if playlist.entries.count == 1, depth == 0, let only = playlist.entries.first,
+            if playlist.entries.count == 1, depth == 0, let only = playlist.entries.first, only.pagePosition == nil,
                let next = SitePageClassifier.pageForSiteEngine(only.url) {
-                // One video on the page (often a player from another site): read that video itself.
+                // One video on the page, with a page of its own (often a player from another site):
+                // read that video itself.
                 return try await attempt(next, cookies: nil, userAgent: nil, depth: depth + 1)
             }
-            if playlist.entries.count > 1 {
+            // Several videos, or one that can only be fetched by its position on this page: the
+            // user chooses in the playlist chooser.
+            if playlist.entries.count > 1 || playlist.entries.first?.pagePosition != nil {
                 var info = SiteMediaInfo(site: page.site, pageURL: page.canonicalURL, title: playlist.title,
                                          uploader: playlist.uploader, engineVersion: toolchain.ytDlpVersion)
                 info.playlist = playlist
@@ -135,38 +138,63 @@ public struct SiteMediaResolver: SiteMediaResolving {
         return info
     }
 
-    /// The videos of a flat playlist document: each entry's own page, in order. Entries without a
-    /// page Nexus can read, and private or deleted videos, are left out and counted.
+    /// The videos of a flat playlist document, in order. Entries without a page Nexus can read,
+    /// private or deleted videos, and places the engine left empty are left out and counted.
+    ///
+    /// A video with a page of its own (a playlist's video, a player from another site) is
+    /// downloaded from that page, also when the list holds it twice (the second copy is then
+    /// skipped as a duplicate). A video that only carries the address of the page it is on
+    /// (several players on one page) is downloaded from that page by its position, the way yt-dlp
+    /// counts (`--playlist-items`), so its formats are read when the download starts: the quality
+    /// choice applies and links that expire don't matter. The link to its file the listing chose
+    /// only names the download (`SitePlaylistEntry.directURL`).
     static func playlistInfo(_ root: YtDlpInfo, site: SiteKind, pageURL: URL) -> SitePlaylistInfo {
         var entries: [SitePlaylistEntry] = []
         var skipped = 0
-        let listPage = SitePageClassifier.pageForSiteEngine(pageURL)?.canonicalURL ?? pageURL
-        for (offset, entry) in (root.entries ?? []).enumerated() {
+        // Only a page the engine downloads can be fetched by position: a page on any other site or
+        // a post, not a playlist or channel address.
+        let listPage = SitePageClassifier.pageForSiteEngine(pageURL)?.canonicalURL
+        for (offset, slot) in (root.entries ?? []).enumerated() {
+            let position = offset + 1
+            guard let entry = slot else { skipped += 1; continue }
             let title = (entry.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if ["[private video]", "[deleted video]", "[unavailable video]"].contains(title.lowercased()) { skipped += 1; continue }
             guard let raw = entry.webpageURL ?? entry.entryURL, let url = URL(string: raw),
-                  var page = SitePageClassifier.pageForSiteEngine(url) else { skipped += 1; continue }
-            // Several videos on one page often all carry the page's own address; their direct media
-            // link (when they have one) tells them apart.
-            if page.canonicalURL == listPage, let direct = entry.entryURL.flatMap(URL.init(string:)),
-               let directPage = SitePageClassifier.pageForSiteEngine(direct), directPage.canonicalURL != listPage {
-                page = directPage
+                  let page = SitePageClassifier.pageForSiteEngine(url) else { skipped += 1; continue }
+            var item = SitePlaylistEntry(index: position, url: page.canonicalURL,
+                                         title: title.isEmpty ? (entry.id ?? "Video \(position)") : title,
+                                         durationSeconds: entry.duration)
+            if let listPage, page.canonicalURL == listPage {
+                // The engine takes positions up to this one (YtDlpArgumentBuilder.downloadArguments).
+                guard position <= YtDlpArgumentBuilder.maxPlaylistItems else { skipped += 1; continue }
+                item.pagePosition = position
+                item.directURL = entry.entryURL.flatMap(Self.plainFileLink)
             }
-            entries.append(SitePlaylistEntry(index: offset + 1, url: page.canonicalURL,
-                                             title: title.isEmpty ? (entry.id ?? "Video \(offset + 1)") : title,
-                                             durationSeconds: entry.duration))
+            entries.append(item)
         }
-        // Entries without an address of their own (the page's, or one several of them share) are
-        // downloaded from the page by their position on it.
-        let uses = Dictionary(grouping: entries, by: \.url).mapValues(\.count)
-        for i in entries.indices where entries[i].url == listPage || (uses[entries[i].url] ?? 0) > 1 {
-            entries[i].url = listPage
-            entries[i].pagePosition = entries[i].index
+        // A file link that would name more than one download doesn't tell them apart (two players
+        // showing the same file): those are named by their position instead.
+        let names = Dictionary(grouping: entries, by: \.itemAddress).mapValues(\.count)
+        for i in entries.indices where entries[i].directURL != nil && (names[entries[i].itemAddress] ?? 0) > 1 {
+            entries[i].directURL = nil
         }
         let title = (root.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return SitePlaylistInfo(site: site, pageURL: pageURL, title: title.isEmpty ? "Playlist" : title,
                                 uploader: root.uploader ?? root.channel, entries: entries,
                                 totalCount: root.playlistCount, skippedCount: skipped)
+    }
+
+    /// `raw` when it is a plain http(s) link to a video or audio file: no user name, query or
+    /// fragment (where signed links keep their signature and expiry time), and not a streaming
+    /// playlist (.m3u8, .mpd). Such a link stays the same each time the page is listed, so it can
+    /// name a download.
+    static func plainFileLink(_ raw: String) -> URL? {
+        guard raw.utf8.count <= SitePageClassifier.maxURLLength, let url = URL(string: raw), (try? URLValidator.validate(url)) != nil,
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = parts.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil else { return nil }
+        let kind = CategoryClassifier.classify(fileName: url.lastPathComponent)
+        return kind == CategoryClassifier.videosID || kind == CategoryClassifier.musicID ? url : nil
     }
 
     // MARK: Running the engine

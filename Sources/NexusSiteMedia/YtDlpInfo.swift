@@ -1,7 +1,8 @@
 import Foundation
 
 /// The parts of yt-dlp's `-J` document Nexus reads. Decoding is tolerant: numbers may arrive as
-/// integers, floats or strings, unknown fields are ignored, and broken playlist entries are skipped.
+/// integers, floats or strings, unknown fields are ignored, broken formats are skipped, and a
+/// playlist entry that isn't one is kept as nil so the others keep their positions.
 struct YtDlpInfo: Decodable, Sendable {
     var type: String?
     var id: String?
@@ -13,7 +14,10 @@ struct YtDlpInfo: Decodable, Sendable {
     var thumbnail: String?
     var uploader: String?
     var formats: [YtDlpFormat]
-    var entries: [YtDlpInfo]?
+    /// Playlist entries in yt-dlp's order. A place yt-dlp keeps for an entry it couldn't produce
+    /// (`null`), or anything else that isn't an entry, is nil: `--playlist-items N` counts those
+    /// places too, so an entry's position is its offset + 1.
+    var entries: [YtDlpInfo?]?
     var playlistCount: Int?
     /// Flat playlist entries: the video's page (`webpage_url`, else `url`).
     var webpageURL: String?
@@ -46,7 +50,7 @@ struct YtDlpInfo: Decodable, Sendable {
         formats = ((try? c.decodeIfPresent([Failable<YtDlpFormat>].self, forKey: .formats)) ?? nil)?
             .compactMap(\.value) ?? []
         entries = ((try? c.decodeIfPresent([Failable<YtDlpInfo>].self, forKey: .entries)) ?? nil)?
-            .compactMap(\.value)
+            .map(\.value)
         if formats.isEmpty, c.flexibleString(.url) != nil {
             topLevelFormat = try? YtDlpFormat(from: decoder)
         }
