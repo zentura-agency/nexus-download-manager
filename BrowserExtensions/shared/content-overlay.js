@@ -55,6 +55,30 @@
 
   // ---------------------------------------------------------------- UI construction
 
+  // Icons: inline SVG on a 16 × 16 grid, drawn in the current text colour (built with DOM calls,
+  // no markup parsing).
+  const ICON_SHAPES = Object.freeze({
+    download: [['path', { d: 'M8 2.25v8.5M4.5 7.25 8 10.75l3.5-3.5M3 13.75h10' }]],
+    close: [['path', { d: 'M4.25 4.25l7.5 7.5M11.75 4.25l-7.5 7.5' }]],
+    video: [['rect', { x: '1.75', y: '3.25', width: '12.5', height: '9.5', rx: '2.25' }],
+      ['path', { d: 'M6.75 6.1v3.8L9.9 8z', fill: 'currentColor' }]],
+    stream: [['path', { d: 'M8 2 14 5 8 8 2 5z' }], ['path', { d: 'M2 8l6 3 6-3M2 11l6 3 6-3' }]],
+    audio: [['path', { d: 'M6 12V3.6l7-1.35v8.4' }], ['circle', { cx: '4.25', cy: '12', r: '1.75' }],
+      ['circle', { cx: '11.25', cy: '10.65', r: '1.75' }]],
+  });
+  function icon(name) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    for (const [k, v] of Object.entries({ viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6',
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
+    for (const [tag, attrs] of ICON_SHAPES[name]) {
+      const shape = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) shape.setAttribute(k, v);
+      svg.append(shape);
+    }
+    return svg;
+  }
+
   function build() {
     if (host) return;
     host = document.createElement('nexus-download-overlay');
@@ -67,72 +91,126 @@
     }
     shadow = host.attachShadow({ mode: 'closed' });
     const style = document.createElement('style');
-    // One self-contained design: nothing from the page can reach it (closed shadow root, every
-    // control reset with `all: unset`), sizes in px so page zoom and fonts can't misalign it.
+    // One self-contained design: nothing from the page can reach it (closed shadow root, and the
+    // chip and panel start from `all: initial`, so even text styles a page sets on every element
+    // stop at the host). Sizes are in px so page zoom and fonts can't misalign it.
+    // Every reset sits inside :where(), which has zero specificity, so a component rule such as
+    // `.x { width: 26px }` always wins over a reset whatever the order. (`.chip button { all: unset }`
+    // used to outrank `.btn` and `.x`: the label ran into the separator and the × was squeezed.)
+    // The chip is a light card over any video: dark text, the blue download arrow, a hairline ring
+    // and a soft shadow so it stands out on bright frames as well as dark ones. It stays light in
+    // dark mode too, since it sits on the video, not on the page. The panel follows the system
+    // appearance.
     style.textContent = `
       :host { all: initial; }
+      :where(.chip, .panel) { all: initial; }
+      :where(button) { all: unset; }
       *, *::before, *::after { box-sizing: border-box; }
-      .chip { position: fixed; pointer-events: auto; display: none; align-items: stretch; height: 34px;
-        border-radius: 999px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
-        color: #fff; background: linear-gradient(135deg, #5b21b6 0%, #2563eb 100%);
-        box-shadow: 0 6px 20px rgba(15, 23, 42, .35), inset 0 0 0 1px rgba(255, 255, 255, .16);
-        font: 600 13px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-        letter-spacing: .01em; -webkit-font-smoothing: antialiased; }
-      .chip.audio { background: linear-gradient(135deg, #0f766e 0%, #2563eb 100%); }
-      .chip button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
-        height: 100%; color: inherit; cursor: pointer; font: inherit; }
-      .btn { gap: 7px; padding: 0 12px; cursor: grab; white-space: nowrap; }
+      :where(svg) { display: block; flex: none; }
+      .chip { position: fixed; display: none; pointer-events: auto; align-items: center; height: 32px;
+        max-width: calc(100vw - 8px); padding: 3px; border-radius: 10px; direction: ltr; color-scheme: light;
+        color: #1d1d1f; background: rgba(255, 255, 255, .97);
+        -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, .1), 0 1px 2px rgba(0, 0, 0, .1), 0 4px 16px rgba(0, 0, 0, .16);
+        font: 600 13px/16px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        letter-spacing: -.003em; white-space: nowrap; cursor: default; -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale; touch-action: none; user-select: none; -webkit-user-select: none;
+        animation: nexus-in .12s ease-out; }
+      .chip.dragging { box-shadow: 0 0 0 1px rgba(0, 0, 0, .1), 0 2px 4px rgba(0, 0, 0, .12), 0 10px 28px rgba(0, 0, 0, .24); }
+      .btn { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 26px; padding: 0 11px 0 8px;
+        border-radius: 7px; cursor: grab; }
+      .btn svg { width: 16px; height: 16px; color: #2563eb; stroke-width: 1.8; }
+      .btn .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       .chip.dragging .btn { cursor: grabbing; }
-      .btn svg { width: 15px; height: 15px; flex: none; }
-      .sep { width: 1px; margin: 8px 0; background: rgba(255, 255, 255, .3); flex: none; }
-      .x { width: 32px; font-size: 16px; }
-      .btn:hover, .x:hover { background: rgba(255, 255, 255, .15); }
-      .btn:focus-visible, .x:focus-visible { box-shadow: inset 0 0 0 2px #bae6fd; }
-      .panel { --bg: #ffffff; --fg: #0f172a; --muted: #64748b; --line: rgba(15, 23, 42, .10);
-        --hover: rgba(37, 99, 235, .08); --accent: #2563eb; --primary: rgba(37, 99, 235, .07); --ok: #15803d; --err: #b91c1c;
-        position: fixed; pointer-events: auto; display: none; overflow: auto; overscroll-behavior: contain;
-        background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; padding: 6px;
-        box-shadow: 0 18px 48px rgba(2, 6, 23, .35);
-        font: 400 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-        -webkit-font-smoothing: antialiased; text-align: left; }
-      .head { display: flex; align-items: flex-start; gap: 10px; padding: 10px 8px 8px 10px; }
-      .head .t { flex: 1; min-width: 0; }
-      .eyebrow { display: block; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-      .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-        font-size: 14px; font-weight: 650; line-height: 1.3; word-break: break-word; }
-      .eyebrow + .title { margin-top: 3px; }
-      .close { all: unset; flex: none; width: 26px; height: 26px; border-radius: 999px; display: grid; place-items: center;
-        color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; }
-      .close:hover { background: var(--hover); color: var(--fg); }
-      .close:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
-      .item { all: unset; box-sizing: border-box; display: flex; width: 100%; align-items: center; gap: 10px;
-        padding: 9px 10px; border-radius: 10px; cursor: pointer; color: var(--fg); font: inherit; }
+      .sep { flex: none; width: 1px; height: 16px; margin: 0 3px; background: rgba(0, 0, 0, .12); }
+      .x { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px;
+        color: #6e6e73; cursor: pointer; }
+      .x svg { width: 12px; height: 12px; }
+      .btn, .x { transition: background-color .12s ease, color .12s ease; }
+      .btn:hover, .x:hover { background: rgba(0, 0, 0, .055); }
+      .x:hover { color: #1d1d1f; }
+      .btn:active, .x:active, .chip.dragging .btn { background: rgba(0, 0, 0, .09); }
+      .btn:focus-visible, .x:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+      .panel { --bg: rgba(255, 255, 255, .98); --fg: #1d1d1f; --muted: #5f5f66; --line: rgba(0, 0, 0, .08);
+        --hover: rgba(0, 0, 0, .05); --press: rgba(0, 0, 0, .085); --focus: #2563eb; --primary: rgba(37, 99, 235, .07);
+        --primary-hover: rgba(37, 99, 235, .12); --tile: rgba(37, 99, 235, .1); --tile-fg: #1d4ed8;
+        --audio: rgba(13, 148, 136, .12); --audio-fg: #0f766e; --ok: #166534; --ok-bg: rgba(22, 163, 74, .1);
+        --err: #b91c1c; --err-bg: rgba(220, 38, 38, .08); --on-status: #ffffff;
+        --ring: 0 0 0 1px rgba(0, 0, 0, .1), 0 10px 24px rgba(0, 0, 0, .14), 0 24px 56px rgba(0, 0, 0, .16);
+        position: fixed; display: none; pointer-events: auto; overflow: auto; overscroll-behavior: contain;
+        padding: 6px; border-radius: 12px; direction: ltr; color-scheme: light; color: var(--fg); background: var(--bg);
+        -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: var(--ring);
+        font: 400 13px/18px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        letter-spacing: -.003em; text-align: left; cursor: default; scrollbar-width: thin;
+        -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; animation: nexus-in .14s ease-out; }
+      .head { margin: 0 4px 6px; padding: 6px 0 12px 4px; border-bottom: 1px solid var(--line); }
+      .top { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+      .mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; color: #fff;
+        background: linear-gradient(180deg, #3b82f6, #2563eb); }
+      .mark svg { width: 12px; height: 12px; stroke-width: 2.2; }
+      .eyebrow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); }
+      .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+        margin: 6px 4px 0 0; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
+      .top .title { display: block; flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis;
+        white-space: nowrap; font-size: 14px; line-height: 19px; }
+      .close { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+        color: var(--muted); background: var(--hover); cursor: pointer; }
+      .close svg { width: 12px; height: 12px; }
+      .close:hover { background: var(--press); color: var(--fg); }
+      .item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 10px 8px 8px;
+        border-radius: 8px; color: var(--fg); cursor: pointer; }
+      .item + .item { margin-top: 2px; }
+      .close, .item { transition: background-color .12s ease, color .12s ease; }
       .item:hover { background: var(--hover); }
-      .item:focus-visible { background: var(--hover); box-shadow: inset 0 0 0 2px var(--accent); }
       .item.primary { background: var(--primary); }
-      .item.primary:hover { background: var(--hover); }
-      .kind { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .04em; line-height: 1; padding: 5px 7px;
-        border-radius: 6px; background: var(--accent); color: #fff; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .kind.audio { background: #0f766e; }
-      .kind.site { background: linear-gradient(135deg, #5b21b6, #2563eb); }
-      .label { flex: 1; min-width: 0; }
-      .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
-      .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); margin-top: 1px; }
-      .size { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-      .divider { height: 1px; background: var(--line); margin: 4px 8px; }
-      .note { color: var(--muted); padding: 6px 10px 8px; font-size: 12px; }
-      .status { margin: 4px 6px 6px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; background: var(--hover); }
-      .status.ok { color: var(--ok); } .status.err { color: var(--err); }
+      .item.primary:hover { background: var(--primary-hover); }
+      .item:active, .close:active { background: var(--press); }
+      .item:focus-visible, .close:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+      .kind { position: relative; flex: none; display: grid; place-items: center; width: 30px; height: 30px;
+        border-radius: 8px; color: var(--tile-fg); background: var(--tile); }
+      .kind svg { width: 16px; height: 16px; }
+      .kind.site { color: #fff; background: linear-gradient(180deg, #3b82f6, #2563eb); }
+      .kind.audio { color: var(--audio-fg); background: var(--audio); }
+      .tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .item .label { display: block; flex: 1; min-width: 0; }
+      .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+      .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;
+        font-size: 12px; line-height: 16px; color: var(--muted); }
+      .divider { height: 1px; margin: 6px 4px; background: var(--line); }
+      .note { padding: 8px 8px 6px; font-size: 12px; line-height: 16px; color: var(--muted); }
+      .status { position: relative; margin: 6px 2px 2px; padding: 9px 12px 9px 36px; border-radius: 8px;
+        font-size: 12.5px; line-height: 17px; font-weight: 500; }
+      .status::before { content: ""; position: absolute; left: 11px; top: 9px; width: 17px; height: 17px;
+        border-radius: 50%; background: currentColor; }
+      .status.ok { color: var(--ok); background: var(--ok-bg); }
+      .status.ok::after { content: ""; position: absolute; left: 17px; top: 12px; width: 5px; height: 9px;
+        border: solid var(--on-status); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+      .status.err { color: var(--err); background: var(--err-bg); }
+      .status.err::after { content: "!"; position: absolute; left: 11px; top: 9px; width: 17px; text-align: center;
+        font: 700 12px/17px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: var(--on-status); }
+      @keyframes nexus-in { from { opacity: 0; } }
       @media (prefers-color-scheme: dark) {
-        .panel { --bg: #0f172a; --fg: #f1f5f9; --muted: #94a3b8; --line: rgba(255, 255, 255, .10);
-          --hover: rgba(255, 255, 255, .07); --accent: #3b82f6; --primary: rgba(99, 102, 241, .16); --ok: #4ade80; --err: #f87171; }
+        .panel { --bg: rgba(36, 36, 38, .97); --fg: #f5f5f7; --muted: #aeaeb5; --line: rgba(255, 255, 255, .1);
+          --hover: rgba(255, 255, 255, .07); --press: rgba(255, 255, 255, .11); --focus: #60a5fa; --primary: rgba(59, 130, 246, .16);
+          --primary-hover: rgba(59, 130, 246, .24); --tile: rgba(96, 165, 250, .16); --tile-fg: #93c5fd;
+          --audio: rgba(45, 212, 191, .14); --audio-fg: #5eead4; --ok: #4ade80; --ok-bg: rgba(74, 222, 128, .1);
+          --err: #fca5a5; --err-bg: rgba(248, 113, 113, .12); --on-status: #1d1d1f;
+          --ring: 0 0 0 1px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .08), 0 10px 24px rgba(0, 0, 0, .32), 0 24px 56px rgba(0, 0, 0, .36);
+          color-scheme: dark; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .chip, .panel { animation: none; }
+        .btn, .x, .close, .item { transition: none; }
       }`;
     button = document.createElement('button');
     button.className = 'btn';
     button.type = 'button';
     button.setAttribute('aria-label', 'Download this video with Nexus');
-    button.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"'
-      + ' stroke-linejoin="round" aria-hidden="true"><path d="M8 2v9M4 7l4 4 4-4M3 14h10"/></svg><span class="label">Download this video</span>';
+    const buttonLabel = document.createElement('span');
+    buttonLabel.className = 'label';
+    buttonLabel.textContent = 'Download this video';
+    button.append(icon('download'), buttonLabel);
     button.title = 'Drag to move \u00b7 click to download';
     button.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();
@@ -143,7 +221,7 @@
     closeButton = document.createElement('button');
     closeButton.className = 'x';
     closeButton.type = 'button';
-    closeButton.textContent = '\u00d7';
+    closeButton.append(icon('close'));
     closeButton.title = 'Hide until this page is loaded again';
     closeButton.setAttribute('aria-label', 'Hide the Nexus download button on this page');
     closeButton.addEventListener('click', (e) => {
@@ -202,16 +280,16 @@
 
   function place() {
     if (!target || !button) return;
+    const box = chip.getBoundingClientRect();
     let pos;
     if (docked) {
       // Hidden/custom audio player: dock to the bottom-right corner of the viewport.
-      pos = { left: Math.max(8, window.innerWidth - 190), top: Math.max(8, window.innerHeight - 52) };
+      pos = { left: Math.max(8, window.innerWidth - box.width - 16), top: Math.max(8, window.innerHeight - box.height - 16) };
     } else {
       const r = target.getBoundingClientRect();
       if (!Pol.overlayEligible(r, window.innerWidth, window.innerHeight, targetKind)) { hide(); return; }
-      pos = Pol.overlayButtonPosition(r, window.innerWidth, targetKind);
+      pos = Pol.overlayButtonPosition(r, window.innerWidth, targetKind, box.width);
     }
-    const box = chip.getBoundingClientRect();
     pos = Pol.clampOverlayPosition(pos, dragOffset, window.innerWidth, window.innerHeight, box.width, box.height);
     chip.style.left = pos.left + 'px';
     chip.style.top = pos.top + 'px';
@@ -368,28 +446,31 @@
   function header(title) {
     const div = document.createElement('div');
     div.className = 'head';
-    const text = document.createElement('div');
-    text.className = 't';
-    const main = document.createElement('div');
-    main.className = 'title';
-    if (title) {
-      const eyebrow = document.createElement('span');
-      eyebrow.className = 'eyebrow';
-      eyebrow.textContent = 'Download with Nexus';
-      main.textContent = title;
-      main.title = title;
-      text.append(eyebrow, main);
-    } else {
-      main.textContent = 'Download with Nexus';
-      text.append(main);
-    }
+    // Top line: Nexus's mark (the list comes from the download manager, not from the page),
+    // "Download with Nexus" and the close button. The video's title gets the full width under it.
+    const top = document.createElement('div');
+    top.className = 'top';
+    const mark = document.createElement('span');
+    mark.className = 'mark';
+    mark.append(icon('download'));
+    const brand = document.createElement('span');
+    brand.className = title ? 'eyebrow' : 'title';
+    brand.textContent = 'Download with Nexus';
     const close = document.createElement('button');
     close.className = 'close';
     close.type = 'button';
     close.setAttribute('aria-label', 'Close');
-    close.textContent = '\u00d7';
+    close.append(icon('close'));
     close.addEventListener('click', (e) => { e.stopPropagation(); panel.style.display = 'none'; });
-    div.append(text, close);
+    top.append(mark, brand, close);
+    div.append(top);
+    if (title) {
+      const main = document.createElement('div');
+      main.className = 'title';
+      main.textContent = title;
+      main.title = title;
+      div.append(main);
+    }
     return div;
   }
 
@@ -399,14 +480,22 @@
     return div;
   }
 
-  /** One row: a badge, a name with a detail line under it, and an optional size. */
-  function row(badge, badgeClass, name, sub, size) {
+  /**
+   * One row: an icon for the kind of media, then a name with a detail line under it. The badge
+   * text ("YouTube", "VIDEO", "AUDIO") stays in the row's accessible name; on screen the icon
+   * stands for it, so every name lines up in one column.
+   * `badgeClass`: 'site' (the page's own video), 'stream' (HLS/DASH), 'audio', or '' (a video file).
+   */
+  function row(badge, badgeClass, name, sub) {
     const b = document.createElement('button');
     b.className = 'item';
     b.type = 'button';
     const kind = document.createElement('span');
     kind.className = 'kind' + (badgeClass ? ' ' + badgeClass : '');
-    kind.textContent = badge;
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = badge;
+    kind.append(icon(badgeClass === 'stream' ? 'stream' : badgeClass === 'audio' ? 'audio' : 'video'), tag);
     const label = document.createElement('span');
     label.className = 'label';
     const n = document.createElement('span');
@@ -420,12 +509,6 @@
       label.append(d);
     }
     b.append(kind, label);
-    if (size) {
-      const sz = document.createElement('span');
-      sz.className = 'size';
-      sz.textContent = size;
-      b.append(sz);
-    }
     return b;
   }
 
@@ -501,9 +584,10 @@
   /** A detected stream or file; `name` is its numbered title when two would read the same. */
   function itemButton(item, name) {
     const label = Pol.mediaItemLabel(item);
-    // Streams: the playlist's own size is not the video's, so none is shown.
-    const size = item.kind === 'hls' || item.kind === 'dash' ? '' : Pol.formatBytes(item.size);
-    const b = row(label.badge, label.badge === 'AUDIO' ? 'audio' : '', name || label.title, label.detail, size);
+    // The detail line already carries a file's size ("MP4 file · 46 MB"); streams show none,
+    // since the playlist's own size is not the video's.
+    const stream = item.kind === 'hls' || item.kind === 'dash';
+    const b = row(label.badge, label.badge === 'AUDIO' ? 'audio' : stream ? 'stream' : '', name || label.title, label.detail);
     b.title = label.detail + '\n' + item.url;
     b.addEventListener('click', async (e) => {
       e.stopPropagation();

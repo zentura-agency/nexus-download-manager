@@ -275,9 +275,12 @@
     return rect.bottom > 0 && rect.right > 0 && rect.top < viewportHeight && rect.left < viewportWidth;
   }
 
-  /** Button position: inside the video's top-right corner, kept on screen. */
-  function overlayButtonPosition(rect, viewportWidth, kind) {
-    const width = 170;
+  /**
+   * Button position: inside the video's top-right corner, kept on screen. `width` is the button's
+   * rendered width (170 when unknown), so its right edge sits 10 px inside the video's.
+   */
+  function overlayButtonPosition(rect, viewportWidth, kind, width) {
+    width = Number(width) > 0 ? Number(width) : 170;
     const left = Math.max(8, Math.min(viewportWidth - width - 8, rect.right - width - 10));
     // Audio players are short: put the button just above the player instead of inside it.
     const top = kind === 'audio' ? Math.max(8, rect.top - 38) : Math.max(8, rect.top + 10);
