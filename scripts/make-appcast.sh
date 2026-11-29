@@ -46,7 +46,8 @@ let ok = key.isValidSignature(Data(base64Encoded: a[3])!, for: try Data(contents
 if !ok { exit(1) }
 SWIFT
 
-NOTES_HTML="$(python3 -I - "$RELEASE/RELEASE_NOTES.md" <<'PY'
+# The converter goes to a file first: bash 3.2 (macOS) misreads a heredoc inside $( ) that contains backticks.
+cat > "$WORK/notes.py" <<'PY'
 import html, re, sys
 try:
     text = open(sys.argv[1], encoding="utf-8").read()
@@ -83,7 +84,7 @@ for line in text.splitlines():
 close_lists()
 print("\n".join(out).replace("]]>", "]]&gt;"))
 PY
-)"
+NOTES_HTML="$(python3 -I "$WORK/notes.py" "$RELEASE/RELEASE_NOTES.md")"
 
 URL="https://github.com/${NEXUS_GITHUB_REPO}/releases/download/${TAG}/NexusDownloadManager-ARM64.zip"
 cat > "$RELEASE/appcast.xml" <<XML
