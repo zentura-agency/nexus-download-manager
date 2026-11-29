@@ -19,7 +19,7 @@ public struct AppServices: Sendable {
     public let archives: any ArchiveExtracting
     public let hasher: any FileHashing
     public let updater: any UpdateChecking
-    /// Site videos (YouTube, Dailymotion, Facebook, Instagram, X): reads qualities through the
+    /// Site videos (YouTube, LinkedIn and many other sites): reads qualities through the
     /// separately installed site engine. Nil when the app is built without it (tests).
     public let siteMedia: (any SiteMediaResolving)?
     /// Installs, updates and reports the site tools (yt-dlp, Deno, ffmpeg).

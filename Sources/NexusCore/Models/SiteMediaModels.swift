@@ -58,13 +58,17 @@ public struct SitePlaylistEntry: Sendable, Hashable, Identifiable {
     public var url: URL
     public var title: String
     public var durationSeconds: Double?
+    /// Set when the entry has no address of its own (several videos on one page that all carry the
+    /// page's address): its position on the page, which the engine downloads with --playlist-items.
+    public var pagePosition: Int?
     public var id: String { "\(index)|\(url.absoluteString)" }
 
-    public init(index: Int, url: URL, title: String, durationSeconds: Double? = nil) {
+    public init(index: Int, url: URL, title: String, durationSeconds: Double? = nil, pagePosition: Int? = nil) {
         self.index = index
         self.url = url
         self.title = title
         self.durationSeconds = durationSeconds
+        self.pagePosition = pagePosition
     }
 }
 

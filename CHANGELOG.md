@@ -36,13 +36,17 @@ First public release. Version 1.0.0 was first built internally on 2026-11-19. Th
   - A video address typed without `https://` (`youtu.be/…`) now opens the quality picker instead of downloading the page's HTML.
   - A channel, profile or playlist address on a supported site gets a plain message.
   - A single word is no longer accepted as a web address.
-  - A playlist or channel address gets the same form as a video page: *Probe* is off, each video names its own file, and *Connections* is hidden.
+  - A playlist or channel address gets the same form as a video page: *Probe* is disabled, each video is named after itself, and *Connections*, the checksum and the user name and password are hidden.
   - A link to a file (`Setup.dmg`, `tool.zip`) no longer offers *Find Videos on This Page*.
-  - An address Nexus can't use gets a plain message, such as "That doesn't look like a web address", instead of "Invalid URL: invalid host".
+  - An address Nexus can't use gets a plain message, such as "That doesn't look like a web address", instead of "Invalid URL: invalid host". A host and port typed without `https://` (`nas:5000/…`) and invisible characters copied along with an address each get their own advice.
+  - A page on a supported site that isn't a video says what can be opened there (YouTube: video, playlist or channel; Dailymotion: video or playlist; other sites: video or post).
 - **Site downloads:**
   - Folder, category, queue, priority, speed limit and *Start now* chosen in ⌘N now apply to the site download.
   - Probe and the options that don't apply to a site video are disabled or hidden.
+- **Pages with several videos:** each video you pick downloads that video. Videos that share the page's address are fetched by their position on the page, and the second is no longer skipped as a duplicate of the first.
 - **Site video tools:**
+  - The engine's output is read in full even on a busy Mac. Before, a quick engine run could lose its output after 5 seconds, so reading a video could fail or a finished download could be reported as not saved.
+  - The first-use notice names LinkedIn and other sites and says the tools keep themselves up to date.
   - An install that stopped after yt-dlp asks again and installs the rest.
   - Settings offers *Install Missing Components*.
   - Two installs at once (pop-up and Settings) no longer delete each other's files.

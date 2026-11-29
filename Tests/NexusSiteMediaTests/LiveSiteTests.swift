@@ -368,36 +368,43 @@ struct LiveSiteTests {
         // A page with several videos opens the playlist chooser, like a playlist (MediaSheetViewModel.loadSite).
         // The first one downloads with the variant the chooser builds for the default "Video, up to 1080p" in
         // compatible MP4 (MediaSheetViewModel.playlistVariant). A page with one video offers its quality rows.
-        let item: DownloadItem
-        let choice: String
-        let out: URL
-        if let list = info.playlist, let entry = list.entries.first {
+        var jobs: [(item: DownloadItem, out: URL, choice: String)] = []
+        if let list = info.playlist, !list.entries.isEmpty {
             for e in list.entries {
-                Live.log("web-entry", e.index, e.url.absoluteString, e.title.prefix(60))
+                Live.log("web-entry", e.index, e.url.absoluteString, e.title.prefix(60), "position=\(e.pagePosition.map(String.init) ?? "-")")
             }
-            let variant = MediaVariant(id: "playlist-video", kind: .sitePage, url: entry.url, height: 1080, outputExtension: "mp4",
-                                       label: "Up to 1080p", pageURL: entry.url, formatSelector: "bv+ba/b/bv",
-                                       fallbackSelector: "bv+ba/b/bv", mux: .ffmpeg, audioOnly: false, mergeFormat: "mp4",
-                                       remuxVideo: "mp4", formatSort: "res:1080,vcodec:h264,acodec:aac,ext:mp4:m4a")
-            out = Live.paths.root.appendingPathComponent("Downloads/web-entry-\(entry.index).mp4")
-            item = DownloadItem(kind: .site, source: .media, url: entry.url, fileName: out.lastPathComponent,
-                                destinationDirectory: out.deletingLastPathComponent().path,
-                                mediaVariantJSON: String(decoding: try JSONEncoder().encode(variant), as: UTF8.self))
-            choice = "entry \(entry.index), \(variant.label)"
+            // The first two, the way the chooser saves them: the item's own address (or the page plus
+            // its position), so the second is a different video, not a copy of the first.
+            for entry in list.entries.prefix(2) {
+                var variant = MediaVariant(id: "playlist-video", kind: .sitePage, url: entry.url, height: 1080, outputExtension: "mp4",
+                                           label: "Up to 1080p", pageURL: entry.url, formatSelector: "bv+ba/b/bv",
+                                           fallbackSelector: "bv+ba/b/bv", mux: .ffmpeg, audioOnly: false, mergeFormat: "mp4",
+                                           remuxVideo: "mp4", formatSort: "res:1080,vcodec:h264,acodec:aac,ext:mp4:m4a")
+                variant.playlistIndex = entry.pagePosition
+                let out = Live.paths.root.appendingPathComponent("Downloads/web-entry-\(entry.index).mp4")
+                let item = DownloadItem(kind: .site, source: .media, url: entry.url, fileName: out.lastPathComponent,
+                                        destinationDirectory: out.deletingLastPathComponent().path,
+                                        mediaVariantJSON: String(decoding: try JSONEncoder().encode(variant), as: UTF8.self))
+                jobs.append((item, out, "entry \(entry.index), \(variant.label)"))
+            }
         } else {
             let row = try #require(info.videoRows.filter(\.isAvailable).last, "a video was found on the page")
-            out = Live.paths.root.appendingPathComponent("Downloads/web-video.\(row.variant.outputExtension)")
-            item = try Live.item(info, row, name: out.lastPathComponent)
-            choice = row.label
+            let out = Live.paths.root.appendingPathComponent("Downloads/web-video.\(row.variant.outputExtension)")
+            jobs.append((try Live.item(info, row, name: out.lastPathComponent), out, row.label))
         }
-        try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let work = Live.paths.temporaryDirectory.appendingPathComponent("media-\(UUID().uuidString)", isDirectory: true)
-        try await Live.handler.download(item: item, headers: [], cookies: nil, workingDirectory: work, outputURL: out) { _, _ in }
-        let result = try await Live.probe(out)
-        Live.log("web-video", choice, result.video ?? "NO VIDEO", result.audio ?? "no audio",
-                 String(format: "%.2fs", result.duration), result.size, "B")
-        #expect(result.video != nil)
-        #expect(result.duration > 0)
+        var results: [(video: String?, audio: String?, duration: Double, size: Int64)] = []
+        for job in jobs {
+            try FileManager.default.createDirectory(at: job.out.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let work = Live.paths.temporaryDirectory.appendingPathComponent("media-\(UUID().uuidString)", isDirectory: true)
+            try await Live.handler.download(item: job.item, headers: [], cookies: nil, workingDirectory: work, outputURL: job.out) { _, _ in }
+            let result = try await Live.probe(job.out)
+            Live.log("web-video", job.choice, result.video ?? "NO VIDEO", result.audio ?? "no audio",
+                     String(format: "%.2fs", result.duration), result.size, "B")
+            #expect(result.video != nil)
+            #expect(result.duration > 0)
+            results.append(result)
+        }
+        #expect(results.count == jobs.count, "every chosen video downloads (none is taken for a duplicate)")
     }
 
     @Test("9. Clean up the throwaway folder")

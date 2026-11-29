@@ -178,7 +178,7 @@ public protocol SiteMediaDownloadHandling: MediaDownloadHandling {
                   outputURL: URL, progress: @escaping @Sendable (Int64, Int64?) -> Void) async throws
 }
 
-// MARK: - Site video (YouTube, Dailymotion, Facebook, Instagram, X)
+// MARK: - Site video (YouTube, LinkedIn and many other sites)
 
 /// Reads the available qualities of a supported site page through the site engine.
 public protocol SiteMediaResolving: Sendable {

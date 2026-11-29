@@ -149,12 +149,12 @@ struct URLValidatorTests {
                 _ = try URLValidator.validateDownloadURL(s)
                 return nil
             } catch {
-                return URLValidator.addressProblem(for: error)
+                return URLValidator.addressProblem(for: error, input: s)
             }
         }
         #expect(problem("https://example.com/file.zip") == nil)
         #expect(problem("not a web address") == .notAnAddress)
-        for s in ["asdf", "word/with/path", "https://", "https:///path", "https://example..com/x", "https://exa mple.com\n/x",
+        for s in ["asdf", "word/with/path", "https://", "https:///path", "https://example..com/x",
                   "ht!tp://example.com", "https:example.com", "://example.com"] {
             #expect(problem(s) == .notAnAddress, "\(s)")
         }
@@ -165,6 +165,15 @@ struct URLValidatorTests {
         #expect(problem("javascript:alert(1)") == .otherLinkType("javascript"))
         #expect(problem("https://example.com:99999/a.zip") == .badPort)
         #expect(problem("https://example.com:0/a.zip") == .badPort)
+        // A line break or a zero-width space copied along: said plainly, not "doesn't look like an address".
+        #expect(problem("https://exa mple.com\n/x") == .hiddenCharacters)
+        #expect(problem("https://example.com/\u{200B}file.zip") == .hiddenCharacters)
+        #expect(throws: NexusError.invalidURL("control characters in URL")) { _ = try URLValidator.validateDownloadURL("https://example.com/\u{200B}a") }
+        // A host and port without "https://" reads as an unknown kind of link.
+        #expect(problem("localhost:8080/file.zip") == .missingScheme)
+        #expect(problem("nas:5000/movies/file.mkv") == .missingScheme)
+        #expect(problem("files.example.com:8080/file.zip") == nil, "a dotted host gets https:// added")
+        #expect(problem("mailto:someone@example.com") == .otherLinkType("mailto"), "a word and a colon alone stay a link type")
         #expect(URLValidator.addressProblem(for: CancellationError()) == .notAnAddress)
         // What is thrown, and so what logs and the engine see, is unchanged.
         #expect(throws: NexusError.invalidURL("invalid host")) { _ = try URLValidator.validateDownloadURL("not a web address") }

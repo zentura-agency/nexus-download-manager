@@ -125,7 +125,7 @@
       showMessage(summary.text, summary.ok);
       all.disabled = false;
     };
-    // YouTube, Dailymotion, Facebook, Instagram, X: send the video's own page to Nexus.
+    // YouTube, Dailymotion, Facebook, Instagram, X, LinkedIn: send the video's own page to Nexus.
     const pageURL = currentTab && currentTab.url;
     const site = Pol.siteVideoTarget(pageURL, []);
     // A playlist or channel page: Nexus lists its videos to choose from.

@@ -82,5 +82,56 @@ struct PlaylistAndWebPageEngineTests {
         #expect(info.entries[1].durationSeconds == 212.5)
         #expect(info.entries[2].url.absoluteString == "https://vimeo.com/76979871", "the page, not the player address")
         #expect(info.skippedCount == 3)
+        #expect(info.entries.allSatisfy { $0.pagePosition == nil }, "every video has its own address")
+    }
+
+    @Test("Several videos on one page: each keeps its own media link, or else its position on the page")
+    func videosWithoutTheirOwnPage() throws {
+        let page = URL(string: "https://www.w3schools.com/html/html5_video.asp")!
+        // What the engine lists for a page with two HTML5 players (seen live): both carry the page's address.
+        let direct = """
+        {"_type":"playlist","id":"html5_video","title":"HTML Video","entries":[
+         {"_type":"url","id":"html5_video-1","title":"HTML Video (1)","webpage_url":"https://www.w3schools.com/html/html5_video.asp","url":"https://www.w3schools.com/html/mov_bbb.mp4"},
+         {"_type":"url","id":"html5_video-2","title":"HTML Video (2)","webpage_url":"https://www.w3schools.com/html/html5_video.asp","url":"https://www.w3schools.com/html/movie.mp4"}
+        ]}
+        """
+        let listed = SiteMediaResolver.playlistInfo(try JSONDecoder().decode(YtDlpInfo.self, from: Data(direct.utf8)),
+                                                    site: .web, pageURL: page)
+        #expect(listed.entries.map(\.url.absoluteString) == ["https://www.w3schools.com/html/mov_bbb.mp4",
+                                                             "https://www.w3schools.com/html/movie.mp4"])
+        #expect(listed.entries.allSatisfy { $0.pagePosition == nil })
+
+        // No usable link of their own: the page's address, told apart by position.
+        let shared = """
+        {"_type":"playlist","id":"p","title":"Clips","entries":[
+         {"_type":"url","id":"a","title":"First","webpage_url":"https://www.w3schools.com/html/html5_video.asp#top","url":"clip-a"},
+         {"_type":"url","id":"b","title":"Second","webpage_url":"https://www.w3schools.com/html/html5_video.asp","url":"clip-b"}
+        ]}
+        """
+        let byPosition = SiteMediaResolver.playlistInfo(try JSONDecoder().decode(YtDlpInfo.self, from: Data(shared.utf8)),
+                                                        site: .web, pageURL: page)
+        #expect(byPosition.entries.map(\.url) == [page, page])
+        #expect(byPosition.entries.map(\.pagePosition) == [1, 2])
+
+        // The same media link twice (w3schools really shows one file in two players): from the page, by position.
+        let repeated = """
+        {"_type":"playlist","id":"r","title":"HTML Video","entries":[
+         {"_type":"url","id":"1","title":"HTML Video (1)","webpage_url":"https://www.w3schools.com/html/html5_video.asp","url":"https://www.w3schools.com/html/mov_bbb.mp4"},
+         {"_type":"url","id":"2","title":"HTML Video (2)","webpage_url":"https://www.w3schools.com/html/html5_video.asp","url":"https://www.w3schools.com/html/mov_bbb.mp4"}
+        ]}
+        """
+        let twice = SiteMediaResolver.playlistInfo(try JSONDecoder().decode(YtDlpInfo.self, from: Data(repeated.utf8)),
+                                                   site: .web, pageURL: page)
+        #expect(twice.entries.map(\.url) == [page, page])
+        #expect(twice.entries.map(\.pagePosition) == [1, 2])
+
+        // The position reaches the engine.
+        var variant = MediaVariant(id: "playlist-video", kind: .sitePage, url: page, outputExtension: "mp4", label: "Best",
+                                   pageURL: page, formatSelector: "bv+ba/b/bv", playlistIndex: 2)
+        variant.mergeFormat = "mp4"
+        let args = try YtDlpArgumentBuilder.downloadArguments(pageURL: page, selection: variant,
+                                                               workDirectory: URL(fileURLWithPath: "/T/w"), toolchain: toolchain)
+        let i = try #require(args.firstIndex(of: "--playlist-items"))
+        #expect(args[i + 1] == "2")
     }
 }

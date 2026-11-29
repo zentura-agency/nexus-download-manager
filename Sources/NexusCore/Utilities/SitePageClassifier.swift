@@ -15,7 +15,7 @@ public struct SitePageMatch: Sendable, Hashable {
     }
 }
 
-/// Recognizes video pages of YouTube, Dailymotion, Facebook, Instagram and X (pure, no network).
+/// Recognizes video pages of YouTube, Dailymotion, Facebook, Instagram, X and LinkedIn, and pages on other sites for the engine (pure, no network).
 ///
 /// Strict on purpose, because accepted URLs are handed to the site engine:
 /// - only `http`/`https`, no user name or password, default ports only, at most 4 KiB;

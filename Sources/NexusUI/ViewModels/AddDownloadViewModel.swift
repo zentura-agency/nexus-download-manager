@@ -89,7 +89,7 @@ final class AddDownloadViewModel {
                 problems.append(Self.notASingleVideoMessage(site))
             }
         } catch {
-            problems.append(Self.addressMessage(URLValidator.addressProblem(for: error)))
+            problems.append(Self.addressMessage(URLValidator.addressProblem(for: error, input: urlText)))
         }
         // A site video is saved as the site engine delivers it, so a checksum doesn't apply.
         let sha = expectedSHA256.trimmingCharacters(in: .whitespaces)
@@ -121,6 +121,10 @@ final class AddDownloadViewModel {
             return "Nexus can't download “\(scheme):” links. Use an address that starts with https://, http:// or ftp://."
         case .badPort:
             return "The port in this address must be a number from 1 to 65535."
+        case .missingScheme:
+            return "Add https:// (or http://) at the start of the address."
+        case .hiddenCharacters:
+            return "The address contains invisible characters. Type it again, or copy it once more."
         case .notAnAddress:
             return "That doesn't look like a web address. Check it, or paste one like https://example.com/file.zip."
         }
@@ -128,8 +132,14 @@ final class AddDownloadViewModel {
 
     /// Shown for a supported site's page that isn't one video (channel, profile, playlist, home).
     nonisolated static func notASingleVideoMessage(_ site: SiteKind) -> String {
-        "This \(site.displayName) address isn't a video or a playlist (for example a search, profile or home page). "
-            + "Open the video, playlist or channel itself and copy its address."
+        // What Nexus can open on each site: YouTube lists playlists and channels, Dailymotion playlists.
+        let open: String
+        switch site {
+        case .youtube: open = "Open the video, playlist or channel itself and copy its address."
+        case .dailymotion: open = "Open the video or playlist itself and copy its address."
+        default: open = "Open the video or post itself and copy its address."
+        }
+        return "This \(site.displayName) address isn't a video or a playlist (for example a search, profile or home page). " + open
     }
 
     var problems: [String] {

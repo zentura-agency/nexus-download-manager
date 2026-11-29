@@ -83,7 +83,7 @@ extension AppModel {
     }
 
     /// Opens the Add Download sheet prefilled with `url` (used by the browser bridge and URL scheme).
-    /// Pages on supported video sites (YouTube, Dailymotion, Facebook, Instagram, X) open the
+    /// Pages on named video sites (YouTube, Dailymotion, Facebook, Instagram, X, LinkedIn) open the
     /// quality picker instead, which reads the page through the site engine.
     public func presentAddDownload(url: URL, referrer: URL?, fileName: String?) {
         if let match = SitePageClassifier.classify(url) {

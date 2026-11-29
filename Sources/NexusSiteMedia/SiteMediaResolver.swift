@@ -140,14 +140,28 @@ public struct SiteMediaResolver: SiteMediaResolving {
     static func playlistInfo(_ root: YtDlpInfo, site: SiteKind, pageURL: URL) -> SitePlaylistInfo {
         var entries: [SitePlaylistEntry] = []
         var skipped = 0
+        let listPage = SitePageClassifier.pageForSiteEngine(pageURL)?.canonicalURL ?? pageURL
         for (offset, entry) in (root.entries ?? []).enumerated() {
             let title = (entry.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if ["[private video]", "[deleted video]", "[unavailable video]"].contains(title.lowercased()) { skipped += 1; continue }
             guard let raw = entry.webpageURL ?? entry.entryURL, let url = URL(string: raw),
-                  let page = SitePageClassifier.pageForSiteEngine(url) else { skipped += 1; continue }
+                  var page = SitePageClassifier.pageForSiteEngine(url) else { skipped += 1; continue }
+            // Several videos on one page often all carry the page's own address; their direct media
+            // link (when they have one) tells them apart.
+            if page.canonicalURL == listPage, let direct = entry.entryURL.flatMap(URL.init(string:)),
+               let directPage = SitePageClassifier.pageForSiteEngine(direct), directPage.canonicalURL != listPage {
+                page = directPage
+            }
             entries.append(SitePlaylistEntry(index: offset + 1, url: page.canonicalURL,
                                              title: title.isEmpty ? (entry.id ?? "Video \(offset + 1)") : title,
                                              durationSeconds: entry.duration))
+        }
+        // Entries without an address of their own (the page's, or one several of them share) are
+        // downloaded from the page by their position on it.
+        let uses = Dictionary(grouping: entries, by: \.url).mapValues(\.count)
+        for i in entries.indices where entries[i].url == listPage || (uses[entries[i].url] ?? 0) > 1 {
+            entries[i].url = listPage
+            entries[i].pagePosition = entries[i].index
         }
         let title = (root.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return SitePlaylistInfo(site: site, pageURL: pageURL, title: title.isEmpty ? "Playlist" : title,

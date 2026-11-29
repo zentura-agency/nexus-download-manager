@@ -11,7 +11,7 @@ public enum URLValidator {
         guard !trimmed.isEmpty else { throw NexusError.invalidURL(Reason.empty) }
         guard trimmed.count <= 32 * 1024 else { throw NexusError.invalidURL(Reason.tooLong) }
         guard !trimmed.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
-            throw NexusError.invalidURL("control characters in URL")
+            throw NexusError.invalidURL(Reason.controlCharacters)
         }
         var candidate = trimmed
         var addedScheme = false
@@ -67,17 +67,27 @@ public enum URLValidator {
         case otherLinkType(String)
         /// A port number outside 1–65535.
         case badPort
+        /// A host name and port typed without "https://" ("localhost:8080/…", "nas:5000/…"), which
+        /// reads as an unknown kind of link. (Dotted names such as "example.com:8080/…" get https:// added.)
+        case missingScheme
+        /// Invisible characters (zero-width spaces, line breaks…) copied along with the address.
+        case hiddenCharacters
         /// Anything else: a word, a name with spaces, a missing "//", no or a malformed host name.
         case notAnAddress
     }
 
     /// The ``AddressProblem`` behind an error thrown by ``validateDownloadURL(_:)``.
-    public static func addressProblem(for error: any Error) -> AddressProblem {
+    /// `input`: the text that was turned down, to tell "nas:5000/file" (a host and port) from a link type.
+    public static func addressProblem(for error: any Error, input: String = "") -> AddressProblem {
         switch error as? NexusError {
         case .invalidURL(Reason.empty)?: return .empty
         case .invalidURL(Reason.tooLong)?: return .tooLong
         case .invalidURL(Reason.invalidPort)?: return .badPort
+        case .invalidURL(Reason.controlCharacters)?: return .hiddenCharacters
         case .unsupportedScheme("magnet")?: return .magnetLink
+        // "localhost:8080/x" or "nas:5000/x": a host name and port, read as the kind of link.
+        case .unsupportedScheme(let scheme)? where scheme == "localhost" || startsWithPort(input, after: scheme):
+            return .missingScheme
         // "https:example.com" (no "//") and "://example.com" name no other kind of link.
         case .unsupportedScheme(let scheme)? where !scheme.isEmpty && !downloadSchemes.contains(scheme):
             return .otherLinkType(scheme)
@@ -85,11 +95,18 @@ public enum URLValidator {
         }
     }
 
+    private static func startsWithPort(_ input: String, after scheme: String) -> Bool {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.lowercased().hasPrefix(scheme + ":") else { return false }
+        return text.dropFirst(scheme.count + 1).first?.isASCII == true && text.dropFirst(scheme.count + 1).first?.isNumber == true
+    }
+
     /// Reasons of ``NexusError/invalidURL(_:)`` that ``addressProblem(for:)`` tells apart.
     private enum Reason {
         static let empty = "empty"
         static let tooLong = "URL too long"
         static let invalidPort = "invalid port"
+        static let controlCharacters = "control characters in URL"
     }
 
     /// Host names may contain letters (including IDN), digits, '-', '.', '_' ; IPv6 literals

@@ -1,13 +1,14 @@
 import Foundation
 import NexusCore
 
-/// Site pages (YouTube, Dailymotion, Facebook, Instagram, X) in the media sheet: first-use install
+/// Video pages (YouTube, LinkedIn and many other sites) in the media sheet: first-use install
 /// with consent, quality picker (Video | Audio), the user's own session only after they allow it.
 extension MediaSheetViewModel {
     /// Shown before anything is installed (spec section 3, "Consent and licensing").
     static let siteNotice =
         "Nexus needs three free tools to download videos and audio from YouTube, Dailymotion, Facebook, "
-        + "Instagram, X, LinkedIn and many other sites. It installs them once, from their official releases: "
+        + "Instagram, X, LinkedIn and many other sites. It installs them once from their official releases "
+        + "and keeps them up to date: "
         + "yt-dlp (the site engine, GPLv3+), Deno (the JavaScript runtime YouTube needs, MIT) and ffmpeg "
         + "(joins video and audio, makes MP3, GPL). They run as separate programs and are checked against "
         + "their published checksums before use. About 130 MB."

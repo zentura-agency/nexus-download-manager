@@ -214,7 +214,7 @@ public enum SiteCookiesMode: String, Codable, Sendable, CaseIterable, Hashable {
     case always
 }
 
-/// Site video support (YouTube, Dailymotion, Facebook, Instagram, X). Settings key `siteVideo`.
+/// Site video support (YouTube, LinkedIn and many other sites). Settings key `siteVideo`.
 public struct SiteVideoSettings: Codable, Sendable, Hashable {
     /// Turned on once the site tools are installed.
     public var enabled: Bool = false

@@ -105,11 +105,14 @@ struct SiteVideoPickerHelperTests {
     @MainActor
     func installNoticeCoversEverySite() {
         let notice = MediaSheetViewModel.siteNotice
-        let words = Set(notice.components(separatedBy: CharacterSet.alphanumerics.inverted))
+        // Only the sentence that lists the sites counts ("YouTube" also appears in Deno's description).
+        let siteSentence = notice.components(separatedBy: ". ").first ?? ""
+        let words = Set(siteSentence.components(separatedBy: CharacterSet.alphanumerics.inverted))
         for site in SiteKind.named {
             #expect(words.contains(site.displayName), "the install notice doesn't name \(site.displayName)")
         }
-        #expect(notice.contains("many other sites"), "pages on any other site (SiteKind.web) use the same tools")
+        #expect(siteSentence.contains("many other sites"), "pages on any other site (SiteKind.web) use the same tools")
+        #expect(notice.contains("keeps them up to date"), "the tools update themselves (Settings > Site Video)")
         for (tool, license) in [("yt-dlp", "GPLv3+"), ("Deno", "MIT"), ("ffmpeg", "GPL")] {
             let details = notice.components(separatedBy: "\(tool) (").dropFirst().first?.prefix { $0 != ")" } ?? ""
             #expect(details.contains(license), "\(tool)'s license (\(license)) is missing from the install notice")
