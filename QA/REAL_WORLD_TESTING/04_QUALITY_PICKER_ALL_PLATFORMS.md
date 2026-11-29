@@ -3,9 +3,9 @@
 **Date:** 2026-11-29
 **Objective:** Check that the quality picker lists the right video and audio choices on YouTube, Dailymotion, Facebook, Instagram and X, and that each download matches its row, measured with ffprobe. Also check playlists, channels and pages on other sites.
 **Builds covered:**
-- 1.0.0 build 97 (commit `8c2374e`): GUI pickers (11:25–11:55) and the live engine suite (11:17–11:22). Build 97 was installed at 11:14 with `scripts/install-latest.sh`. Its report (`dist/install-reports/install-20261129-111447.txt`) ends "exactly one Nexus app installed … build 97".
-- Later fixes `b7155ac`, `a538827` and `52d009d` are in build 109 (commit `3ea60ad`). They were checked by the live engine test, unit tests and CI only. Build 109 was not installed.
-- Builds 120–122 contain every fix, including `1535893` (accessibility) and the round-2 fixes `c6c3465`, `3b254a6` and `5868dd7`. Build 122 (`b7c625e`) is the final build. The live engine suite was re-run on that code at 23:40–23:45 (9 of 9 passed); the GUI picker was used on build 121 from the browser extension (05, section 10).
+- 1.0.0 build 97 (commit `7aa8b72`): GUI pickers (11:25–11:55) and the live engine suite (11:17–11:22). Build 97 was installed at 11:14 with `scripts/install-latest.sh`. Its report (`dist/install-reports/install-20261129-111447.txt`) ends "exactly one Nexus app installed … build 97".
+- Later fixes `1b14e5b`, `b58f20e` and `329c2a0` are in build 109 (commit `eff0099`). They were checked by the live engine test, unit tests and CI only. Build 109 was not installed.
+- Builds 120–122 contain every fix, including `f4fb9c6` (accessibility) and the round-2 fixes `2457a3c`, `64ecd5a` and `813f2e6`. Build 122 (`22a6a4a`) is the final build. The live engine suite was re-run on that code at 23:40–23:45 (9 of 9 passed); the GUI picker was used on build 121 from the browser extension (05, section 10).
 - Every build is ad-hoc signed. There is no Developer ID signing and no notarization.
 
 **Environment:** MacBook with Apple silicon, macOS 27.2.1. QA profile `NEXUS_DATA_DIR=/tmp/nxqa`, downloads in `/tmp/nxqa-dl`. The live engine suite used its own throwaway folder under `/tmp`. The user's own Nexus data, settings and browser profiles were not used.
@@ -24,7 +24,7 @@
 | Video title as the picker heading | PASS | YouTube, Facebook, Instagram and X pickers |
 | No duplicate quality rows in the app's picker | PASS | No row repeats in the 4 pickers captured. The extension panel is covered under criterion E (05_BROWSER_EXTENSION_TESTING.md) |
 | Playlists and channels (NASA Shorts, @jawed, Dailymotion playlist) | PASS (engine); NASA Shorts also PASS in the GUI | Live suite test 7; P1-playlist-chooser.png, P2-two-selected.png |
-| A video listed twice in a YouTube playlist | FAIL in review; fixed in `3b254a6`, with unit tests. Not checked live with such a playlist | Section 5 |
+| A video listed twice in a YouTube playlist | FAIL in review; fixed in `64ecd5a`, with unit tests. Not checked live with such a playlist | Section 5 |
 | Page on another site with two videos (w3schools) | PASS (engine, final code: both entries, each H.264 320 × 176 + AAC, 10.03 s, addresses `…#item-1` and `…#item-2`); GUI NOT TESTED | Live suite test 8 |
 | LinkedIn, and players that stream in small pieces | NOT TESTED live | Unit tests only (05, section 6) |
 
@@ -93,39 +93,39 @@ In the engine (test 7), the suite lists each playlist without expanding it, then
 | Channel with one video (@jawed) | PASS | 1 entry; downloaded, 320×240 |
 | Dailymotion playlist x6hynp | PASS | 360 entries, listed in 11.6 s; entry #1 downloaded, 512×288 |
 | GUI: ⌘N with the @NASA/shorts address | PASS | "YouTube playlist: Download lists its videos to choose from." |
-| GUI: ⌘N form for a channel address | FAIL on build 97; fixed in `a538827`; PASS on build 120 for a playlist address (Probe disabled, "Named after each video") | Probe, File name and Connections were still shown. Covered under criterion B (02_NEW_DOWNLOAD_WORKFLOW.md) |
+| GUI: ⌘N form for a channel address | FAIL on build 97; fixed in `b58f20e`; PASS on build 120 for a playlist address (Probe disabled, "Named after each video") | Probe, File name and Connections were still shown. Covered under criterion B (02_NEW_DOWNLOAD_WORKFLOW.md) |
 | GUI: playlist chooser | PASS | "NASA - Shorts", 42 of 42 selected. Filter by title, Select All, Select None, Video / Audio only, the quality menu "Up to 1080p" (Best … 480p) and "Folder named after the playlist" (P1-playlist-chooser.png, 11:26) |
 | GUI: 2 items at "Up to 480p" | PASS | "2 of 42 selected", and the button reads "Download 2 Videos" (P2-two-selected.png, 11:27) |
 | GUI: both items downloaded | PASS | Both are in `Videos/NASA - Shorts/`. "01 - Become a NASA Astronaut!.mp4": 480×854, 63.5 s, 5.2 MB. "02 - From the Moon to the 50-Yard Line.mp4": 480×854, 38.8 s, 4.8 MB (G1-all-downloads.png) |
-| Review of `52d009d`: the same video twice in a YouTube playlist | FAIL (MAJOR) in review; fixed in `3b254a6` | The rule gave entries that share an address a position on the list page, so a playlist that lists one video twice got positions on the playlist address, and every copy failed. Now positions are used only for entries without a page of their own, and only when the list page is itself an engine page. Unit tests |
-| Review of `52d009d`: minor points | Fixed in `3b254a6`, with unit tests | Entries are fetched from the page by position, not from a direct media link that can expire; empty entries keep their positions |
+| Review of `329c2a0`: the same video twice in a YouTube playlist | FAIL (MAJOR) in review; fixed in `64ecd5a` | The rule gave entries that share an address a position on the list page, so a playlist that lists one video twice got positions on the playlist address, and every copy failed. Now positions are used only for entries without a page of their own, and only when the list page is itself an engine page. Unit tests |
+| Review of `329c2a0`: minor points | Fixed in `64ecd5a`, with unit tests | Entries are fetched from the page by position, not from a direct media link that can expire; empty entries keep their positions |
 
 ## 6. Pages on other sites, and pages with several videos
 | Check | Result | Evidence |
 |---|---|---|
 | Page with no video (example.com) | PASS | ⌘N offers "Find Videos on This Page" (B8-plain-page.png). The picker then says "Couldn't Read This Video — Nexus can't find a video at this address." (B9-no-video.png) |
-| Page on another site goes to the engine without a session | PASS | Live suite test 8 checks this before it reads the page. Commit `b7155ac`, verified live: "No session either way: other sites have no cookie domains and the download gets no cookies." |
-| w3schools page with two videos, first run (11:17–11:22) | PASS (app); the test expectation was wrong | Nexus listed the 2 videos in the playlist chooser, as designed. The test expected quality rows and failed. `b7155ac` corrected the test, and entry 1 was saved as H.264 320×176 + AAC, 10.03 s |
-| Picking both videos on that page | FAIL before `52d009d`; PASS after (engine) | Before the fix, the second video was skipped as a duplicate of the first (CHANGELOG). Now videos that share an address are fetched by their position on the page and saved as `<page>#item-N`. Live test 8 downloaded both, each H.264 320×176, 10.03 s (the page shows `mov_bbb.mp4` twice) |
-| Unit tests for the fix | PASS | "Several videos on one page: each keeps its own media link, or else its position on the page" and "Videos that share their page's address download by position, each as its own download". Both are among the 694 Swift tests that passed for build 109 (`dist/release/release-report.txt`). CI was green at `cc1ba66` and `80b0310` |
+| Page on another site goes to the engine without a session | PASS | Live suite test 8 checks this before it reads the page. Commit `1b14e5b`, verified live: "No session either way: other sites have no cookie domains and the download gets no cookies." |
+| w3schools page with two videos, first run (11:17–11:22) | PASS (app); the test expectation was wrong | Nexus listed the 2 videos in the playlist chooser, as designed. The test expected quality rows and failed. `1b14e5b` corrected the test, and entry 1 was saved as H.264 320×176 + AAC, 10.03 s |
+| Picking both videos on that page | FAIL before `329c2a0`; PASS after (engine) | Before the fix, the second video was skipped as a duplicate of the first (CHANGELOG). Now videos that share an address are fetched by their position on the page and saved as `<page>#item-N`. Live test 8 downloaded both, each H.264 320×176, 10.03 s (the page shows `mov_bbb.mp4` twice) |
+| Unit tests for the fix | PASS | "Several videos on one page: each keeps its own media link, or else its position on the page" and "Videos that share their page's address download by position, each as its own download". Both are among the 694 Swift tests that passed for build 109 (`dist/release/release-report.txt`). CI was green at `c5b09d5` and `03fd359` |
 | The same page through the GUI (⌘N → Find Videos on This Page → chooser → download two) | NOT TESTED | Engine PASS on the final code (live suite test 8) |
 | LinkedIn, and players that stream in small pieces (HLS/DASH) on other sites | NOT TESTED | No such page was run in this round |
 
 ## 7. Related: the picker's message and accessibility clients
 | Check | Result | Evidence |
 |---|---|---|
-| An accessibility client reads the picker after "Couldn't Read This Video" | FAIL on build 97; fixed in `1535893`; PASS on build 120 (three full accessibility walks in about 0.3 s each, app responsive) | Twice, after sessions of about 10 minutes, the main thread spent minutes inside one accessibility request and the UI stopped responding. Root cause, reproduced headlessly 9 of 9 times: the message view (ContentUnavailableView) in a sheet that had already drawn makes an endless layout loop. With the fix: 2 ms and no loop. CI was green with it (`80b0310`). VoiceOver itself was not tested end to end. Also in 02_NEW_DOWNLOAD_WORKFLOW.md (finding N4) and under criterion G |
+| An accessibility client reads the picker after "Couldn't Read This Video" | FAIL on build 97; fixed in `f4fb9c6`; PASS on build 120 (three full accessibility walks in about 0.3 s each, app responsive) | Twice, after sessions of about 10 minutes, the main thread spent minutes inside one accessibility request and the UI stopped responding. Root cause, reproduced headlessly 9 of 9 times: the message view (ContentUnavailableView) in a sheet that had already drawn makes an endless layout loop. With the fix: 2 ms and no loop. CI was green with it (`03fd359`). VoiceOver itself was not tested end to end. Also in 02_NEW_DOWNLOAD_WORKFLOW.md (finding N4) and under criterion G |
 
 ## Findings
 | Check | Result | Evidence |
 |---|---|---|
-| X post with 2 items: "1 more item in this post, coming soon." appears next to "Choose from All 2 Items…" | FAIL (minor copy, new, not yet filed) | D-x.png. The note comes from `Sources/NexusSiteMedia/SiteFormatPlanner.swift`, line 66, at `80b0310` |
-| Live test 8 expected quality rows on a page with two videos | PASS (test corrected in `b7155ac`) | Evidence log; commit message |
-| Page with several videos: the second video skipped as a duplicate | PASS (engine) after `52d009d` | Live test 8 downloaded both |
-| ⌘N form for a channel address showed Probe, File name and Connections | Fixed in `a538827`; PASS on build 120 (partly, see 02) | 02_NEW_DOWNLOAD_WORKFLOW.md |
-| The same video twice in a YouTube playlist: every copy failed | Fixed in `3b254a6` (unit tests) | Release-candidate review |
-| Playlist positions, minor points (links that expire, empty entries, more than 1,000 entries) | Fixed in `3b254a6` (unit tests) | Release-candidate review |
-| Accessibility request on the picker's message froze the app | Fixed in `1535893`; PASS on build 120 | Section 7 |
+| X post with 2 items: "1 more item in this post, coming soon." appears next to "Choose from All 2 Items…" | FAIL (minor copy, new, not yet filed) | D-x.png. The note comes from `Sources/NexusSiteMedia/SiteFormatPlanner.swift`, line 66, at `03fd359` |
+| Live test 8 expected quality rows on a page with two videos | PASS (test corrected in `1b14e5b`) | Evidence log; commit message |
+| Page with several videos: the second video skipped as a duplicate | PASS (engine) after `329c2a0` | Live test 8 downloaded both |
+| ⌘N form for a channel address showed Probe, File name and Connections | Fixed in `b58f20e`; PASS on build 120 (partly, see 02) | 02_NEW_DOWNLOAD_WORKFLOW.md |
+| The same video twice in a YouTube playlist: every copy failed | Fixed in `64ecd5a` (unit tests) | Release-candidate review |
+| Playlist positions, minor points (links that expire, empty entries, more than 1,000 entries) | Fixed in `64ecd5a` (unit tests) | Release-candidate review |
+| Accessibility request on the picker's message froze the app | Fixed in `f4fb9c6`; PASS on build 120 | Section 7 |
 
 ## Open items
 **Engine only on the final code (GUI not re-run)**

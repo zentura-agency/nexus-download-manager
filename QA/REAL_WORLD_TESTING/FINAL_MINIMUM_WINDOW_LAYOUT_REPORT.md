@@ -19,7 +19,7 @@ All three are now fixed and verified live at 900 × 612, 1240 × 780 (default) a
 2. **Only four columns could hide.** The list could hide Date Added, Category, ETA and Speed. With the Details panel open in the minimum window the list is about 330 pt wide. Name, Size, Progress and Status together need about 396 pt, so the table scrolled sideways.
 3. **Name only had a minimum width.** The table did not reliably give spare width to Name after a resize. It kept whatever width Name had before.
 
-## Fix (`Sources/NexusUI/Views/Downloads/DownloadsScreen.swift`, commit `0e39cc6`)
+## Fix (`Sources/NexusUI/Views/Downloads/DownloadsScreen.swift`, commit `448f107`)
 - **Table padding:** 36 pt is now reserved for the scroller and the table padding (`listChrome`), measured live plus a few points of slack.
 - **Minimum widths:** Speed is 50 pt, Category 54 pt and Date Added 58 pt. All eight columns still fit the minimum window: 662 of 670 pt.
 - **Hiding order:** columns now hide in this order when they don't fit: Date Added, Category, ETA, Speed, Size, Status. Name and Progress always stay.

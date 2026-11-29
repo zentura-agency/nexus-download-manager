@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-11-29 |
-| Builds covered | GUI first-use install: build **97** (1.0.0, commit `8c2374e`), installed with `scripts/install-latest.sh` at 11:14:47 (install report `install-20261129-111447.txt`: exactly one Nexus app). Live engine suite (`NEXUS_LIVE_TESTS=1`): 11:10 and 11:17–11:22, with build 97's engine code. Wording fixes `043c425` and `52d009d`: in build **109** (`3ea60ad`, marked "dirty" only by a ci.yml edit during packaging), checked by automated tests only. Final build: **122** (`b7c625e`): GUI re-check of the prompt and the install, 23:46–23:48; live engine suite on the final code, 23:40–23:45 (9 of 9 passed). |
+| Builds covered | GUI first-use install: build **97** (1.0.0, commit `7aa8b72`), installed with `scripts/install-latest.sh` at 11:14:47 (install report `install-20261129-111447.txt`: exactly one Nexus app). Live engine suite (`NEXUS_LIVE_TESTS=1`): 11:10 and 11:17–11:22, with build 97's engine code. Wording fixes `40c5c36` and `329c2a0`: in build **109** (`eff0099`, marked "dirty" only by a ci.yml edit during packaging), checked by automated tests only. Final build: **122** (`22a6a4a`): GUI re-check of the prompt and the install, 23:46–23:48; live engine suite on the final code, 23:40–23:45 (9 of 9 passed). |
 | Environment | MacBook with Apple silicon, macOS 27.2.1 |
 | QA profile | `NEXUS_DATA_DIR=/tmp/nxqa`, with no site tools installed before the test. The live suite works in its own throwaway folder in `/tmp`. |
 | User data | Untouched. The QA instance used its own data folder. |
@@ -58,7 +58,7 @@ What the code does with a limit (unchanged since build 97):
 | | Text |
 |---|---|
 | Build 97 (C2-after-download.png) | "To download from YouTube, Dailymotion, Facebook, Instagram and X, Nexus installs three free tools once, from their official releases: …" |
-| Now (`043c425`, then `52d009d`) | "Nexus needs three free tools to download videos and audio from YouTube, Dailymotion, Facebook, Instagram, X, LinkedIn and many other sites. It installs them once from their official releases and keeps them up to date: …" |
+| Now (`40c5c36`, then `329c2a0`) | "Nexus needs three free tools to download videos and audio from YouTube, Dailymotion, Facebook, Instagram, X, LinkedIn and many other sites. It installs them once from their official releases and keeps them up to date: …" |
 
 - The rest of the text is unchanged: the three tools and their licenses, the checksum sentence, "About 130 MB" and the terms line.
 - The same text appears in **Settings → Site Video**. That tab also offers **Update automatically**, **Check for Updates** and a release channel, which back "keeps them up to date".
@@ -69,7 +69,7 @@ What the code does with a limit (unchanged since build 97):
   - each tool's license;
   - "published checksums";
   - "About 130 MB".
-- `043c425` also corrected README.md: yt-dlp is GPLv3+ as Nexus installs it. Its own source is Unlicense, but the macOS release includes GPLv3+ code, as yt-dlp's README says.
+- `40c5c36` also corrected README.md: yt-dlp is GPLv3+ as Nexus installs it. Its own source is Unlicense, but the macOS release includes GPLv3+ code, as yt-dlp's README says.
 - The fix is in build 109 and later.
 
 ## Build 122 re-check (23:46–23:48)
@@ -95,14 +95,14 @@ How the install started: the test did **not** press Install and Continue. To sho
 | The limit message includes the time to try again. A 403 with requests left, or a 404, is not called a limit. | **PASS** | `plainMessageWithTheTimeToRetry` |
 | The prompt's wording (T1). | **PASS** | "The install notice names every named site, says other sites use the tools too, and keeps each license" |
 
-All of these passed in build 109's release run (694 Swift tests, 0 failed) and on CI run 46268635908 (`80b0310`). All but the wording test were already in build 97, whose release run passed 685 tests.
+All of these passed in build 109's release run (694 Swift tests, 0 failed) and on CI run 46268635908 (`03fd359`). All but the wording test were already in build 97, whose release run passed 685 tests.
 
 ## Note: the waiting and failure screens use the message view that froze
-"Waiting for GitHub" and "Couldn't Install Site Video Support" are drawn with the same message view (`EmptyStateView`) as "Couldn't Read This Video". They also appear in the sheet after its first render. That is the pattern behind the accessibility freeze fixed in `1535893` (02_NEW_DOWNLOAD_WORKFLOW.md, finding N4). The fix changes that view, so it covers these screens too. They were never shown in the GUI, so they belong in the final-build check.
+"Waiting for GitHub" and "Couldn't Install Site Video Support" are drawn with the same message view (`EmptyStateView`) as "Couldn't Read This Video". They also appear in the sheet after its first render. That is the pattern behind the accessibility freeze fixed in `f4fb9c6` (02_NEW_DOWNLOAD_WORKFLOW.md, finding N4). The fix changes that view, so it covers these screens too. They were never shown in the GUI, so they belong in the final-build check.
 
 ## Re-test on the final build
 1. A fresh QA profile without tools: ⌘N, a YouTube address, Download. The prompt shows the new wording (LinkedIn, "many other sites", "keeps them up to date"). Check Settings → Site Video too.
-2. Install and Continue: `state.json` lists each SHA-256 and source address, then the picker appears. Repeat this on the final build because the installer unpacks archives and tests yt-dlp through `ChildProcess`. `ChildProcess` was rewritten in `52d009d`, after build 97, and round 2 changes it again (a bound on a child process that keeps writing).
+2. Install and Continue: `state.json` lists each SHA-256 and source address, then the picker appears. Repeat this on the final build because the installer unpacks archives and tests yt-dlp through `ChildProcess`. `ChildProcess` was rewritten in `329c2a0`, after build 97, and round 2 changes it again (a bound on a child process that keeps writing).
 3. Cancel on the prompt: nothing is installed. Cancel during the install: the install stops.
 4. "Waiting for GitHub": use up this network's 60 unauthenticated GitHub requests for the hour, then start the install. Expected:
    - the screen shows GitHub's message and "Nexus will try again automatically; you can leave this open.";

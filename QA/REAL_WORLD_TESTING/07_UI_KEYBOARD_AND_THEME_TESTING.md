@@ -3,10 +3,10 @@
 Date: 2026-11-29.
 
 Builds covered:
-- **Build 97** (1.0.0, commit `8c2374e`), installed with `scripts/install-latest.sh` at 11:14 and run as a QA instance. GUI session 11:20–12:00.
-- **Commit `1535893`** (19:32): the fix for the accessibility freeze. CI run 46268635908 on `80b0310` passed with it.
-- **Build 120** (commit `11dd58a`, installed 23:04): contains the fix. Live re-check at 23:06 (section 7).
-- **Builds 121 and 122** change only the browser extension compared with build 120 (`git diff 11dd58a..b7c625e`), so the app results for build 120 hold for them.
+- **Build 97** (1.0.0, commit `7aa8b72`), installed with `scripts/install-latest.sh` at 11:14 and run as a QA instance. GUI session 11:20–12:00.
+- **Commit `f4fb9c6`** (19:32): the fix for the accessibility freeze. CI run 46268635908 on `03fd359` passed with it.
+- **Build 120** (commit `3c33e03`, installed 23:04): contains the fix. Live re-check at 23:06 (section 7).
+- **Builds 121 and 122** change only the browser extension compared with build 120 (`git diff 3c33e03..22a6a4a`), so the app results for build 120 hold for them.
 
 Environment: MacBook with Apple silicon, macOS 27.2.1. QA profile `NEXUS_DATA_DIR=/tmp/nxqa`, downloads in `/tmp/nxqa-dl`, local test servers on 127.0.0.1. The user's own data was untouched.
 
@@ -27,7 +27,7 @@ Statuses used in this report:
 | Focus | PASS in the ⌘N sheet. Full Keyboard Access: NOT TESTED | section 4 |
 | Dialogs and alerts | PASS, in the dark theme | section 5 |
 | Overflow | PASS at the window size used | section 6 |
-| Accessibility freeze | FAIL in build 97. Fixed in `1535893`. PASS live on build 120 | section 7 |
+| Accessibility freeze | FAIL in build 97. Fixed in `f4fb9c6`. PASS live on build 120 | section 7 |
 | VoiceOver end to end | NOT TESTED | section 8 |
 
 ## 1. Themes
@@ -69,7 +69,7 @@ Cosmetic observations. I found these in the screenshots while writing this repor
 | Tab and Shift+Tab in ⌘N | PASS: focus moves from URL to File name, and back with Shift+Tab | log |
 | Escape | PASS: closes sheets | log; G3-after-escape.png |
 | Cancel button | PASS: closes sheets | log |
-| Return in the ⌘N URL field | PASS (as designed): fills in the file name from the address and doesn't start the download. Only browser pop-ups start the download on Return (fix K5b, `7dd817e`) | log; FINAL_KEYBOARD_FOCUS_REPORT.md |
+| Return in the ⌘N URL field | PASS (as designed): fills in the file name from the address and doesn't start the download. Only browser pop-ups start the download on Return (fix K5b, `cf5c864`) | log; FINAL_KEYBOARD_FOCUS_REPORT.md |
 | ⌘W in Settings | PASS: closes the Settings window | log |
 | Return and Escape on the safety alerts | NOT TESTED: needs keyboard input or windows in front, which were not sent while the Mac was in use | — |
 | Tab order in other sheets (Batch Download, playlist chooser, quality picker) | NOT TESTED: needs keyboard input or windows in front, which were not sent while the Mac was in use | — |
@@ -111,14 +111,14 @@ Test tool note: the tool's synthetic ⌘N left the Command key flag set. The nex
 - The next accessibility request on the sheet never returns, and the app freezes. Any app that reads the screen can send that request: VoiceOver, password managers, window managers.
 - Reproduced in a harness, without the GUI: 9 of 9 runs hung, with 4.5 million AttributeGraph cycle detections in 20 s.
 
-**Fix** (`1535893`): `EmptyStateView` is built from plain stacks (`Sources/NexusUI/Components/StateViews.swift`). The CHANGELOG for 1.0.0 lists it under Accessibility.
+**Fix** (`f4fb9c6`): `EmptyStateView` is built from plain stacks (`Sources/NexusUI/Components/StateViews.swift`). The CHANGELOG for 1.0.0 lists it under Accessibility.
 
 | Check | Result | Evidence |
 |---|---|---|
 | The freeze in build 97 | FAIL: seen twice in the GUI session | log |
-| The same request with the fix | PASS: 2 ms, no cycles | log; commit `1535893` |
+| The same request with the fix | PASS: 2 ms, no cycles | log; commit `f4fb9c6` |
 | Guard test | PASS: `DesignSystemTests.emptyStateAvoidsContentUnavailableView`, "Empty state is built without ContentUnavailableView (accessibility hang in sheets)" | `Tests/NexusUITests/DesignSystemTests.swift` |
-| CI with the fix | PASS: run 46268635908 on `80b0310` | log |
+| CI with the fix | PASS: run 46268635908 on `03fd359` | log |
 | The fix in an installed build | PASS: build 120 and later | install report `install-20261129-230446` |
 | Live re-check | PASS (build 120): ⌘N → `https://example.com/` → Find Videos → "Couldn't Read This Video" on screen. While it showed, the QA tool walked the whole accessibility tree three times, as a screen reader would: 224 elements in 0.31, 0.28 and 0.29 s. CPU went back to 0.5%; the app stayed responsive. (Build 97 hung on the first such request.) VoiceOver itself was not used | R2-error-sheet.png; log |
 

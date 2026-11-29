@@ -90,19 +90,19 @@ Video and audio merges by ffmpeg: YouTube (H.264 + AAC into MP4), Facebook (VP9 
 
 | # | Found by | Problem | Fix (commit) |
 |---|---|---|---|
-| 1 | Live spike | `bv*+ba` silently picked a low-quality complete file instead of merging | video-only `bv` in fallbacks (`a7ec82f`) |
-| 2 | Live spike | YouTube adaptive formats gave an intermittent HTTP 403 | the handler retries once with fresh addresses (`a7ec82f`) |
-| 3 | Security review (medium) | the download pop-up's captured cookies (another site, possibly a private window) could reach the site picker | never passed (`5bb3da4`) |
-| 4 | Both reviews | yt-dlp ignored Nexus's proxy | proxy passed; a password proxy is refused, not bypassed (`5bb3da4`) |
-| 5 | Security review | cookie files could outlive a crash | swept at launch; Temp excluded from backups (`5bb3da4`) |
-| 6 | Correctness review | YouTube downloads ran with cookies first (DRM-only experiment, yt-dlp #17812) | cookieless first, the session only after sign-in errors (`5bb3da4`) |
-| 7 | Correctness review | "Prefer MP4" setting ignored; X `/video/2` downloaded video 1; portrait file names; per-download speed limit ignored | fixed (`5bb3da4`) |
-| 8 | Live test | install failed with a bare "HTTP 403" when GitHub rate-limited the network | plain message with retry time (`6f7a997`); conditional ETag requests, since a 304 doesn't count (`109f66a`) |
-| 9 | Live test | yt-dlp 2026.11 dropped `--no-color` and `--user-agent` from `--help`, so the install smoke test refused it | `--color never`, `--add-headers User-Agent:…`, and only a User-Agent header may be passed (`109f66a`) |
-| 10 | Live test | ffmpeg install got HTTP 404: the checksum exists only next to the pinned build, and the server answers HEAD with 404 for many User-Agents | pin the build with a one-byte GET, then fetch zip and `.sha256` from the same build (`109f66a`, `0a8d9af`) |
-| 11 | Live test | Facebook's SD/HD complete files were hidden whenever sized formats existed | own rows (`109f66a`) |
-| 12 | Live test | silent videos (Instagram) offered no rows | offered with "no sound" (`109f66a`) |
-| 13 | Live test | removed or unavailable videos gave a vague engine error | plain "isn't available" message (`109f66a`) |
+| 1 | Live spike | `bv*+ba` silently picked a low-quality complete file instead of merging | video-only `bv` in fallbacks (`ac2d58d`) |
+| 2 | Live spike | YouTube adaptive formats gave an intermittent HTTP 403 | the handler retries once with fresh addresses (`ac2d58d`) |
+| 3 | Security review (medium) | the download pop-up's captured cookies (another site, possibly a private window) could reach the site picker | never passed (`28fcba8`) |
+| 4 | Both reviews | yt-dlp ignored Nexus's proxy | proxy passed; a password proxy is refused, not bypassed (`28fcba8`) |
+| 5 | Security review | cookie files could outlive a crash | swept at launch; Temp excluded from backups (`28fcba8`) |
+| 6 | Correctness review | YouTube downloads ran with cookies first (DRM-only experiment, yt-dlp #17812) | cookieless first, the session only after sign-in errors (`28fcba8`) |
+| 7 | Correctness review | "Prefer MP4" setting ignored; X `/video/2` downloaded video 1; portrait file names; per-download speed limit ignored | fixed (`28fcba8`) |
+| 8 | Live test | install failed with a bare "HTTP 403" when GitHub rate-limited the network | plain message with retry time (`f65f93f`); conditional ETag requests, since a 304 doesn't count (`39caf36`) |
+| 9 | Live test | yt-dlp 2026.11 dropped `--no-color` and `--user-agent` from `--help`, so the install smoke test refused it | `--color never`, `--add-headers User-Agent:…`, and only a User-Agent header may be passed (`39caf36`) |
+| 10 | Live test | ffmpeg install got HTTP 404: the checksum exists only next to the pinned build, and the server answers HEAD with 404 for many User-Agents | pin the build with a one-byte GET, then fetch zip and `.sha256` from the same build (`39caf36`, `a05a1e2`) |
+| 11 | Live test | Facebook's SD/HD complete files were hidden whenever sized formats existed | own rows (`39caf36`) |
+| 12 | Live test | silent videos (Instagram) offered no rows | offered with "no sound" (`39caf36`) |
+| 13 | Live test | removed or unavailable videos gave a vague engine error | plain "isn't available" message (`39caf36`) |
 
 ## 8. Remaining limitations and scenarios not tested
 

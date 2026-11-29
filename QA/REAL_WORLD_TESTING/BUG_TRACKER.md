@@ -7,19 +7,19 @@ Severity: Critical · High · Medium · Low. Status: Open · Fixed (build N) · 
 | B1 | High | App / pop-ups | "Download File Info" pop-up opened on another Space when the browser was full-screen — invisible to the user | Verified (build 27) |
 | B2 | Low | Extension popup | "Capture downloads" and "Download button…" rows crammed together, no spacing | Fixed (build 27), visual recheck pending |
 | B3 | Low | Media pop-up | Direct media files showed no size ("—") in the renditions table | Verified (build 28) |
-| B4 | Low | Media pop-up | Renditions table wider than the panel: horizontal scrollbar, first column truncated | Still showed a scroller on build 33 (archive.org MP4); fixed-width columns in commit 7b6c6a1, retest pending |
+| B4 | Low | Media pop-up | Renditions table wider than the panel: horizontal scrollbar, first column truncated | Still showed a scroller on build 33 (archive.org MP4); fixed-width columns in commit 52a0df6, retest pending |
 | B5 | Medium | Extension (MV3) | Detected-media list lost when Chrome suspended the idle service worker; panel then showed only the video's own source | Verified (build 28) |
 | B6 | Low | App / permissions | macOS Local Network prompt appeared with generic text and no explanation | Fixed (committed, not yet installed) |
 | B7 | Medium | Extension (Chromium) | With "Ask where to save each file" on (Brave, real profile), the browser's own Save As sheet stayed open after Nexus took the download | Verified (Brave build 30; Chrome build 35: archive.zip and image.iso, no Save As, no duplicate; declined `.bin` correctly falls back to Chrome's own dialog) |
 | B8 | Medium | Extension (media) | YouTube: 4 interface sound effects (6–7 KB mp3) listed as "media on this page"; the video was not | Verified (build 32) |
 | B9 | Medium | Extension (media) | YouTube: no explanation why the video can't be downloaded; overlay suggested "play and try again" | Verified (build 32); duplicate hint fixed in build 33 |
-| B10 | Low | Extension (media) | archive.org: one MP4 listed 3× (stable `/serve/` link + mirror hosts) | Popup fixed (build 33); in-page panel fixed (commit 7b6c6a1) |
+| B10 | Low | Extension (media) | archive.org: one MP4 listed 3× (stable `/serve/` link + mirror hosts) | Popup fixed (build 33); in-page panel fixed (commit 52a0df6) |
 | B11 | Low | Extension popup | Long media names pushed the Download button outside the popup | Fixed (build 33) |
 | B12 | Medium | Extension (media) | No in-page download button / element detection for players inside shadow DOM (archive.org) | Verified (build 33) |
 | B13 | High | Extension (media) | MediaSource players: every DASH/HLS segment listed as a separate "video"; the manifest was pushed out of the 50-item list | Verified (build 35, Firefox DASH-IF and Brave hls.js) |
 | B14 | High | Extension (media) | Regression from the B8 fix (builds 32–34): network-only items under 32 KB were dropped before their kind was known, so small HLS/DASH manifests (`bbb_30fps.mpd`, 3.06 KB) were never listed | Verified (build 35) |
-| B15 | Low | Media pop-up | Resolution and bitrate shown with thousands separators ("3,840×2,160", "14,998 kbps") and truncated | Fixed (2ce5aa2), unit tested; in final build |
-| B16 | Medium | Batch add | 8 confirmed links → banner "5 downloads added" (success); the 3 rejected links (404, 403, unresolvable host) were never mentioned | Fixed (2ce5aa2): banner "Some links weren't added: 5 of 8 … 3 links failed"; unit tested; in final build |
+| B15 | Low | Media pop-up | Resolution and bitrate shown with thousands separators ("3,840×2,160", "14,998 kbps") and truncated | Fixed (a96477c), unit tested; in final build |
+| B16 | Medium | Batch add | 8 confirmed links → banner "5 downloads added" (success); the 3 rejected links (404, 403, unresolvable host) were never mentioned | Fixed (a96477c): banner "Some links weren't added: 5 of 8 … 3 links failed"; unit tested; in final build |
 | U1 | Low | Download list | The list scrolls sideways slightly; the last column (Category) clips | Fixed (build 38): Name is the only flexible column; layout test |
 | B17 | High | Media naming | Streams saved under the playlist's name ("hls [1080p].ts") instead of the page title; the page title never reached the app | Verified (build 42: "hls.js demo.ts") |
 | B18 | Medium | Wording | Technical labels (hls-1080p-8cb25.m3u8, HLS/DASH, Codecs, Est. Size, Retry, "Download File Info", playlist sizes shown as video sizes) | Fixed (build 39), seen live |
