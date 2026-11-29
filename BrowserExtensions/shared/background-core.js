@@ -196,6 +196,7 @@
         cookies: await cookiesFor(info.url, config, info.incognito === true),
         incognito: info.incognito === true,
         explicit,
+        siteEngine: info.siteEngine === true,
       });
       return sendNative(message, explicit ? EXPLICIT_TIMEOUT_MS : AUTO_TIMEOUT_MS);
     }
@@ -580,16 +581,32 @@
           return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : unreachableReason() };
         }
         case 'nexus:sendSiteVideo': {
-          // "Download this video with Nexus" on YouTube, Dailymotion, Facebook, Instagram, X: the
-          // video's own page goes to Nexus, which reads its qualities. Only real video permalinks.
-          if (!Pol.isSiteVideoPage(msg.url)) return { ok: false, reason: 'invalid' };
+          // "Download this video with Nexus" on YouTube, Dailymotion, Facebook, Instagram, X,
+          // LinkedIn: the video's own page goes to Nexus, which reads its qualities. Only real video
+          // permalinks. `generic`: a page on any other site, read by Nexus's site engine; only the
+          // tab's own page (never an address the page put somewhere).
           const tab = sender && sender.tab ? sender.tab
             : (typeof msg.tabId === 'number' ? await api.tabs.get(msg.tabId) : await activeTab());
+          const generic = msg.generic === true;
+          if (generic) {
+            if (!Pol.isWebVideoPage(msg.url) || !tab || tab.url !== msg.url) return { ok: false, reason: 'invalid' };
+          } else if (!Pol.isSiteVideoPage(msg.url)) {
+            return { ok: false, reason: 'invalid' };
+          }
           const page = (tab && tab.url) || null;
           const title = (typeof msg.mediaTitle === 'string' && msg.mediaTitle.trim() ? msg.mediaTitle.slice(0, 300) : null)
             || (tab && tab.title) || null;
           const response = await requestDownload({ url: msg.url, referrer: page, pageURL: page, pageTitle: title,
-            incognito: !!(tab && tab.incognito) }, true);
+            incognito: !!(tab && tab.incognito), siteEngine: generic }, true);
+          return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : unreachableReason() };
+        }
+        case 'nexus:sendPlaylist': {
+          // "Download this playlist" in the popup: the tab's own playlist or channel page.
+          const tab = typeof msg.tabId === 'number' ? await api.tabs.get(msg.tabId) : await activeTab();
+          const list = tab ? Pol.sitePlaylistMatch(tab.url) : null;
+          if (!list || list.url !== msg.url) return { ok: false, reason: 'invalid' };
+          const response = await requestDownload({ url: list.url, referrer: tab.url, pageURL: tab.url,
+            pageTitle: tab.title || null, incognito: !!tab.incognito }, true);
           return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : unreachableReason() };
         }
         case 'nexus:sendUrl': {

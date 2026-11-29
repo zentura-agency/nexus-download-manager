@@ -67,43 +67,65 @@
     }
     shadow = host.attachShadow({ mode: 'closed' });
     const style = document.createElement('style');
+    // One self-contained design: nothing from the page can reach it (closed shadow root, every
+    // control reset with `all: unset`), sizes in px so page zoom and fonts can't misalign it.
     style.textContent = `
       :host { all: initial; }
-      .btn { position: fixed; pointer-events: auto; display: none; align-items: center; gap: 6px;
-        font: 600 12px/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-        color: #fff; background: linear-gradient(135deg, #4c1d95, #2563eb); border: 0; border-radius: 8px;
-        padding: 7px 10px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); opacity: .96; }
-      .btn:hover { opacity: 1; filter: brightness(1.08); }
-      .btn:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
-      .btn svg { width: 14px; height: 14px; }
-      .btn.audio { background: linear-gradient(135deg, #0f766e, #2563eb); }
-      .chip { position: fixed; pointer-events: auto; display: none; align-items: center; gap: 2px;
-        touch-action: none; user-select: none; -webkit-user-select: none; }
-      .chip .btn { position: static; display: inline-flex; cursor: grab; border-radius: 8px 0 0 8px; }
+      *, *::before, *::after { box-sizing: border-box; }
+      .chip { position: fixed; pointer-events: auto; display: none; align-items: stretch; height: 34px;
+        border-radius: 999px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+        color: #fff; background: linear-gradient(135deg, #5b21b6 0%, #2563eb 100%);
+        box-shadow: 0 6px 20px rgba(15, 23, 42, .35), inset 0 0 0 1px rgba(255, 255, 255, .16);
+        font: 600 13px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        letter-spacing: .01em; -webkit-font-smoothing: antialiased; }
+      .chip.audio { background: linear-gradient(135deg, #0f766e 0%, #2563eb 100%); }
+      .chip button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+        height: 100%; color: inherit; cursor: pointer; font: inherit; }
+      .btn { gap: 7px; padding: 0 12px; cursor: grab; white-space: nowrap; }
       .chip.dragging .btn { cursor: grabbing; }
-      .x { pointer-events: auto; border: 0; border-radius: 0 8px 8px 0; padding: 7px 8px; cursor: pointer;
-        font: 700 12px/1 -apple-system, sans-serif; color: #fff; background: rgba(30,27,75,.92);
-        box-shadow: 0 4px 14px rgba(0,0,0,.35); }
-      .x:hover { background: #b91c1c; }
-      .x:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
-      .panel { position: fixed; pointer-events: auto; display: none; width: 340px; max-height: 320px; overflow: auto;
-        font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-        background: #fff; color: #111827; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.35); padding: 8px; }
-      .title { font-weight: 700; padding: 6px 8px 8px; display: flex; justify-content: space-between; align-items: center; }
-      .close { border: 0; background: transparent; font-size: 16px; cursor: pointer; color: inherit; }
-      .item { display: flex; width: 100%; text-align: left; gap: 8px; align-items: center; border: 0; background: transparent;
-        color: inherit; padding: 8px; border-radius: 8px; cursor: pointer; font: inherit; }
-      .item:hover, .item:focus-visible { background: rgba(37,99,235,.12); outline: none; }
-      .kind { font: 700 10px/1 -apple-system, sans-serif; padding: 4px 6px; border-radius: 5px; background: #2563eb; color: #fff; flex: none; }
-      .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-      .size { color: #6b7280; flex: none; font-variant-numeric: tabular-nums; }
-      .note { color: #6b7280; padding: 6px 8px 8px; font-size: 12px; }
-      .status { padding: 6px 8px; font-size: 12px; font-weight: 600; }
-      .ok { color: #15803d; } .err { color: #b91c1c; }
+      .btn svg { width: 15px; height: 15px; flex: none; }
+      .sep { width: 1px; margin: 8px 0; background: rgba(255, 255, 255, .3); flex: none; }
+      .x { width: 32px; font-size: 16px; }
+      .btn:hover, .x:hover { background: rgba(255, 255, 255, .15); }
+      .btn:focus-visible, .x:focus-visible { box-shadow: inset 0 0 0 2px #bae6fd; }
+      .panel { --bg: #ffffff; --fg: #0f172a; --muted: #64748b; --line: rgba(15, 23, 42, .10);
+        --hover: rgba(37, 99, 235, .08); --accent: #2563eb; --primary: rgba(37, 99, 235, .07); --ok: #15803d; --err: #b91c1c;
+        position: fixed; pointer-events: auto; display: none; overflow: auto; overscroll-behavior: contain;
+        background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; padding: 6px;
+        box-shadow: 0 18px 48px rgba(2, 6, 23, .35);
+        font: 400 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        -webkit-font-smoothing: antialiased; text-align: left; }
+      .head { display: flex; align-items: flex-start; gap: 10px; padding: 10px 8px 8px 10px; }
+      .head .t { flex: 1; min-width: 0; }
+      .eyebrow { display: block; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+      .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+        font-size: 14px; font-weight: 650; line-height: 1.3; word-break: break-word; }
+      .eyebrow + .title { margin-top: 3px; }
+      .close { all: unset; flex: none; width: 26px; height: 26px; border-radius: 999px; display: grid; place-items: center;
+        color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; }
+      .close:hover { background: var(--hover); color: var(--fg); }
+      .close:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+      .item { all: unset; box-sizing: border-box; display: flex; width: 100%; align-items: center; gap: 10px;
+        padding: 9px 10px; border-radius: 10px; cursor: pointer; color: var(--fg); font: inherit; }
+      .item:hover { background: var(--hover); }
+      .item:focus-visible { background: var(--hover); box-shadow: inset 0 0 0 2px var(--accent); }
+      .item.primary { background: var(--primary); }
+      .item.primary:hover { background: var(--hover); }
+      .kind { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .04em; line-height: 1; padding: 5px 7px;
+        border-radius: 6px; background: var(--accent); color: #fff; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .kind.audio { background: #0f766e; }
+      .kind.site { background: linear-gradient(135deg, #5b21b6, #2563eb); }
+      .label { flex: 1; min-width: 0; }
+      .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+      .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+      .size { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+      .divider { height: 1px; background: var(--line); margin: 4px 8px; }
+      .note { color: var(--muted); padding: 6px 10px 8px; font-size: 12px; }
+      .status { margin: 4px 6px 6px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; background: var(--hover); }
+      .status.ok { color: var(--ok); } .status.err { color: var(--err); }
       @media (prefers-color-scheme: dark) {
-        .panel { background: #1f2937; color: #f3f4f6; }
-        .note, .size { color: #9ca3af; }
-        .ok { color: #4ade80; } .err { color: #f87171; }
+        .panel { --bg: #0f172a; --fg: #f1f5f9; --muted: #94a3b8; --line: rgba(255, 255, 255, .10);
+          --hover: rgba(255, 255, 255, .07); --accent: #3b82f6; --primary: rgba(99, 102, 241, .16); --ok: #4ade80; --err: #f87171; }
       }`;
     button = document.createElement('button');
     button.className = 'btn';
@@ -131,7 +153,10 @@
     }, true);
     chip = document.createElement('div');
     chip.className = 'chip';
-    chip.append(button, closeButton);
+    const separator = document.createElement('span');
+    separator.className = 'sep';
+    separator.setAttribute('aria-hidden', 'true');
+    chip.append(button, separator, closeButton);
     chip.addEventListener('mouseenter', () => clearTimeout(hideTimer));
     button.addEventListener('pointerdown', onDragStart);
     panel = document.createElement('div');
@@ -190,11 +215,16 @@
     pos = Pol.clampOverlayPosition(pos, dragOffset, window.innerWidth, window.innerHeight, box.width, box.height);
     chip.style.left = pos.left + 'px';
     chip.style.top = pos.top + 'px';
-    if (panel.style.display === 'block') {
-      panel.style.left = Math.max(8, Math.min(window.innerWidth - 348, pos.left - 200)) + 'px';
-      const below = pos.top + 36;
-      panel.style.top = (below + 320 > window.innerHeight ? Math.max(8, pos.top - 330) : below) + 'px';
-    }
+    if (panel.style.display === 'block') placePanel();
+  }
+
+  /** Opens the panel next to the button, fully inside the window whatever its size. */
+  function placePanel() {
+    const p = Pol.overlayPanelPosition(chip.getBoundingClientRect(), window.innerWidth, window.innerHeight, 360, 440);
+    panel.style.left = p.left + 'px';
+    panel.style.top = p.top + 'px';
+    panel.style.width = p.width + 'px';
+    panel.style.maxHeight = p.maxHeight + 'px';
   }
 
   function show(el, options) {
@@ -204,7 +234,7 @@
     targetKind = kindOf(el);
     docked = !!(options && options.docked);
     const audio = targetKind === 'audio';
-    button.classList.toggle('audio', audio);
+    chip.classList.toggle('audio', audio);
     button.querySelector('.label').textContent = audio ? 'Download this audio' : 'Download this video';
     button.setAttribute('aria-label', audio ? 'Download this audio with Nexus' : 'Download this video with Nexus');
     chip.style.display = 'inline-flex';
@@ -294,52 +324,130 @@
 
   async function togglePanel() {
     if (panel.style.display === 'block') { panel.style.display = 'none'; return; }
+    // The video's own title heads the panel; "Download with Nexus" when the page doesn't say.
+    const title = Pol.pickMediaTitle(titleSources(target), location.href);
     panel.style.display = 'block';
-    place();
-    panel.replaceChildren(header('Download with Nexus'), note('Looking for media on this page…'));
+    panel.replaceChildren(header(title), note('Looking for media on this page\u2026'));
+    placePanel();
     const reply = await send({ cmd: 'nexus:getMedia' });
     const items = Pol.overlayItems(reply && reply.items, directSource(target), targetKind);
-    panel.replaceChildren(header('Download with Nexus'));
-    // YouTube, Dailymotion, Facebook, Instagram, X: Nexus reads the video's own page.
+    const streaming = !!(reply && reply.blobStream) || Pol.isStreamPlayer(target && (target.currentSrc || target.src));
+    panel.replaceChildren(header(title));
+    // YouTube, Dailymotion, Facebook, Instagram, X, LinkedIn: Nexus reads the video's own page.
     const site = currentSiteTarget();
+    const hint = site ? '' : Pol.siteVideoHint(location.href);
+    let primary = false;
     if (site) {
-      panel.append(siteButton(site));
-      if (items.length === 0) {
-        panel.append(note('Next, you choose video or audio and the quality.'));
-        return;
-      }
-    } else {
-      const hint = Pol.siteVideoHint(location.href);
-      if (hint) {
-        panel.append(note(hint));
-        if (items.length === 0) return;
-      }
+      panel.append(siteButton(site, title));
+      primary = true;
+    } else if (!hint && targetKind === 'video' && (streaming || items.length === 0) && Pol.isWebVideoPage(location.href)) {
+      // Any other site whose player streams in pieces: Nexus's site engine reads the page itself.
+      panel.append(webButton(title));
+      primary = true;
     }
-    if (items.length === 0) {
+    if (items.length > 0) {
+      if (primary) panel.append(divider());
+      const names = Pol.numberDuplicateTitles(items.map((i) => Pol.mediaItemLabel(i).title));
+      items.forEach((item, i) => panel.append(itemButton(item, names[i])));
+    }
+    if (hint && items.length === 0) {
+      panel.append(note(hint));
+    } else if (!primary && items.length === 0) {
       const what = targetKind === 'audio' ? 'audio' : 'video';
       panel.append(note(Pol.emptyMediaMessage(what, {
-        blobStream: !!(reply && reply.blobStream) || Pol.isStreamPlayer(target && (target.currentSrc || target.src)),
+        blobStream: streaming,
         playing: !!(target && target.paused === false && target.currentTime > 1),
       })));
-      return;
+    } else {
+      panel.append(note(primary ? 'Next, you choose video or audio and the quality in Nexus.'
+        : 'Next, you choose the quality and where to save it.'));
     }
-    for (const item of items) panel.append(itemButton(item));
-    panel.append(note('Next, you choose the quality and where to save it.'));
+    placePanel();
   }
 
-  function header(text) {
+  function header(title) {
     const div = document.createElement('div');
-    div.className = 'title';
-    const span = document.createElement('span');
-    span.textContent = text;
+    div.className = 'head';
+    const text = document.createElement('div');
+    text.className = 't';
+    const main = document.createElement('div');
+    main.className = 'title';
+    if (title) {
+      const eyebrow = document.createElement('span');
+      eyebrow.className = 'eyebrow';
+      eyebrow.textContent = 'Download with Nexus';
+      main.textContent = title;
+      main.title = title;
+      text.append(eyebrow, main);
+    } else {
+      main.textContent = 'Download with Nexus';
+      text.append(main);
+    }
     const close = document.createElement('button');
     close.className = 'close';
     close.type = 'button';
     close.setAttribute('aria-label', 'Close');
-    close.textContent = '×';
+    close.textContent = '\u00d7';
     close.addEventListener('click', (e) => { e.stopPropagation(); panel.style.display = 'none'; });
-    div.append(span, close);
+    div.append(text, close);
     return div;
+  }
+
+  function divider() {
+    const div = document.createElement('div');
+    div.className = 'divider';
+    return div;
+  }
+
+  /** One row: a badge, a name with a detail line under it, and an optional size. */
+  function row(badge, badgeClass, name, sub, size) {
+    const b = document.createElement('button');
+    b.className = 'item';
+    b.type = 'button';
+    const kind = document.createElement('span');
+    kind.className = 'kind' + (badgeClass ? ' ' + badgeClass : '');
+    kind.textContent = badge;
+    const label = document.createElement('span');
+    label.className = 'label';
+    const n = document.createElement('span');
+    n.className = 'name';
+    n.textContent = name;
+    label.append(n);
+    if (sub) {
+      const d = document.createElement('span');
+      d.className = 'sub';
+      d.textContent = sub;
+      label.append(d);
+    }
+    b.append(kind, label);
+    if (size) {
+      const sz = document.createElement('span');
+      sz.className = 'size';
+      sz.textContent = size;
+      b.append(sz);
+    }
+    return b;
+  }
+
+  /** Shows the result of a click under the list. */
+  function showStatus(reply, okText) {
+    panel.querySelectorAll('.status').forEach((el) => el.remove());
+    const status = document.createElement('div');
+    status.className = 'status';
+    panel.append(status);
+    if (reply && reply.ok) {
+      status.className = 'status ok';
+      status.textContent = okText;
+      setTimeout(hide, 1500);
+      return;
+    }
+    const reason = reply && reply.reason;
+    status.className = 'status err';
+    status.textContent = reason === 'host-missing'
+      ? 'Nexus isn\u2019t set up for this browser yet: in Nexus, open Tools \u2192 Browser Integration.'
+      : reason === 'app-unavailable'
+        ? 'Nexus isn\u2019t running. Open Nexus, then try again.'
+        : 'Nexus couldn\u2019t take this video (' + (reason || 'error') + ').';
   }
 
   function note(text) {
@@ -360,6 +468,13 @@
     let node = el;
     for (let depth = 0; node && depth < 12 && links.length < 200; depth += 1, node = node.parentElement) {
       if (!node.querySelectorAll) continue;
+      // LinkedIn feed posts carry their id on the post element (data-urn), not in a link.
+      const urn = node.getAttribute ? (node.getAttribute('data-urn') || node.getAttribute('data-id') || '') : '';
+      const activity = /^urn:li:activity:([0-9]{10,25})$/.exec(urn);
+      if (activity) {
+        const permalink = 'https://www.linkedin.com/feed/update/urn:li:activity:' + activity[1] + '/';
+        if (!links.includes(permalink)) links.push(permalink);
+      }
       for (const a of node.querySelectorAll('a[href]')) {
         if (links.length >= 200) break;
         if (a.href && !links.includes(a.href)) links.push(a.href);
@@ -369,88 +484,51 @@
     return links;
   }
 
-  function siteButton(site) {
-    const b = document.createElement('button');
-    b.className = 'item';
-    b.type = 'button';
-    const kind = document.createElement('span');
-    kind.className = 'kind';
-    kind.textContent = site.name;
-    const name = document.createElement('span');
-    name.className = 'name';
-    name.textContent = 'Download this video';
-    name.title = site.url;
-    b.append(kind, name);
+  function siteButton(site, title) {
+    const b = row(site.name, 'site', 'Download this video', 'Video or audio, any quality \u00b7 ' + site.name);
+    b.classList.add('primary');
+    b.title = site.url;
     b.addEventListener('click', async (e) => {
       e.stopPropagation();
-      const status = document.createElement('div');
-      status.className = 'status';
-      status.textContent = 'Sending to Nexus…';
-      panel.append(status);
       // Worked out again now: the page may have moved on to another video since the list opened.
       const now = currentSiteTarget() || site;
-      const mediaTitle = Pol.pickMediaTitle(titleSources(target), location.href);
-      const reply = await send({ cmd: 'nexus:sendSiteVideo', url: now.url, mediaTitle });
-      if (reply && reply.ok) {
-        status.className = 'status ok';
-        status.textContent = 'Opened in Nexus \u2013 choose video or audio there.';
-        setTimeout(hide, 1500);
-      } else {
-        status.className = 'status err';
-        const reason = reply && reply.reason;
-        status.textContent = reason === 'host-missing'
-          ? 'Nexus isn’t set up for this browser yet: in Nexus, open Tools → Browser Integration.'
-          : reason === 'app-unavailable'
-            ? 'Nexus isn’t running. Open Nexus, then try again.'
-            : 'Nexus couldn’t take this video (' + (reason || 'error') + ').';
-      }
+      const reply = await send({ cmd: 'nexus:sendSiteVideo', url: now.url, mediaTitle: title || Pol.pickMediaTitle(titleSources(target), location.href) });
+      showStatus(reply, 'Opened in Nexus \u2013 choose video or audio there.');
     });
     return b;
   }
 
-  function itemButton(item) {
-    const b = document.createElement('button');
-    b.className = 'item';
-    b.type = 'button';
-    const kind = document.createElement('span');
-    kind.className = 'kind';
+  /** A detected stream or file; `name` is its numbered title when two would read the same. */
+  function itemButton(item, name) {
     const label = Pol.mediaItemLabel(item);
-    kind.textContent = label.badge;
-    const name = document.createElement('span');
-    name.className = 'name';
-    name.textContent = label.title;
-    name.title = label.detail + '\n' + item.url;
-    const size = document.createElement('span');
-    size.className = 'size';
     // Streams: the playlist's own size is not the video's, so none is shown.
-    size.textContent = item.kind === 'hls' || item.kind === 'dash' ? '' : Pol.formatBytes(item.size);
-    b.append(kind, name, size);
+    const size = item.kind === 'hls' || item.kind === 'dash' ? '' : Pol.formatBytes(item.size);
+    const b = row(label.badge, label.badge === 'AUDIO' ? 'audio' : '', name || label.title, label.detail, size);
+    b.title = label.detail + '\n' + item.url;
     b.addEventListener('click', async (e) => {
       e.stopPropagation();
-      const status = document.createElement('div');
-      status.className = 'status';
-      status.textContent = 'Sending to Nexus…';
-      panel.append(status);
       const mediaTitle = Pol.pickMediaTitle(titleSources(target), location.href);
       const reply = await send({ cmd: 'nexus:downloadMedia', url: item.url, direct: item.source === 'element', mediaTitle });
-      if (reply && reply.ok) {
-        status.className = 'status ok';
-        status.textContent = 'Opened in Nexus \u2013 choose the quality there.';
-        setTimeout(hide, 1500);
-      } else {
-        status.className = 'status err';
-        status.textContent = reply && reply.reason === 'app-unavailable'
-          ? 'Nexus isn’t running or isn’t connected to this browser.'
-          : 'Nexus couldn’t take this media (' + ((reply && reply.reason) || 'error') + ').';
-      }
+      showStatus(reply, 'Opened in Nexus – choose the quality there.');
     });
     return b;
   }
 
-  /**
-   * Title candidates for the player the user clicked (U6). Reads only visible text and meta tags;
-   * never paths. Feed pages (Reddit, news sites) have one title per post, not per tab.
-   */
+  /** Any other site: the page itself goes to Nexus's site engine (yt-dlp reads about 1,800 sites). */
+  function webButton(title) {
+    let host = '';
+    try { host = new URL(location.href).hostname.replace(/^www\./, ''); } catch (_) { /* keep empty */ }
+    const b = row('VIDEO', 'site', 'Download this video', 'Read by Nexus\u2019s site engine' + (host ? ' \u00b7 ' + host : ''));
+    b.classList.add('primary');
+    b.title = location.href;
+    b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const reply = await send({ cmd: 'nexus:sendSiteVideo', url: location.href, generic: true, mediaTitle: title || '' });
+      showStatus(reply, 'Opened in Nexus \u2013 choose video or audio there.');
+    });
+    return b;
+  }
+
   function titleSources(el) {
     const meta = (sel) => { const m = document.querySelector(sel); return m ? m.getAttribute('content') : ''; };
     let post = '';

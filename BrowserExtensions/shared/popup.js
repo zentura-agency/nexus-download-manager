@@ -128,24 +128,30 @@
     // YouTube, Dailymotion, Facebook, Instagram, X: send the video's own page to Nexus.
     const pageURL = currentTab && currentTab.url;
     const site = Pol.siteVideoTarget(pageURL, []);
-    const siteNotice = site ? '' : Pol.siteVideoHint(pageURL);
+    // A playlist or channel page: Nexus lists its videos to choose from.
+    const playlist = site ? null : Pol.sitePlaylistMatch(pageURL);
+    const siteNotice = site || playlist ? '' : Pol.siteVideoHint(pageURL);
     const siteRow = $('media-site');
-    siteRow.hidden = !site;
-    if (site) {
+    siteRow.hidden = !site && !playlist;
+    if (site || playlist) {
       const siteButton = $('media-site-button');
-      siteButton.textContent = 'Download this ' + site.name + ' video';
+      siteButton.textContent = site ? 'Download this ' + site.name + ' video' : 'Download this ' + playlist.name + ' playlist';
       siteButton.onclick = async () => {
         siteButton.disabled = true;
-        const result = await command('nexus:sendSiteVideo', { tabId: currentTab.id, url: site.url });
-        showMessage(result.ok ? 'Opened in Nexus \u2013 choose video or audio there.' : reasonText(result.reason, 'site'), result.ok);
+        const result = site
+          ? await command('nexus:sendSiteVideo', { tabId: currentTab.id, url: site.url })
+          : await command('nexus:sendPlaylist', { tabId: currentTab.id, url: playlist.url });
+        showMessage(result.ok ? (site ? 'Opened in Nexus \u2013 choose video or audio there.' : 'Opened in Nexus \u2013 choose the videos there.')
+          : reasonText(result.reason, 'site'), result.ok);
         siteButton.disabled = false;
       };
     }
+    const site_ = site || playlist;
     // A site button or hint replaces the generic "start playback" hint, which would contradict it.
-    $('media-empty').hidden = items.length > 0 || !!site || !!siteNotice;
+    $('media-empty').hidden = items.length > 0 || !!site_ || !!siteNotice;
     const streamNote = $('media-stream-note');
     if (siteNotice) streamNote.textContent = siteNotice;
-    streamNote.hidden = !!site || !(siteNotice || (reply && reply.blobStream && items.length === 0));
+    streamNote.hidden = !!site_ || !(siteNotice || (reply && reply.blobStream && items.length === 0));
     for (const item of items) {
       const li = document.createElement('li');
       const text = document.createElement('div');

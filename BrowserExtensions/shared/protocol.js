@@ -127,6 +127,8 @@
       cookies: typeof d.cookies === 'string' && utf8Length(d.cookies) <= MAX_COOKIE_BYTES ? d.cookies : null,
       incognito: d.incognito === true,
       explicit: d.explicit === true,
+      // The user asked Nexus's site engine to read this page (a video page on any site).
+      siteEngine: d.siteEngine === true && d.explicit === true,
     });
     return msg;
   }

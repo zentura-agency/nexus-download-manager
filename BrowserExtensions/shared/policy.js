@@ -396,6 +396,7 @@
     { name: 'Facebook', domains: ['facebook.com', 'fb.watch'] },
     { name: 'Instagram', domains: ['instagram.com'] },
     { name: 'X', domains: ['x.com', 'twitter.com'] },
+    { name: 'LinkedIn', domains: ['linkedin.com'] },
   ]);
 
   function siteVideoSite(url) {
@@ -419,6 +420,7 @@
     'fb.watch': 'Facebook',
     'instagram.com': 'Instagram', 'www.instagram.com': 'Instagram',
     'x.com': 'X', 'www.x.com': 'X', 'mobile.x.com': 'X', 'twitter.com': 'X', 'www.twitter.com': 'X', 'mobile.twitter.com': 'X',
+    'linkedin.com': 'LinkedIn', 'www.linkedin.com': 'LinkedIn',
   });
   const SITE_URL_MAX = 4096;
   const isYouTubeID = (s) => /^[A-Za-z0-9_-]{11}$/.test(s);
@@ -493,6 +495,18 @@
       if (seg.length === 3 && kinds.includes(seg[1]) && isName(seg[0], 1, 30)) return post(seg[1], seg[2]); // /<user>/reel/<code>
       return null;
     }
+    if (name === 'LinkedIn') {
+      // A post: /posts/<slug>-<id>-<4 characters>/ or /feed/update/urn:li:activity:<id>/ (yt-dlp's LinkedIn extractor).
+      if (seg.length === 2 && seg[0] === 'posts') {
+        const m = /^[A-Za-z0-9_%.-]+-([0-9]{10,25})-[A-Za-z0-9_]{4}$/.exec(seg[1]);
+        return m ? make('https://www.linkedin.com/posts/' + seg[1] + '/', m[1]) : null;
+      }
+      if (seg.length === 3 && seg[0] === 'feed' && seg[1] === 'update') {
+        const m = /^urn:li:activity:([0-9]{10,25})$/.exec(decodeSafe(seg[2]));
+        return m ? make('https://www.linkedin.com/feed/update/urn:li:activity:' + m[1] + '/', m[1]) : null;
+      }
+      return null;
+    }
     // X: /<user>/status/<id>, /i/status/<id>, /i/web/status/<id> (optionally /video/<n> or /photo/<n>), /i/spaces/<id>
     const status = (user, id, rest) => {
       if (!isNumericID(id)) return null;
@@ -515,9 +529,57 @@
     return seg[1] === 'status' && isXUser(seg[0]) ? status(seg[0], seg[2], seg.slice(3)) : null;
   }
 
+  /**
+   * A playlist, channel or album page (the app's SitePageClassifier.playlist, rule for rule):
+   * YouTube /playlist?list=, a watch address naming a list (not a mix), /@handle[/videos|shorts|streams],
+   * /channel|c|user/<name>[/tab]; Dailymotion /playlist/<id>. `{ name, url }` (canonical) or null.
+   */
+  function sitePlaylistMatch(value) {
+    if (typeof value !== 'string' || value.length > SITE_URL_MAX) return null;
+    const u = parseURL(value.trim());
+    if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password) return null;
+    if (u.port && u.port !== '80' && u.port !== '443') return null;
+    const host = u.hostname.toLowerCase().replace(/\.$/, '');
+    const name = SITE_VIDEO_HOSTS[host];
+    const seg = u.pathname.split('/').filter(Boolean);
+    const listID = (s) => typeof s === 'string' && isToken(s, 10, 64);
+    if (name === 'YouTube' && host !== 'youtu.be' && !host.endsWith('youtube-nocookie.com')) {
+      const list = u.searchParams.get('list');
+      if (seg.length === 1 && (seg[0] === 'playlist' || seg[0] === 'watch') && listID(list) && !/^(RD|UL)/.test(list)) {
+        return { name, url: 'https://www.youtube.com/playlist?list=' + list };
+      }
+      const tabs = ['videos', 'shorts', 'streams'];
+      if (seg.length >= 1 && seg[0].startsWith('@') && isName(seg[0].slice(1), 3, 100) && seg.length <= 2) {
+        const tab = seg.length === 2 ? seg[1] : 'videos';
+        return tabs.includes(tab) ? { name, url: 'https://www.youtube.com/' + seg[0] + '/' + tab } : null;
+      }
+      if (['channel', 'c', 'user'].includes(seg[0]) && seg.length >= 2 && seg.length <= 3 && isName(seg[1], 2, 100)) {
+        const tab = seg.length === 3 ? seg[2] : 'videos';
+        return tabs.includes(tab) ? { name, url: 'https://www.youtube.com/' + seg[0] + '/' + seg[1] + '/' + tab } : null;
+      }
+      return null;
+    }
+    if (name === 'Dailymotion' && host !== 'dai.ly' && seg.length === 2 && seg[0] === 'playlist' && isDailymotionID(seg[1])) {
+      return { name, url: 'https://www.dailymotion.com/playlist/' + seg[1] };
+    }
+    return null;
+  }
+
   /** True when `url` is the page of one video or post on a supported video site. */
   function isSiteVideoPage(url) {
     return siteVideoMatch(url) !== null;
+  }
+
+  /**
+   * A web page on any other site, which Nexus's site engine (yt-dlp: about 1,800 sites plus
+   * common players) may read: http(s), no user name or password, not one of the sites handled
+   * above, and not a media file itself.
+   */
+  function isWebVideoPage(url) {
+    const u = parseURL(url);
+    if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname || u.username || u.password) return false;
+    if (String(url).length > SITE_URL_MAX || siteVideoSite(u.href)) return false;
+    return !/\.(mp4|m4v|mov|webm|mkv|avi|m3u8|mpd|mp3|m4a|aac|wav|flac|ogg|opus|ts)$/i.test(u.pathname);
   }
 
   /**
@@ -563,7 +625,7 @@
   /** A hint for supported sites when no single video is in view (home page, search…), else ''. */
   function siteVideoHint(pageURL) {
     const site = siteVideoSite(pageURL);
-    if (!site || isSiteVideoPage(pageURL)) return '';
+    if (!site || isSiteVideoPage(pageURL) || sitePlaylistMatch(pageURL)) return '';
     return 'Open the ' + site.name + ' video itself (its own page), then use Download with Nexus there.';
   }
 
@@ -717,8 +779,76 @@
     return /#EXTINF/.test(text) ? 'media' : '';
   }
 
+  /*
+   * Query parameters that only sign or time-limit a media address (CDN tokens, expiry stamps,
+   * cache busters): the same video fetched again gets new values (LinkedIn's e=…&t=…, CloudFront's
+   * Policy/Signature, Akamai's hdnts, S3/GCS signatures).
+   */
+  const VOLATILE_QUERY = /^(e|t|exp|expires|expiry|expire|token|tok|sig|signature|policy|key-pair-id|hdnts|hdntl|hmac|auth|acl|st|ttl|nonce|ts|timestamp|cb|rand|_|x-amz-[a-z-]+|x-goog-[a-z-]+|se|sp|sv|sr|ske|skoid|sktid|skt|sks|skv)$/i;
+
+  /** Address of a media resource without its signing parameters: equal for the same stream or file. */
+  function streamIdentity(url) {
+    const u = parseURL(url);
+    if (!u) return String(url || '');
+    const kept = [];
+    for (const [k, v] of u.searchParams) if (!VOLATILE_QUERY.test(k)) kept.push(k + '=' + v);
+    kept.sort();
+    return u.host.toLowerCase() + u.pathname + (kept.length ? '?' + kept.join('&') : '');
+  }
+
+  /**
+   * One row per stream or file: the same address fetched again with fresh tokens is listed once
+   * (the newest, whose token is still valid).
+   */
+  function dedupeMediaItems(items) {
+    const seen = new Set();
+    const out = [];
+    for (let i = items.length - 1; i >= 0; i -= 1) {
+      const it = items[i];
+      if (!it) continue;
+      const key = (it.kind || '') + '|' + streamIdentity(it.url);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(it);
+    }
+    return out.reverse();
+  }
+
+  /** Distinct rows that would read the same get a number ("Video 1 – choose quality", "Video 2 – …"). */
+  function numberDuplicateTitles(titles) {
+    const counts = new Map();
+    for (const t of titles) counts.set(t, (counts.get(t) || 0) + 1);
+    const seen = new Map();
+    return titles.map((t) => {
+      if (counts.get(t) < 2) return t;
+      const n = (seen.get(t) || 0) + 1;
+      seen.set(t, n);
+      const m = /^(Video|Audio)(\b.*)$/.exec(t);
+      return m ? m[1] + ' ' + n + m[2] : t + ' (' + n + ')';
+    });
+  }
+
+  /**
+   * Where the panel opens: below the button when there is room, else above; right edges aligned;
+   * always fully inside the viewport (8 px margin), and never wider or taller than it.
+   */
+  function overlayPanelPosition(anchor, viewportWidth, viewportHeight, preferredWidth, preferredHeight) {
+    const margin = 8;
+    const width = Math.max(220, Math.min(preferredWidth || 360, viewportWidth - margin * 2));
+    const maxHeight = Math.max(160, Math.min(preferredHeight || 420, viewportHeight - margin * 2));
+    let left = anchor.right - width;
+    left = Math.max(margin, Math.min(viewportWidth - width - margin, left));
+    const below = anchor.bottom + 6;
+    const above = anchor.top - 6 - maxHeight;
+    let top;
+    if (below + maxHeight <= viewportHeight - margin) top = below;
+    else if (above >= margin) top = above;
+    else top = Math.max(margin, viewportHeight - margin - maxHeight);
+    return { left: Math.round(left), top: Math.round(top), width: Math.round(width), maxHeight: Math.round(maxHeight) };
+  }
+
   function collapseStreamVariants(items) {
-    let list = Array.isArray(items) ? items : [];
+    let list = dedupeMediaItems(Array.isArray(items) ? items : []);
     // U12: MP4 pieces fetched by a stream player (X: /amplify_video/…/vid/…/<id>.mp4 next to an
     // HLS playlist on the same host) are parts of that stream, not separate videos.
     const streamHosts = new Set(list.filter((i) => i && (i.kind === 'hls' || i.kind === 'dash')).map((i) => hostOf(i.url)));
@@ -816,7 +946,13 @@
     MIN_NETWORK_MEDIA_BYTES,
     isMediaNoise,
     isNativeHostMissingError,
+    streamIdentity,
+    dedupeMediaItems,
+    numberDuplicateTitles,
+    overlayPanelPosition,
     isSiteVideoPage,
+    sitePlaylistMatch,
+    isWebVideoPage,
     siteVideoMatch,
     siteVideoTarget,
     sameSitePage,

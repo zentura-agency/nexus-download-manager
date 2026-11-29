@@ -1,64 +1,294 @@
 {
   "comment": "Video page addresses and what both the extension (policy.js siteVideoMatch) and the app (SitePageClassifier.swift) must make of them: the site and canonical address, or null when the page is not a single video. Checked by BrowserExtensions/tests/policy.test.mjs and Tests/NexusCoreTests/SitePageClassifierTests.swift.",
   "cases": [
-    { "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw", "site": "YouTube", "canonical": "https://www.youtube.com/watch?v=jNQXAC9IVRw" },
-    { "url": "https://m.youtube.com/watch?v=jNQXAC9IVRw&t=10s", "site": "YouTube", "canonical": "https://www.youtube.com/watch?v=jNQXAC9IVRw" },
-    { "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw&list=PL0123456789", "site": "YouTube", "canonical": "https://www.youtube.com/watch?v=jNQXAC9IVRw" },
-    { "url": "https://youtu.be/jNQXAC9IVRw?si=abc", "site": "YouTube", "canonical": "https://www.youtube.com/watch?v=jNQXAC9IVRw" },
-    { "url": "https://www.youtube.com/shorts/abc_DEF-123", "site": "YouTube", "canonical": "https://www.youtube.com/shorts/abc_DEF-123" },
-    { "url": "https://www.youtube.com/live/jNQXAC9IVRw", "site": "YouTube", "canonical": "https://www.youtube.com/watch?v=jNQXAC9IVRw" },
-    { "url": "https://music.youtube.com/watch?v=jNQXAC9IVRw", "site": "YouTube", "canonical": "https://music.youtube.com/watch?v=jNQXAC9IVRw" },
-    { "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw", "site": "YouTube", "canonical": "https://www.youtube.com/watch?v=jNQXAC9IVRw" },
-    { "url": "https://www.dailymotion.com/video/x5kesuj", "site": "Dailymotion", "canonical": "https://www.dailymotion.com/video/x5kesuj" },
-    { "url": "https://www.dailymotion.com/video/x5kesuj_some-title_news", "site": "Dailymotion", "canonical": "https://www.dailymotion.com/video/x5kesuj" },
-    { "url": "https://dai.ly/x5kesuj", "site": "Dailymotion", "canonical": "https://www.dailymotion.com/video/x5kesuj" },
-    { "url": "https://geo.dailymotion.com/player.html?video=x89eyek", "site": "Dailymotion", "canonical": "https://www.dailymotion.com/video/x89eyek" },
-    { "url": "https://www.facebook.com/cnn/videos/10155529876156509/", "site": "Facebook", "canonical": "https://www.facebook.com/watch/?v=10155529876156509" },
-    { "url": "https://www.facebook.com/john.smith/videos/10155529876156509/", "site": "Facebook", "canonical": "https://www.facebook.com/watch/?v=10155529876156509" },
-    { "url": "https://www.facebook.com/reel/1234567890", "site": "Facebook", "canonical": "https://www.facebook.com/reel/1234567890" },
-    { "url": "https://www.facebook.com/watch/?v=274175099429670", "site": "Facebook", "canonical": "https://www.facebook.com/watch/?v=274175099429670" },
-    { "url": "https://fb.watch/abcDEF/", "site": "Facebook", "canonical": "https://fb.watch/abcDEF/" },
-    { "url": "https://www.facebook.com/share/v/1AbCdEfGh2/", "site": "Facebook", "canonical": "https://www.facebook.com/share/v/1AbCdEfGh2/" },
-    { "url": "https://www.instagram.com/reel/Chunk8-jurw/", "site": "Instagram", "canonical": "https://www.instagram.com/reel/Chunk8-jurw/" },
-    { "url": "https://www.instagram.com/reels/Chunk8-jurw/", "site": "Instagram", "canonical": "https://www.instagram.com/reel/Chunk8-jurw/" },
-    { "url": "https://www.instagram.com/p/BQ0eAlwhDrw/", "site": "Instagram", "canonical": "https://www.instagram.com/p/BQ0eAlwhDrw/" },
-    { "url": "https://www.instagram.com/marvelskies.fc/reel/CWqAgUZgCku/", "site": "Instagram", "canonical": "https://www.instagram.com/reel/CWqAgUZgCku/" },
-    { "url": "https://www.instagram.com/stories/nasa.gov/3123456789012345678/", "site": "Instagram", "canonical": "https://www.instagram.com/stories/nasa.gov/3123456789012345678/" },
-    { "url": "https://x.com/CTVJLaidlaw/status/1600649710662213632", "site": "X", "canonical": "https://x.com/CTVJLaidlaw/status/1600649710662213632" },
-    { "url": "https://twitter.com/starwars/status/665052190608723968/video/1", "site": "X", "canonical": "https://x.com/starwars/status/665052190608723968/video/1" },
-    { "url": "https://x.com/user/status/1600649710662213632/video/2", "site": "X", "canonical": "https://x.com/user/status/1600649710662213632/video/2" },
-    { "url": "https://x.com/user/status/1600649710662213632/photo/1", "site": "X", "canonical": "https://x.com/user/status/1600649710662213632" },
-    { "url": "https://x.com/i/web/status/1600649710662213632", "site": "X", "canonical": "https://x.com/i/status/1600649710662213632" },
-    { "url": "https://mobile.twitter.com/user/status/1600649710662213632", "site": "X", "canonical": "https://x.com/user/status/1600649710662213632" },
-    { "url": "https://x.com/i/spaces/1OdKrBnaEPXKX", "site": "X", "canonical": "https://x.com/i/spaces/1OdKrBnaEPXKX" },
-
-    { "url": "https://www.youtube.com/", "site": null },
-    { "url": "https://www.youtube.com/watch", "site": null },
-    { "url": "https://www.youtube.com/watch?v=x", "site": null },
-    { "url": "https://www.youtube.com/results?search_query=x", "site": null },
-    { "url": "https://www.youtube.com/@NASA", "site": null },
-    { "url": "https://www.youtube.com/playlist?list=PL0123456789", "site": null },
-    { "url": "https://www.dailymotion.com/", "site": null },
-    { "url": "https://www.facebook.com/", "site": null },
-    { "url": "https://www.facebook.com/watch/", "site": null },
-    { "url": "https://www.facebook.com/NASA", "site": null },
-    { "url": "https://www.facebook.com/watch/live/?v=274175099429670", "site": null },
-    { "url": "https://www.instagram.com/", "site": null },
-    { "url": "https://www.instagram.com/nasa/", "site": null },
-    { "url": "https://www.instagram.com/reels/audio/290315579897542/", "site": null },
-    { "url": "https://www.instagram.com/p/BQ0eAlwhDrw/liked_by/", "site": null },
-    { "url": "https://x.com/home", "site": null },
-    { "url": "https://x.com/NASA", "site": null },
-    { "url": "https://x.com/user/status/1600649710662213632/likes", "site": null },
-    { "url": "https://x.com/user/status/1600649710662213632/quotes", "site": null },
-    { "url": "https://x.com/user/status/1600649710662213632/retweets", "site": null },
-    { "url": "https://x.com/user/status/1600649710662213632/analytics", "site": null },
-    { "url": "https://x.com/user/status/1600649710662213632/history", "site": null },
-    { "url": "https://youtube.com.evil.example/watch?v=jNQXAC9IVRw", "site": null },
-    { "url": "https://notyoutube.com/watch?v=jNQXAC9IVRw", "site": null },
-    { "url": "https://user:pw@www.youtube.com/watch?v=jNQXAC9IVRw", "site": null },
-    { "url": "https://www.youtube.com:8443/watch?v=jNQXAC9IVRw", "site": null },
-    { "url": "ftp://www.youtube.com/watch?v=jNQXAC9IVRw", "site": null },
-    { "url": "javascript:alert(1)", "site": null }
+    {
+      "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+      "site": "YouTube",
+      "canonical": "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    },
+    {
+      "url": "https://m.youtube.com/watch?v=jNQXAC9IVRw&t=10s",
+      "site": "YouTube",
+      "canonical": "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw&list=PL0123456789",
+      "site": "YouTube",
+      "canonical": "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    },
+    {
+      "url": "https://youtu.be/jNQXAC9IVRw?si=abc",
+      "site": "YouTube",
+      "canonical": "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    },
+    {
+      "url": "https://www.youtube.com/shorts/abc_DEF-123",
+      "site": "YouTube",
+      "canonical": "https://www.youtube.com/shorts/abc_DEF-123"
+    },
+    {
+      "url": "https://www.youtube.com/live/jNQXAC9IVRw",
+      "site": "YouTube",
+      "canonical": "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    },
+    {
+      "url": "https://music.youtube.com/watch?v=jNQXAC9IVRw",
+      "site": "YouTube",
+      "canonical": "https://music.youtube.com/watch?v=jNQXAC9IVRw"
+    },
+    {
+      "url": "https://www.youtube-nocookie.com/embed/jNQXAC9IVRw",
+      "site": "YouTube",
+      "canonical": "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    },
+    {
+      "url": "https://www.dailymotion.com/video/x5kesuj",
+      "site": "Dailymotion",
+      "canonical": "https://www.dailymotion.com/video/x5kesuj"
+    },
+    {
+      "url": "https://www.dailymotion.com/video/x5kesuj_some-title_news",
+      "site": "Dailymotion",
+      "canonical": "https://www.dailymotion.com/video/x5kesuj"
+    },
+    {
+      "url": "https://dai.ly/x5kesuj",
+      "site": "Dailymotion",
+      "canonical": "https://www.dailymotion.com/video/x5kesuj"
+    },
+    {
+      "url": "https://geo.dailymotion.com/player.html?video=x89eyek",
+      "site": "Dailymotion",
+      "canonical": "https://www.dailymotion.com/video/x89eyek"
+    },
+    {
+      "url": "https://www.facebook.com/cnn/videos/10155529876156509/",
+      "site": "Facebook",
+      "canonical": "https://www.facebook.com/watch/?v=10155529876156509"
+    },
+    {
+      "url": "https://www.facebook.com/john.smith/videos/10155529876156509/",
+      "site": "Facebook",
+      "canonical": "https://www.facebook.com/watch/?v=10155529876156509"
+    },
+    {
+      "url": "https://www.facebook.com/reel/1234567890",
+      "site": "Facebook",
+      "canonical": "https://www.facebook.com/reel/1234567890"
+    },
+    {
+      "url": "https://www.facebook.com/watch/?v=274175099429670",
+      "site": "Facebook",
+      "canonical": "https://www.facebook.com/watch/?v=274175099429670"
+    },
+    {
+      "url": "https://fb.watch/abcDEF/",
+      "site": "Facebook",
+      "canonical": "https://fb.watch/abcDEF/"
+    },
+    {
+      "url": "https://www.facebook.com/share/v/1AbCdEfGh2/",
+      "site": "Facebook",
+      "canonical": "https://www.facebook.com/share/v/1AbCdEfGh2/"
+    },
+    {
+      "url": "https://www.instagram.com/reel/Chunk8-jurw/",
+      "site": "Instagram",
+      "canonical": "https://www.instagram.com/reel/Chunk8-jurw/"
+    },
+    {
+      "url": "https://www.instagram.com/reels/Chunk8-jurw/",
+      "site": "Instagram",
+      "canonical": "https://www.instagram.com/reel/Chunk8-jurw/"
+    },
+    {
+      "url": "https://www.instagram.com/p/BQ0eAlwhDrw/",
+      "site": "Instagram",
+      "canonical": "https://www.instagram.com/p/BQ0eAlwhDrw/"
+    },
+    {
+      "url": "https://www.instagram.com/marvelskies.fc/reel/CWqAgUZgCku/",
+      "site": "Instagram",
+      "canonical": "https://www.instagram.com/reel/CWqAgUZgCku/"
+    },
+    {
+      "url": "https://www.instagram.com/stories/nasa.gov/3123456789012345678/",
+      "site": "Instagram",
+      "canonical": "https://www.instagram.com/stories/nasa.gov/3123456789012345678/"
+    },
+    {
+      "url": "https://x.com/CTVJLaidlaw/status/1600649710662213632",
+      "site": "X",
+      "canonical": "https://x.com/CTVJLaidlaw/status/1600649710662213632"
+    },
+    {
+      "url": "https://twitter.com/starwars/status/665052190608723968/video/1",
+      "site": "X",
+      "canonical": "https://x.com/starwars/status/665052190608723968/video/1"
+    },
+    {
+      "url": "https://x.com/user/status/1600649710662213632/video/2",
+      "site": "X",
+      "canonical": "https://x.com/user/status/1600649710662213632/video/2"
+    },
+    {
+      "url": "https://x.com/user/status/1600649710662213632/photo/1",
+      "site": "X",
+      "canonical": "https://x.com/user/status/1600649710662213632"
+    },
+    {
+      "url": "https://x.com/i/web/status/1600649710662213632",
+      "site": "X",
+      "canonical": "https://x.com/i/status/1600649710662213632"
+    },
+    {
+      "url": "https://mobile.twitter.com/user/status/1600649710662213632",
+      "site": "X",
+      "canonical": "https://x.com/user/status/1600649710662213632"
+    },
+    {
+      "url": "https://x.com/i/spaces/1OdKrBnaEPXKX",
+      "site": "X",
+      "canonical": "https://x.com/i/spaces/1OdKrBnaEPXKX"
+    },
+    {
+      "url": "https://www.linkedin.com/posts/mishalkhawaja_sendinblueviews-toronto-digitalmarketing-ugcPost-6850898786781339649-mM20",
+      "site": "LinkedIn",
+      "canonical": "https://www.linkedin.com/posts/mishalkhawaja_sendinblueviews-toronto-digitalmarketing-ugcPost-6850898786781339649-mM20/"
+    },
+    {
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7016901149999955968/?utm_source=share&utm_medium=member_desktop",
+      "site": "LinkedIn",
+      "canonical": "https://www.linkedin.com/feed/update/urn:li:activity:7016901149999955968/"
+    },
+    {
+      "url": "https://linkedin.com/feed/update/urn%3Ali%3Aactivity%3A7016901149999955968",
+      "site": "LinkedIn",
+      "canonical": "https://www.linkedin.com/feed/update/urn:li:activity:7016901149999955968/"
+    },
+    {
+      "url": "https://www.youtube.com/",
+      "site": null
+    },
+    {
+      "url": "https://www.youtube.com/watch",
+      "site": null
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=x",
+      "site": null
+    },
+    {
+      "url": "https://www.youtube.com/results?search_query=x",
+      "site": null
+    },
+    {
+      "url": "https://www.youtube.com/@NASA",
+      "site": null
+    },
+    {
+      "url": "https://www.youtube.com/playlist?list=PL0123456789",
+      "site": null
+    },
+    {
+      "url": "https://www.dailymotion.com/",
+      "site": null
+    },
+    {
+      "url": "https://www.facebook.com/",
+      "site": null
+    },
+    {
+      "url": "https://www.facebook.com/watch/",
+      "site": null
+    },
+    {
+      "url": "https://www.facebook.com/NASA",
+      "site": null
+    },
+    {
+      "url": "https://www.facebook.com/watch/live/?v=274175099429670",
+      "site": null
+    },
+    {
+      "url": "https://www.instagram.com/",
+      "site": null
+    },
+    {
+      "url": "https://www.instagram.com/nasa/",
+      "site": null
+    },
+    {
+      "url": "https://www.instagram.com/reels/audio/290315579897542/",
+      "site": null
+    },
+    {
+      "url": "https://www.instagram.com/p/BQ0eAlwhDrw/liked_by/",
+      "site": null
+    },
+    {
+      "url": "https://x.com/home",
+      "site": null
+    },
+    {
+      "url": "https://x.com/NASA",
+      "site": null
+    },
+    {
+      "url": "https://x.com/user/status/1600649710662213632/likes",
+      "site": null
+    },
+    {
+      "url": "https://x.com/user/status/1600649710662213632/quotes",
+      "site": null
+    },
+    {
+      "url": "https://x.com/user/status/1600649710662213632/retweets",
+      "site": null
+    },
+    {
+      "url": "https://x.com/user/status/1600649710662213632/analytics",
+      "site": null
+    },
+    {
+      "url": "https://x.com/user/status/1600649710662213632/history",
+      "site": null
+    },
+    {
+      "url": "https://youtube.com.evil.example/watch?v=jNQXAC9IVRw",
+      "site": null
+    },
+    {
+      "url": "https://notyoutube.com/watch?v=jNQXAC9IVRw",
+      "site": null
+    },
+    {
+      "url": "https://user:pw@www.youtube.com/watch?v=jNQXAC9IVRw",
+      "site": null
+    },
+    {
+      "url": "https://www.youtube.com:8443/watch?v=jNQXAC9IVRw",
+      "site": null
+    },
+    {
+      "url": "ftp://www.youtube.com/watch?v=jNQXAC9IVRw",
+      "site": null
+    },
+    {
+      "url": "javascript:alert(1)",
+      "site": null
+    },
+    {
+      "url": "https://www.linkedin.com/feed/",
+      "site": null
+    },
+    {
+      "url": "https://www.linkedin.com/in/someone/",
+      "site": null
+    },
+    {
+      "url": "https://www.linkedin.com/feed/update/urn:li:ugcPost:7016901149999955968/",
+      "site": null
+    }
   ]
 }
