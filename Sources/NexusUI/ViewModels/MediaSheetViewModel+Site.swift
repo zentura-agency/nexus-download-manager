@@ -6,10 +6,11 @@ import NexusCore
 extension MediaSheetViewModel {
     /// Shown before anything is installed (spec section 3, "Consent and licensing").
     static let siteNotice =
-        "To download from YouTube, Dailymotion, Facebook, Instagram and X, Nexus installs three free tools "
-        + "once, from their official releases: yt-dlp (the site engine, GPLv3+), Deno (the JavaScript "
-        + "runtime YouTube needs, MIT) and ffmpeg (joins video and audio, makes MP3, GPL). They run as "
-        + "separate programs and are checked against their published checksums before use. About 130 MB."
+        "Nexus needs three free tools to download videos and audio from YouTube, Dailymotion, Facebook, "
+        + "Instagram, X, LinkedIn and many other sites. It installs them once, from their official releases: "
+        + "yt-dlp (the site engine, GPLv3+), Deno (the JavaScript runtime YouTube needs, MIT) and ffmpeg "
+        + "(joins video and audio, makes MP3, GPL). They run as separate programs and are checked against "
+        + "their published checksums before use. About 130 MB."
     static let siteTermsNotice =
         "Only download what you're allowed to save; many sites' terms limit downloading. DRM-protected "
         + "video is never downloaded, and your browser session is used only if you allow it and stays on this Mac."

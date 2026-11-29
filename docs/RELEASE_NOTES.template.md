@@ -6,7 +6,7 @@ Released __DATE__ · Apple silicon (arm64) · macOS 14 Sonoma or later
 
 - **Fast downloads:** up to 32 connections per file (8 by default). Parts split and rebalance as they finish. Pause, resume, automatic retries, and recovery after a restart. HTTP, HTTPS, FTP, HLS and DASH.
 - **Videos and audio from websites:** YouTube, Dailymotion, Facebook, Instagram, X and LinkedIn, plus many other sites through the yt-dlp engine. Choose the quality, or audio only as M4A or MP3. The tools are installed only when you agree, and each one is checked against its published checksum.
-- **Playlists and channels:** paste a YouTube or Dailymotion playlist or channel address, choose the videos, and each one downloads into a folder named after the playlist.
+- **Playlists and channels:** paste the address of a YouTube playlist or channel, or of a Dailymotion playlist. Choose the videos, and each one downloads into a folder named after the playlist.
 - **Several files at once:** paste many links, or a folder page (Apache, nginx or h5ai listings). Then tick the files you want.
 - **Download safety:** a warning before a program or installer from a new site, plain http, a bare IP address, a look-alike domain or a disguised file name. After download, Gatekeeper checks it (and ClamAV, if installed).
 - **BitTorrent** (libtorrent 2.0): magnet links and .torrent files, v1, v2 and hybrid, DHT, peer exchange, file selection, sequential download, and seeding limits.

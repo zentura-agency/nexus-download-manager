@@ -373,7 +373,7 @@ The download form carries the browser's headers and cookies into the engine requ
 
 ## Site video pages
 
-On YouTube, Dailymotion, Facebook, Instagram and X, the popup and the in-page panel offer **Download this video**, which sends the video's own page to Nexus. Nexus then opens its quality picker. `siteVideoMatch` in `shared/policy.js` follows the app's `SitePageClassifier` rule for rule:
+On YouTube, Dailymotion, Facebook, Instagram, X and LinkedIn, the popup and the in-page panel offer **Download this video**, which sends the video's own page to Nexus. Nexus then opens its quality picker. `siteVideoMatch` in `shared/policy.js` follows the app's `SitePageClassifier` rule for rule:
 - exact hosts;
 - known video paths with well-formed IDs;
 - the same canonical address.

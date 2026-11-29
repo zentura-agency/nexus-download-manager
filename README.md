@@ -149,7 +149,10 @@ What the extensions do:
 - **"Download this video" on web pages:** a small button over video and audio players. It opens a panel titled with the video's name, listing what Nexus can download.
   - On YouTube, Dailymotion, Facebook, Instagram, X and LinkedIn it sends the video's own page.
   - On other sites whose player streams in small pieces, Nexus's site engine reads the page.
-- **Popup:** "Download this video", "Download this playlist" on YouTube and Dailymotion playlist and channel pages, "Download links on this page", and the list of media found on the tab.
+- **Popup:**
+  - "Download this video" when the tab shows one video on YouTube, Dailymotion, Facebook, Instagram, X or LinkedIn;
+  - "Download this playlist" on YouTube playlist and channel pages and on Dailymotion playlist pages;
+  - "Download links on this page", and the list of media found on the tab.
 - **Context menu:** "Download with Nexus" on links.
 - **Cookies:**
   - Sent only if you click **Allow** in the popup, and only to Nexus.
@@ -160,7 +163,7 @@ What the extensions do:
 
 The first time you download from a video site, Nexus asks before installing three free tools from their official releases. They run as separate programs, and Nexus checks each one against its published checksum before using it:
 
-- **yt-dlp**, the site engine (Unlicense);
+- **yt-dlp**, the site engine (GPLv3+: yt-dlp's own code is Unlicense, but the macOS release that Nexus installs includes GPLv3+ code);
 - **Deno**, the JavaScript runtime YouTube needs (MIT);
 - **ffmpeg**, which joins video and audio and makes MP3 files (GPL).
 
@@ -336,6 +339,6 @@ Nexus Download Manager is released under the **[MIT License](LICENSE)**.
 
 | Component | License |
 |---|---|
-| yt-dlp | Unlicense |
+| yt-dlp | GPLv3+ (yt-dlp's own code is Unlicense, but the macOS release that Nexus installs includes GPLv3+ code) |
 | Deno | MIT |
 | ffmpeg | GPL |
