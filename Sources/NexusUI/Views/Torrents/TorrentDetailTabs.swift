@@ -64,7 +64,9 @@ struct TorrentFileRow: View {
                 .frame(width: 80, alignment: .trailing)
             ProgressWithPercent(fraction: fraction, tone: .info)
                 .frame(width: 150)
-            Picker("Priority", selection: Binding(get: { priority ?? .normal }, set: onPriority)) {
+            // A closure, not the function value itself: Swift 6.3 crashes converting the latter to
+            // Binding's @isolated(any) setter.
+            Picker("Priority", selection: Binding(get: { priority ?? .normal }, set: { onPriority($0) })) {
                 ForEach(TorrentFilePriority.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
             .labelsHidden()

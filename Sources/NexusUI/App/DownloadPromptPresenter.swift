@@ -226,7 +226,7 @@ final class PromptPanel: NSPanel {
     /// moment after it first receives the keyboard, whichever control has focus, and always
     /// ignores an auto-repeating (held) Return. Later key changes (back from the folder picker,
     /// a click into the pop-up) don't re-arm it.
-    static let returnGuardInterval: TimeInterval = 0.6
+    nonisolated static let returnGuardInterval: TimeInterval = 0.6
     private var firstKeyedAt: Date?
 
     override func becomeKey() {
