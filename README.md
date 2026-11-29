@@ -24,6 +24,7 @@ Everything stays on your Mac. There is no account, no cloud service and no telem
 - [Updates](#updates)
 - [Privacy and network connections](#privacy-and-network-connections)
 - [Limitations](#limitations)
+- [How 1.0.0 was tested](#how-100-was-tested)
 - [Troubleshooting](#troubleshooting)
 - [Uninstall](#uninstall)
 - [Build from source](#build-from-source)
@@ -43,7 +44,12 @@ Everything stays on your Mac. There is no account, no cloud service and no telem
 
 ## Download
 
-Get the latest version from the **[Releases page](https://github.com/zentura-agency/nexus-download-manager/releases/latest)**. Each release includes:
+Get the latest version from the **[Releases page](https://github.com/zentura-agency/nexus-download-manager/releases/latest)**. The current version is **[1.0.0](https://github.com/zentura-agency/nexus-download-manager/releases/tag/v1.0.0)** (build 122). Direct links to the newest files:
+
+- [NexusDownloadManager.dmg](https://github.com/zentura-agency/nexus-download-manager/releases/latest/download/NexusDownloadManager.dmg)
+- [SHA256SUMS.txt](https://github.com/zentura-agency/nexus-download-manager/releases/latest/download/SHA256SUMS.txt)
+
+Each release includes:
 
 | File | Use it for |
 |---|---|
@@ -265,9 +271,32 @@ The full list is in **Settings → Privacy → Network Connections Nexus Makes**
   - Private and deleted items are skipped.
 - **Any-site videos:** they work where yt-dlp has an extractor or can read the player. Some players, especially DRM-protected ones, can't be read.
 - **Folder pages:** pages that build their file list with JavaScript can't be read from their address. Use the browser extension's "Download links on this page" instead.
+- **"Download this video" button:** on pages that use CSS zoom, the button can sit away from the player's corner. Drag it, or use the extension's popup.
 - **Safety checks:** Nexus isn't an antivirus. Gatekeeper checks only apps, installers and disk images, and ClamAV scanning needs ClamAV installed.
 - **Not tested with VoiceOver end to end.** Controls have accessibility labels, but a full VoiceOver pass hasn't been done.
 - **Cookies:** Safari can't forward cookies, so downloads that need you to be signed in may fail from Safari.
+
+## How 1.0.0 was tested
+
+Version 1.0.0 (build 122) was tested on a Mac with Apple silicon and macOS 27, besides its automated tests (715 Swift tests and 70 extension tests, also run by CI). The full reports are in [QA/REAL_WORLD_TESTING](QA/REAL_WORLD_TESTING/FINAL_RELEASE_REPORT.md).
+
+**Tested, with the downloaded files checked with ffprobe:**
+- Install, update and launch; your data is kept.
+- New Download (⌘N), with plain messages for addresses it can't use.
+- The first-time install of the site-video tools, each checked against its checksum.
+- The quality picker, and video and audio (M4A, MP3) downloads from YouTube, Dailymotion, Facebook, Instagram and X.
+- Playlists and channels, and pages with several videos.
+- Folder pages, and the warnings before risky downloads.
+- Pause, resume and cancel.
+- "Download this video" in Chrome, Brave and Firefox, from the button to the finished file.
+
+**Not tested for 1.0.0:**
+- VoiceOver end to end.
+- Safari.
+- ClamAV scanning.
+- LinkedIn and other streaming players in the browser.
+- Window resizing, and keyboard use beyond ⌘N.
+- The "Waiting for GitHub" screen.
 
 ## Troubleshooting
 
@@ -306,6 +335,7 @@ brew install cmake ninja boost node      # once
 scripts/build-vendor.sh                  # once: static OpenSSL + libtorrent (2–5 minutes)
 swift build && swift test                # build and run the tests
 node --test BrowserExtensions/tests/     # browser extension tests
+NEXUS_LIVE_TESTS=1 swift test --filter LiveSiteTests   # optional: real video sites, in a throwaway folder
 scripts/build-release.sh                 # tests, app bundle, DMG and ZIP in dist/release/
 scripts/install-latest.sh                # install the built DMG safely (keeps exactly one copy)
 ```
@@ -316,8 +346,8 @@ More in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), [docs/ARCHITECTURE.md](docs/
 
 Bug reports, ideas and pull requests are welcome. See **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
-- Every change goes through a pull request.
-- The maintainers review it, CI must pass, and only then is it merged.
+- Every change goes through a pull request. The `main` branch is protected: nobody can push to it directly or rewrite its history.
+- A code owner reviews it, both CI checks must pass ("Browser extensions and scripts" and "Swift build and tests"), and only then is it merged.
 
 Please report security problems privately, as described in **[SECURITY.md](SECURITY.md)**, not in public issues.
 
