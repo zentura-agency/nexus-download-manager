@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed
+- **Browser extension:** the in-page "Download this video" button is now a light card that reads on dark, bright and busy video. Its × is a separate, full-size button again: page-style resets no longer squeeze it or push the label into the divider. The panel lines up every row behind an icon, and shows each file's size once.
+
 ## [1.0.0] — 2026-11-29
 
 First public release. Version 1.0.0 was first built internally on 2026-11-19. This release adds the features and fixes below to that build.
