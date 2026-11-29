@@ -20,6 +20,7 @@
   window.__nexusOverlayLoaded = true;
 
   const HIDE_DELAY_MS = 1800;
+  const COMPACT_BELOW = 300;  // px: players narrower than this get the icon-only button
   let enabled = false;
   let host = null;
   let shadow = null;
@@ -122,6 +123,8 @@
       .btn svg { width: 16px; height: 16px; color: #2563eb; stroke-width: 1.8; }
       .btn .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       .chip.dragging .btn { cursor: grabbing; }
+      .chip.compact .btn { width: 26px; padding: 0; gap: 0; justify-content: center; }
+      .chip.compact .btn .label { display: none; }
       .sep { flex: none; width: 1px; height: 16px; margin: 0 3px; background: rgba(0, 0, 0, .12); }
       .x { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px;
         color: #6e6e73; cursor: pointer; }
@@ -280,14 +283,20 @@
 
   function place() {
     if (!target || !button) return;
+    let r = null;
+    if (!docked) {
+      r = target.getBoundingClientRect();
+      if (!Pol.overlayEligible(r, window.innerWidth, window.innerHeight, targetKind)) { hide(); return; }
+    }
+    // Small players (and small windows) get the icon-only button: the label would cover most of
+    // the video. Its accessible name and tooltip stay the same. Set before measuring the chip.
+    chip.classList.toggle('compact', (r ? r.width : window.innerWidth) < COMPACT_BELOW);
     const box = chip.getBoundingClientRect();
     let pos;
     if (docked) {
       // Hidden/custom audio player: dock to the bottom-right corner of the viewport.
       pos = { left: Math.max(8, window.innerWidth - box.width - 16), top: Math.max(8, window.innerHeight - box.height - 16) };
     } else {
-      const r = target.getBoundingClientRect();
-      if (!Pol.overlayEligible(r, window.innerWidth, window.innerHeight, targetKind)) { hide(); return; }
       pos = Pol.overlayButtonPosition(r, window.innerWidth, targetKind, box.width);
     }
     pos = Pol.clampOverlayPosition(pos, dragOffset, window.innerWidth, window.innerHeight, box.width, box.height);

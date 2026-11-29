@@ -5,7 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Changed
-- **Browser extension:** the in-page "Download this video" button is now a light card that reads on dark, bright and busy video. Its × is a separate, full-size button again: page-style resets no longer squeeze it or push the label into the divider. The panel lines up every row behind an icon, and shows each file's size once.
+- **Browser extension:** the in-page "Download this video" button is now a light card that reads on dark, bright and busy video. Its × is a separate, full-size button again: page-style resets no longer squeeze it or push the label into the divider. On small players it shrinks to an icon. The panel lines up every row behind an icon, and shows each file's size once.
 
 ## [1.0.0] — 2026-11-29
 

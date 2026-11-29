@@ -67,3 +67,17 @@ test('Overlay button: its real width keeps it inside the video\'s top-right corn
   const narrow = Policy.overlayButtonPosition({ top: 48, right: 360, left: 0, bottom: 250 }, 360, 'video', 208);
   assert.ok(narrow.left >= 8 && narrow.left + 208 <= 360 - 8, '360 px window');
 });
+
+test('Overlay button: small players get the icon-only button, with the same accessible name', () => {
+  const limit = /const COMPACT_BELOW = (\d+);/.exec(source);
+  assert.ok(limit && Number(limit[1]) >= 240 && Number(limit[1]) <= 360, 'a sensible player width limit');
+  assert.match(rule('.chip.compact .btn .label').body, /display:\s*none/, 'the label hides');
+  assert.ok(px(rule('.chip.compact .btn').body, 'width') >= 24, 'the icon button stays a comfortable target');
+  // The class is set before the chip is measured, so the compact width is what positions it.
+  const place = source.slice(source.indexOf('function place()'), source.indexOf('function placePanel()'));
+  const toggled = place.indexOf("chip.classList.toggle('compact'");
+  const measured = place.indexOf('chip.getBoundingClientRect()');
+  assert.ok(toggled >= 0 && measured > toggled, 'compact is decided before the chip is measured');
+  assert.match(source, /setAttribute\('aria-label', audio \? 'Download this audio with Nexus' : 'Download this video with Nexus'\)/,
+               'the accessible name never depends on the visible label');
+});
