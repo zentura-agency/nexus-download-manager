@@ -395,6 +395,17 @@
    */
   const MIN_NETWORK_MEDIA_BYTES = 32 * 1024;
 
+  /**
+   * Whether a network response carries the media itself. A 304 revalidation has no size or type
+   * (Firefox reports it before the cached copy, which has both), and errors and redirects are not
+   * the file. Unknown status: assume it is.
+   */
+  function isMediaResponseStatus(statusCode) {
+    const code = Number(statusCode);
+    if (!Number.isFinite(code) || code === 0) return true;
+    return code >= 200 && code < 300;
+  }
+
   function isMediaNoise(candidate, kind) {
     if (!candidate || candidate.source === 'element') return false;
     // Manifests are always small (a few KB) and are exactly what Nexus downloads streams from.
@@ -967,6 +978,7 @@
     formatBytes,
     MIN_NETWORK_MEDIA_BYTES,
     isMediaNoise,
+    isMediaResponseStatus,
     isNativeHostMissingError,
     streamIdentity,
     dedupeMediaItems,
