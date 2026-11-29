@@ -369,6 +369,23 @@ The download form carries the browser's headers and cookies into the engine requ
 - Before each request the extension checks `permissions.contains` for the download's origin and that the app's config has `acceptCookies`. Then it sends `cookies.getAll({url})` as a single `Cookie` header value in the dedicated `cookies` field, never as a header.
 - The app stores the value in the Keychain (`com.nexusdm.NexusDownloadManager.cookies`, account = download id) via `CookieManager`. SQLite only records `has_cookies`. The secret is deleted when the download is removed.
 - **Never through the URL scheme.** `NexusURLSchemeCodec` never encodes cookies or headers and ignores any cookie parameter when decoding, because URLs can be logged, shared and opened by any page.
+- **Never from a private window.** `cookies.getAll({url})` without a cookie store reads the normal profile's cookies, which don't belong to a private window, and a private session's own cookies must not outlive the window in the Keychain. So requests from private or incognito windows carry no cookies at all (`cookiesFor` in `background-core.js`). They are still marked `incognito`, and the app never uses a browser session for a site video from one.
+
+## Site video pages
+
+On YouTube, Dailymotion, Facebook, Instagram and X, the popup and the in-page panel offer **Download this video**, which sends the video's own page to Nexus. Nexus then opens its quality picker. `siteVideoMatch` in `shared/policy.js` follows the app's `SitePageClassifier` rule for rule:
+- exact hosts;
+- known video paths with well-formed IDs;
+- the same canonical address.
+
+A page the app would refuse never gets the button, because it would only become a download of the site's HTML. Examples are an X post's Likes or Quotes list, an Instagram audio page and a channel. `BrowserExtensions/tests/site-video-urls.json` is checked by both test suites, so the two can't drift apart.
+
+Which address is sent:
+- For the page's main player on YouTube or Dailymotion, the page itself, whatever end-screen links sit in the player.
+- In a feed, the post's own permalink found near the player.
+- For a link to the page's own post, the page's address, which keeps X's `/video/<n>`.
+
+When the site moves to another video in place, the open panel closes and the main player gets its button again. A stale Open Graph title from the first video is ignored. If the browser can't start Nexus's helper (`host-missing`), the popup says Nexus isn't set up for this browser rather than "not running".
 
 ## Media detection
 

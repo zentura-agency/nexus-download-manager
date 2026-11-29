@@ -111,3 +111,71 @@ test('Firefox (no onDeterminingFilename): takeover stays on onCreated', async ()
   await waitFor(() => calls.some(([c]) => c === 'erase'));
   assert.deepEqual(calls.map(([c]) => c), ['pause', 'cancel', 'erase']);
 });
+
+/** A fake API for explicit commands: records native messages; cookie forwarding is allowed. */
+function commandAPI({ nativeError } = {}) {
+  const sent = [];
+  const listeners = {};
+  const event = (name) => ({ addListener: (fn) => { listeners[name] = fn; } });
+  const api = {
+    runtime: {
+      id: 'ext',
+      getManifest: () => ({ version: '1.0.0' }),
+      onMessage: event('onMessage'),
+      sendNativeMessage: async (_host, msg) => {
+        if (nativeError) throw new Error(nativeError);
+        sent.push(msg);
+        if (msg.type === 'getConfig') return { v: 1, type: 'config', requestId: msg.requestId, config: Object.assign({ acceptCookies: true }, CONFIG) };
+        if (msg.type === 'ping') return { v: 1, type: 'pong', requestId: msg.requestId, appVersion: '1.0.0' };
+        return { v: 1, type: 'accepted', requestId: msg.requestId, downloadIDs: ['d1'] };
+      },
+    },
+    cookies: { getAll: async () => [{ name: 'SID', value: 'normal-profile-session' }] },
+    permissions: { contains: async () => true },
+    tabs: { get: async (id) => ({ id, url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw', title: 'Video', incognito: id === 2 }) },
+    storage: { local: { get: async (d) => (typeof d === 'object' && d ? Object.assign({}, d) : {}), set: async () => {} } },
+  };
+  return { api, sent, listeners };
+}
+
+function command(listeners, msg, sender) {
+  return new Promise((resolve) => { listeners.onMessage(msg, sender || { id: 'ext' }, resolve); });
+}
+
+test('Private windows: requests never carry cookies (they would be the normal profile’s)', async () => {
+  const NB = loadBackground();
+  const { api, sent, listeners } = commandAPI();
+  NB.createBackground({ api, browserKind: 'chrome', features: { downloads: false, cookies: true }, pollConfig: false }).start();
+  const url = 'https://files.example.com/report.pdf';
+  assert.equal((await command(listeners, { cmd: 'nexus:sendUrl', url, incognito: true })).ok, true);
+  const privateRequest = sent.find((m) => m.type === 'download');
+  assert.ok(privateRequest);
+  assert.ok(!JSON.stringify(privateRequest).includes('normal-profile-session'), 'no cookies from a private window');
+  sent.length = 0;
+  assert.equal((await command(listeners, { cmd: 'nexus:sendUrl', url, incognito: false })).ok, true);
+  assert.ok(JSON.stringify(sent.find((m) => m.type === 'download')).includes('normal-profile-session'), 'normal windows still forward them when allowed');
+  // The site video button in a private tab: flagged private, no cookies.
+  sent.length = 0;
+  await command(listeners, { cmd: 'nexus:sendSiteVideo', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw', tabId: 2 });
+  const site = sent.find((m) => m.type === 'download');
+  assert.ok(site && JSON.stringify(site).includes('"incognito":true'));
+  assert.ok(!JSON.stringify(site).includes('normal-profile-session'));
+});
+
+test('A missing native host is reported as such, not as "Nexus is not running"; refused X sub-pages are not sent', async () => {
+  const NB = loadBackground();
+  const missing = commandAPI({ nativeError: 'Specified native messaging host not found.' });
+  NB.createBackground({ api: missing.api, browserKind: 'chrome', features: {}, pollConfig: false }).start();
+  const reply = await command(missing.listeners, { cmd: 'nexus:sendSiteVideo', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw', tabId: 1 });
+  assert.deepEqual([reply.ok, reply.reason], [false, 'host-missing']);
+  const status = await command(missing.listeners, { cmd: 'nexus:status' });
+  assert.equal(status.connected, false);
+  assert.equal(status.hostMissing, true);
+
+  const NB2 = loadBackground();
+  const ok = commandAPI();
+  NB2.createBackground({ api: ok.api, browserKind: 'chrome', features: {}, pollConfig: false }).start();
+  const likes = await command(ok.listeners, { cmd: 'nexus:sendSiteVideo', url: 'https://x.com/user/status/1600649710662213632/likes', tabId: 1 });
+  assert.deepEqual([likes.ok, likes.reason], [false, 'invalid']);
+  assert.equal(ok.sent.filter((m) => m.type === 'download').length, 0);
+});

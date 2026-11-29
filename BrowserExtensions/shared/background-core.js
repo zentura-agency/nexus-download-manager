@@ -45,6 +45,7 @@
       configPromise: null,
       appVersion: null,
       lastContactOk: false,
+      hostMissing: false,
       media: new Map(), // tabId -> { pageURL, pageTitle, blobStream, items: [{url, mime, size, kind, source}] }
       mediaTimers: new Map(),
     };
@@ -68,11 +69,20 @@
         const response = await withTimeout(Promise.resolve(api.runtime.sendNativeMessage(nativeTarget, message)), timeoutMs);
         const ok = P.isResponse(response) && (!response.requestId || response.requestId === message.requestId);
         state.lastContactOk = ok && response.reason !== 'app-unavailable';
+        state.hostMissing = false;
         return ok ? response : null;
-      } catch (_) {
+      } catch (error) {
         state.lastContactOk = false;
+        // The browser couldn't start Nexus's helper at all (its registration is missing, e.g. a
+        // browser installed after Nexus last set up browser integration): not "Nexus isn't running".
+        state.hostMissing = Pol.isNativeHostMissingError(error);
         return null;
       }
+    }
+
+    /** Why the app couldn't be reached, for a request that got no answer. */
+    function unreachableReason() {
+      return state.hostMissing ? 'host-missing' : 'app-unavailable';
     }
 
     // ---------------------------------------------------------------- config & prefs
@@ -148,7 +158,11 @@
       }
     }
 
-    async function cookiesFor(url, config) {
+    async function cookiesFor(url, config, incognito) {
+      // Never for a private window: cookies.getAll() without a store reads the normal profile's
+      // cookies, and a private session's own cookies must not outlive the window (Nexus keeps a
+      // download's cookies in the Keychain).
+      if (incognito === true) return null;
       if (!config.acceptCookies || !(await hasCookieAccess(url))) return null;
       try {
         return P.cookieHeader(await api.cookies.getAll({ url }));
@@ -179,7 +193,7 @@
         mimeType: info.mime,
         fileSize: info.fileSize,
         headers,
-        cookies: await cookiesFor(info.url, config),
+        cookies: await cookiesFor(info.url, config, info.incognito === true),
         incognito: info.incognito === true,
         explicit,
       });
@@ -310,7 +324,7 @@
       const response = await requestBatch(urls, tab);
       const ok = P.isAccepted(response);
       flashBadge(ok ? String(urls.length) : '!', ok ? '#16a34a' : '#dc2626');
-      return { ok, count: urls.length, reason: response ? response.reason || response.type : 'app-unavailable' };
+      return { ok, count: urls.length, reason: response ? response.reason || response.type : unreachableReason() };
     }
 
     async function onContextMenuClicked(info, tab) {
@@ -512,6 +526,7 @@
           const config = connected ? await refreshConfig() : await getConfig();
           return {
             connected,
+            hostMissing: !connected && state.hostMissing,
             appVersion: connected ? pong.appVersion : null,
             config,
             prefs,
@@ -548,7 +563,7 @@
             const page = sender.tab.url || null;
             const title = (typeof msg.mediaTitle === 'string' && msg.mediaTitle.trim() ? msg.mediaTitle.slice(0, 300) : null) || sender.tab.title || null;
             const response = await requestDownload({ url: item.url, referrer: page, pageURL: page, pageTitle: title, incognito: !!sender.tab.incognito }, true);
-            return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
+            return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : unreachableReason() };
           }
           if (!item) return { ok: false, reason: 'unknown-media' };
           // Media files are named after the page (B17): content-script title, else the tab's title.
@@ -557,8 +572,12 @@
           if (!pageTitle && api.tabs && api.tabs.get) {
             try { const tab = await api.tabs.get(tabId); pageTitle = (tab && tab.title) || null; } catch (_) { /* tab gone */ }
           }
-          const response = await requestDownload({ url: item.url, mime: item.mime, fileSize: item.size, filename: item.fileName || undefined, referrer: entry.pageURL, pageURL: entry.pageURL, pageTitle }, true);
-          return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
+          let incognito = !!(sender && sender.tab && sender.tab.incognito);
+          if (!(sender && sender.tab) && tabId >= 0 && api.tabs && api.tabs.get) {
+            try { const tab = await api.tabs.get(tabId); incognito = !!(tab && tab.incognito); } catch (_) { /* tab gone */ }
+          }
+          const response = await requestDownload({ url: item.url, mime: item.mime, fileSize: item.size, filename: item.fileName || undefined, referrer: entry.pageURL, pageURL: entry.pageURL, pageTitle, incognito }, true);
+          return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : unreachableReason() };
         }
         case 'nexus:sendSiteVideo': {
           // "Download this video with Nexus" on YouTube, Dailymotion, Facebook, Instagram, X: the
@@ -571,12 +590,12 @@
             || (tab && tab.title) || null;
           const response = await requestDownload({ url: msg.url, referrer: page, pageURL: page, pageTitle: title,
             incognito: !!(tab && tab.incognito) }, true);
-          return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
+          return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : unreachableReason() };
         }
         case 'nexus:sendUrl': {
           if (!Pol.isCapturableURL(msg.url)) return { ok: false, reason: 'invalid' };
           const response = await requestDownload({ url: msg.url, referrer: msg.referrer, pageURL: msg.pageURL, incognito: msg.incognito === true }, true);
-          return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : 'app-unavailable' };
+          return { ok: P.isAccepted(response), reason: response ? response.reason || response.type : unreachableReason() };
         }
         case 'nexus:downloadAllLinks': {
           const tab = typeof msg.tabId === 'number' ? await api.tabs.get(msg.tabId) : await activeTab();

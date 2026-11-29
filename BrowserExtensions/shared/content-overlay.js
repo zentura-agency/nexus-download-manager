@@ -301,7 +301,7 @@
     const items = Pol.overlayItems(reply && reply.items, directSource(target), targetKind);
     panel.replaceChildren(header('Download with Nexus'));
     // YouTube, Dailymotion, Facebook, Instagram, X: Nexus reads the video's own page.
-    const site = Pol.siteVideoTarget(location.href, nearbyLinks(target));
+    const site = currentSiteTarget();
     if (site) {
       panel.append(siteButton(site));
       if (items.length === 0) {
@@ -349,6 +349,11 @@
     return div;
   }
 
+  /** The supported-site video for the player the button is on (the main player is the page's own video). */
+  function currentSiteTarget() {
+    return Pol.siteVideoTarget(location.href, nearbyLinks(target), { preferPage: !!target && target === primary });
+  }
+
   /** Links around the player (a feed post's own permalink), nearest first, at most 200. */
   function nearbyLinks(el) {
     const links = [];
@@ -382,17 +387,22 @@
       status.className = 'status';
       status.textContent = 'Sending to Nexus…';
       panel.append(status);
+      // Worked out again now: the page may have moved on to another video since the list opened.
+      const now = currentSiteTarget() || site;
       const mediaTitle = Pol.pickMediaTitle(titleSources(target), location.href);
-      const reply = await send({ cmd: 'nexus:sendSiteVideo', url: site.url, mediaTitle });
+      const reply = await send({ cmd: 'nexus:sendSiteVideo', url: now.url, mediaTitle });
       if (reply && reply.ok) {
         status.className = 'status ok';
         status.textContent = 'Opened in Nexus \u2013 choose video or audio there.';
         setTimeout(hide, 1500);
       } else {
         status.className = 'status err';
-        status.textContent = reply && reply.reason === 'app-unavailable'
-          ? 'Nexus isn’t running or isn’t connected to this browser.'
-          : 'Nexus couldn’t take this video (' + ((reply && reply.reason) || 'error') + ').';
+        const reason = reply && reply.reason;
+        status.textContent = reason === 'host-missing'
+          ? 'Nexus isn’t set up for this browser yet: in Nexus, open Tools → Browser Integration.'
+          : reason === 'app-unavailable'
+            ? 'Nexus isn’t running. Open Nexus, then try again.'
+            : 'Nexus couldn’t take this video (' + (reason || 'error') + ').';
       }
     });
     return b;
@@ -469,7 +479,12 @@
         if (v && v.name) { structured = String(v.name); break; }
       }
     } catch (_) { /* malformed structured data */ }
-    return { post, openGraph: meta('meta[property="og:title"]'), structured, document: document.title };
+    // Video sites that change videos in place (YouTube, Instagram…) keep the first video's Open
+    // Graph and structured data: they count only when og:url is still this page.
+    const ogURL = meta('meta[property="og:url"]');
+    const fresh = !ogURL || !Pol.isSiteVideoPage(location.href) || Pol.sameSitePage(ogURL, location.href);
+    return { post, openGraph: fresh ? meta('meta[property="og:title"]') : '', structured: fresh ? structured : '',
+      document: document.title };
   }
 
   function directSource(video) {
@@ -518,6 +533,22 @@
     });
     window.addEventListener('scroll', () => { if (target) place(); }, { passive: true, capture: true });
     window.addEventListener('resize', () => { if (target) place(); }, { passive: true });
+    // In-page navigation (YouTube, X, Instagram and Facebook change videos without loading a page):
+    // the open list and the button belong to the previous video, so they close, and the new page's
+    // main player gets its button again.
+    // (A docked audio button stays: that audio keeps playing across the navigation.)
+    let lastHref = location.href;
+    setInterval(() => {
+      if (location.href === lastHref) return;
+      lastHref = location.href;
+      if (docked) {
+        if (panel) panel.style.display = 'none';
+        return;
+      }
+      hide();
+      primary = null;
+      findPrimary();
+    }, 500);
     // Esc closes the open list only; the × button hides the download button for this page view.
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel && panel.style.display === 'block') panel.style.display = 'none'; }, true);
     document.addEventListener('fullscreenchange', () => {
