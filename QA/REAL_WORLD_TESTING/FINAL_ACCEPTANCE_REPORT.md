@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Version / build | 1.0.0, build 65 |
-| DMG | `/Users/joysarkar/Nexus Donwload Manager/dist/release/NexusDownloadManager.dmg` |
+| DMG | `dist/release/NexusDownloadManager.dmg` |
 | Size | 13,254,526 bytes (13 MB) |
 | SHA-256 | `d5a0f306c7a3e6d1eccf2f9f3a85a2e88d5a08379c78e756f5c5ce46bc5ae704` |
 | Signing | ad-hoc with Hardened Runtime; **not Developer ID signed, not notarized** |

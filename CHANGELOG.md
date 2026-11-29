@@ -4,7 +4,34 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-### Fixed (Build 86 review and GUI QA)
+## [1.0.0] — 2026-11-29
+
+First public release. Version 1.0.0 was first built internally on 2026-11-19. This release adds the features and fixes below to that build.
+
+### Added since the internal build
+- **Playlists and channels:**
+  - Paste a YouTube playlist or channel address (`@name`, `/channel/…`), a Dailymotion playlist, or a watch link that names a playlist.
+  - Choose the items, video or audio, and a quality. Each item becomes its own numbered download, in a folder named after the playlist.
+  - Up to 1,000 items are listed. Mixes, private items and deleted items are skipped.
+- **Several files from a folder page:** Batch Download (⌘B) finds the file links on Apache, nginx and h5ai listings and download pages. It shows a checklist, file-type switches and an optional subfolder named after the page.
+- **Videos from any site:**
+  - Pages on other sites go to the yt-dlp engine, never with cookies.
+  - ⌘N offers *Find Videos on This Page*. Pages with several videos open the playlist chooser.
+  - LinkedIn joins the named sites.
+- **Download safety** (Settings → Privacy → Download Safety):
+  - A warning before a program or installer from a new site, plain http, a bare IP address, a look-alike domain or a disguised name.
+  - A note for archives and macro documents. *Trust this site* turns warnings off for one site.
+  - After download, a Gatekeeper assessment and an optional ClamAV scan, shown in the Details panel.
+- **Updates:**
+  - Sparkle checks the newest GitHub release about once a day (on by default) and shows the release notes before installing.
+  - Updates are verified with the project's Ed25519 key. `scripts/make-appcast.sh` signs a release and writes its feed.
+- **Browser extension:**
+  - A redesigned in-page panel, titled with the video's name (or "Download with Nexus"), and one pill button that stays on screen.
+  - No duplicate quality rows for the same stream.
+  - A "Download this video" button for players on any site, and "Download this playlist" in the popup.
+- **Publishing:** MIT license, a user guide README, a contribution guide, a code of conduct, a security policy, pull request and issue templates, code owners and CI.
+
+### Fixed since the internal build
 - **⌘N:**
   - A video address typed without `https://` (`youtu.be/…`) now opens the quality picker instead of downloading the page's HTML.
   - A channel, profile or playlist address on a supported site gets a plain message.
@@ -42,11 +69,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
   - Video page rules are shared with the app through one test table.
 - **Install script:** `scripts/install-latest.sh` installs every build safely and leaves exactly one Nexus app (see docs/BUILD_AND_RELEASE.md).
 
-## [1.0.0] — 2026-11-19
+### Included in the internal build of 2026-11-19
 
-First release.
-
-### Added
+#### Added
 - Multi-connection HTTP/HTTPS engine: Range/`If-Range` validation, dynamic segment splitting, adaptive connections, global connection budget, retries with backoff and `Retry-After`, network-aware waiting, global and per-download speed limits, crash and restart recovery, SHA-256 verification.
 - FTP downloads (passive mode, `REST` resume).
 - BitTorrent client on libtorrent-rasterbar 2.0.15: magnet links and .torrent files, v1/v2/hybrid, DHT, PEX, LSD, trackers, file selection, sequential mode, limits, seeding policies, private torrents, fast-resume persistence.
@@ -62,7 +87,7 @@ First release.
 - Completed downloads carry the macOS quarantine attribute.
 - Schedule bandwidth limits also apply to torrents.
 
-### Fixed during release hardening
+#### Fixed during release hardening
 - Ad-hoc-signed builds crashed at launch because Hardened Runtime library validation rejected the embedded Sparkle framework. Ad-hoc builds now add `disable-library-validation`; Developer ID builds don't.
 - Dynamically split download segments could reuse an existing segment index and stall the download.
 - A schedule without a stop time never closed its window, so it didn't fire again the next day.

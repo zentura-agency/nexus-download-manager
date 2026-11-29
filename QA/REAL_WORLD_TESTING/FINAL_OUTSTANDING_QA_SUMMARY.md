@@ -5,7 +5,7 @@ Date: 2026-11-20. Final build **71** (1.0.0), installed from the DMG. VoiceOver 
 ## Release
 | | |
 |---|---|
-| DMG | `/Users/joysarkar/Nexus Donwload Manager/dist/release/NexusDownloadManager.dmg` |
+| DMG | `dist/release/NexusDownloadManager.dmg` |
 | Size | 13,280,564 bytes |
 | SHA-256 | `706541fdc7d828d17465196c9911b51e8d9ea183a71e6da76050a2c1cedb2fbf` |
 | Previous release (build 65) | kept: `dist/backups/release-build50-b65/` (SHA-256 `d5a0f306…`) |
