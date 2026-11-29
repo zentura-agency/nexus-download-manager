@@ -84,7 +84,11 @@ public struct ChildProcessResult: Sendable, Hashable {
 /// - `POSIX_SPAWN_CLOEXEC_DEFAULT`: only fds 0-2 are inherited (stdin is `/dev/null`, stdout and
 ///   stderr are pipes); signal dispositions and the mask are reset to defaults.
 /// - Output is read by one thread per pipe (`poll` + `read`), split into lines capped at
-///   `maxLineBytes`. Everything a finished child wrote is read, however busy the Mac is.
+///   `maxLineBytes`. Everything the child wrote is read, however busy the Mac is, and every line
+///   reaches its callback before `run` returns.
+/// - A process outside the group that keeps a pipe open (it called `setsid`) makes `run` wait at
+///   most 10 s after the child exits, 5 s once it is quiet; a cancel or the timeout ends the wait
+///   sooner. The child's own output is read in full either way.
 /// - Cancelling the calling task, or the timeout, sends SIGINT to the group, then SIGTERM, then
 ///   SIGKILL (``ChildTerminationPolicy``). `run` returns only after the child is gone, then throws
 ///   `CancellationError` if the task was cancelled.
@@ -147,6 +151,13 @@ struct LineSplitter {
     }
 }
 
+/// Bytes waiting to be read on a pipe, or nil when the descriptor can't tell.
+func readableBytes(_ fd: Int32) -> Int? {
+    let fionread: UInt = 0x4004_667F   // FIONREAD = _IOR('f', 127, int); Swift doesn't import the macro
+    var count: Int32 = 0
+    return ioctl(fd, fionread, &count) == 0 ? Int(count) : nil
+}
+
 /// Newest lines up to a byte budget.
 struct LineRing {
     let maxBytes: Int
@@ -188,16 +199,21 @@ private final class ChildRun: @unchecked Sendable {
     private var stderrRing: LineRing
     private var timedOut = false
     private var stopRequested = false
+    /// A stop (cancel, pause, timeout) came before or after the child was gone: once its own output
+    /// is read, the readers stop instead of waiting for an EOF that a straggler holds back.
+    private var abandonPipes = false
     private var finished: ChildProcessResult?
     private var continuation: CheckedContinuation<ChildProcessResult, Never>?
-    /// When the child was reaped (uptime, ns): readers stop waiting for EOF `pipeGrace` later.
+    /// When the child was reaped (uptime, ns); `pipeGrace` and `pipeLimit` count from here.
     private var reapedUptime: UInt64?
     private var timer: Task<Void, Never>?
 
-    /// A process that left the group could keep the pipes open forever. Once the child is gone, the
-    /// readers keep draining whatever arrives and give up waiting for EOF after this many seconds
-    /// without data.
+    /// A process that left the group could keep the pipes open forever. Once the child is gone and
+    /// its own output is read, the readers keep draining whatever arrives and give up waiting for
+    /// EOF after this many seconds without data...
     static let pipeGrace: TimeInterval = 5
+    /// ...and this long after the child is gone at the latest, however often a straggler writes.
+    static let pipeLimit: TimeInterval = 10
 
     private init(pid: pid_t, configuration: ChildProcessConfiguration,
                  onStdoutLine: (@Sendable (String) -> Void)?, onStderrLine: (@Sendable (String) -> Void)?) {
@@ -286,13 +302,21 @@ private final class ChildRun: @unchecked Sendable {
             // Wait for exit without reaping, so the pid (= process group id) cannot be reused
             // while stragglers in the group are killed.
             while waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) == -1, errno == EINTR {}
+            // One kill can miss a process that is being forked at that moment, so repeat until no
+            // live member is left: the kill then fails (EPERM while only the unreaped child is left,
+            // ESRCH when nobody is). Usually that is the first or second try; at most about 0.2 s.
+            var sweeps = 0
+            while kill(-pid, SIGKILL) == 0, sweeps < 100 {
+                sweeps += 1
+                usleep(2_000)
+            }
             lock.lock()
-            kill(-pid, SIGKILL)
             var status: Int32 = 0
             while waitpid(pid, &status, 0) == -1, errno == EINTR {}
             reaped = true
             reapedUptime = DispatchTime.now().uptimeNanoseconds
             waitStatus = status
+            if stopRequested { abandonPipes = true }
             lock.unlock()
             finishIfDone()
         }
@@ -303,7 +327,7 @@ private final class ChildRun: @unchecked Sendable {
             let task = Task.detached { [self] in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 if Task.isCancelled { return }
-                if markTimedOutIfRunning() { requestStop() }
+                stop(timedOut: true)
             }
             lock.lock()
             timer = task
@@ -311,14 +335,28 @@ private final class ChildRun: @unchecked Sendable {
         }
     }
 
-    /// Reads one pipe until EOF on its own thread. Data already in the pipe is read even when the
-    /// child has exited; only an EOF that never comes (a straggler keeps the pipe open) ends the
-    /// loop early, `pipeGrace` after the child is gone and only once nothing more is readable.
+    /// What one reader knows about its pipe.
+    private struct PipeDrain {
+        /// When data last arrived (uptime, ns).
+        var lastData = DispatchTime.now().uptimeNanoseconds
+        /// How much in the pipe may still be the child's own output: nil until the reader has seen
+        /// that the child is gone, 0 once all of it is read.
+        var childBytesLeft: Int?
+
+        mutating func didRead(_ count: Int) {
+            lastData = DispatchTime.now().uptimeNanoseconds
+            if let left = childBytesLeft { childBytesLeft = max(0, left - count) }
+        }
+    }
+
+    /// Reads one pipe until EOF on its own thread. Everything the child wrote is read, even when it
+    /// has exited and the callbacks are slow. Only an EOF that never comes (a straggler keeps the
+    /// pipe open) ends the loop early, once the child's own output is read (`shouldStopReading`).
     private func startReader(fd: Int32, isStdout: Bool) {
         let reader = Thread { [self] in
             _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
             var buffer = [UInt8](repeating: 0, count: 64 << 10)
-            var lastData = DispatchTime.now().uptimeNanoseconds
+            var drain = PipeDrain()
             reading: while true {
                 var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
                 let ready = poll(&pfd, 1, 250)
@@ -327,20 +365,25 @@ private final class ChildRun: @unchecked Sendable {
                     break reading
                 }
                 if ready == 0 {
-                    if waitedLongEnoughForEOF(lastData: lastData) { break reading }
+                    if shouldStopReading(fd, &drain, pipeEmpty: true) { break reading }
                     continue
                 }
                 // Readable: data, EOF or an error. Drain everything that is there now.
                 while true {
                     let n = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
                     if n > 0 {
-                        lastData = DispatchTime.now().uptimeNanoseconds
+                        drain.didRead(n)
                         buffer.withUnsafeBufferPointer { consume(UnsafeBufferPointer(rebasing: $0[0..<n]), isStdout: isStdout) }
+                        // A writer that never pauses keeps this loop from ever going back to poll().
+                        if shouldStopReading(fd, &drain, pipeEmpty: false) { break reading }
                         continue
                     }
                     if n == 0 { break reading }                            // EOF
                     if errno == EINTR { continue }
-                    if errno == EAGAIN || errno == EWOULDBLOCK { break }   // drained for now
+                    if errno == EAGAIN || errno == EWOULDBLOCK {           // drained for now
+                        if shouldStopReading(fd, &drain, pipeEmpty: true) { break reading }
+                        break
+                    }
                     break reading                                          // read error
                 }
             }
@@ -351,20 +394,30 @@ private final class ChildRun: @unchecked Sendable {
         reader.start()
     }
 
-    /// The child is gone and nothing has arrived for `pipeGrace`: stop waiting for EOF.
-    private func waitedLongEnoughForEOF(lastData: UInt64) -> Bool {
-        lock.withLock {
-            guard let reapedUptime else { return false }
-            let quietSince = max(reapedUptime, lastData)
-            return DispatchTime.now().uptimeNanoseconds >= quietSince + UInt64(Self.pipeGrace * 1_000_000_000)
+    /// Whether a reader stops before EOF: never while the child runs or any of its own output is
+    /// unread. Once the child is gone, everything it wrote is in the pipe (or already read), ahead
+    /// of whatever a straggler writes later. So the reader notes how many bytes are there and reads
+    /// at least that many, or until it finds the pipe empty. After that it stops at once after a
+    /// stop request, `pipeLimit` after the child is gone, or after `pipeGrace` without data.
+    private func shouldStopReading(_ fd: Int32, _ drain: inout PipeDrain, pipeEmpty: Bool) -> Bool {
+        let (reapedAt, abandon) = lock.withLock { (reapedUptime, abandonPipes) }
+        guard let reapedAt else { return false }
+        if drain.childBytesLeft == nil {
+            // First look since the reap; an empty pipe seen before it proves nothing. If the count
+            // is unknown, the reader waits until it finds the pipe empty.
+            drain.childBytesLeft = readableBytes(fd) ?? .max
+        } else if pipeEmpty {
+            drain.childBytesLeft = 0
         }
+        guard drain.childBytesLeft == 0 else { return false }
+        if abandon { return true }
+        let now = DispatchTime.now().uptimeNanoseconds
+        return now >= reapedAt + Self.nanoseconds(Self.pipeLimit)
+            || now >= max(reapedAt, drain.lastData) + Self.nanoseconds(Self.pipeGrace)
     }
 
-    private func markTimedOutIfRunning() -> Bool {
-        lock.withLock {
-            if !reaped { timedOut = true }
-            return !reaped
-        }
+    private static func nanoseconds(_ seconds: TimeInterval) -> UInt64 {
+        UInt64(seconds * 1_000_000_000)
     }
 
     // MARK: Output
@@ -401,14 +454,17 @@ private final class ChildRun: @unchecked Sendable {
         lock.lock()
         if isStdout {
             if case .lines = configuration.stdout { stdoutSplitter.finish { lines.append($0) } }
-            stdoutOpen = false
         } else {
             stderrSplitter.finish { lines.append($0) }
             for line in lines { stderrRing.append(line) }
-            stderrOpen = false
         }
         lock.unlock()
+        // The last line reaches the callback before the stream counts as closed, so run() can't
+        // return ahead of it.
         deliver(lines, isStdout: isStdout)
+        lock.withLock {
+            if isStdout { stdoutOpen = false } else { stderrOpen = false }
+        }
         finishIfDone()
     }
 
@@ -459,10 +515,23 @@ private final class ChildRun: @unchecked Sendable {
 
     // MARK: Stopping
 
-    /// SIGINT → wait → SIGTERM → wait → SIGKILL, to the whole process group.
+    /// Cancel or pause (see `stop(timedOut:)`).
     func requestStop() {
+        stop(timedOut: false)
+    }
+
+    /// SIGINT → wait → SIGTERM → wait → SIGKILL, to the whole process group. When the child is
+    /// already gone (a straggler holds a pipe open), the readers stop instead, as soon as the
+    /// child's own output is read; the result is then the child's own and not marked as timed out.
+    private func stop(timedOut timeout: Bool) {
         lock.lock()
-        if stopRequested || reaped {
+        if reaped {
+            abandonPipes = true
+            lock.unlock()
+            return
+        }
+        if timeout { timedOut = true }
+        if stopRequested {
             lock.unlock()
             return
         }

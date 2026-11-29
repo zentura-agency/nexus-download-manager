@@ -167,6 +167,163 @@ struct ChildProcessTests {
         for line in ["aaa", "bbb", "ccc"] { ring.append(line) }
         #expect(ring.lines == ["bbb", "ccc"])
     }
+
+    @Test("readableBytes counts what is waiting in a pipe (FIONREAD, which Swift doesn't import)")
+    func readableBytesOnAPipe() {
+        var fds: [Int32] = [-1, -1]
+        #expect(pipe(&fds) == 0)
+        defer { close(fds[0]); close(fds[1]) }
+        #expect(readableBytes(fds[0]) == 0)
+        let data = [UInt8](repeating: 0x78, count: 1000)
+        #expect(write(fds[1], data, data.count) == 1000)
+        #expect(readableBytes(fds[0]) == 1000)
+        var sink = [UInt8](repeating: 0, count: 400)
+        #expect(read(fds[0], &sink, 400) == 400)
+        #expect(readableBytes(fds[0]) == 600)
+        #expect(readableBytes(-1) == nil)
+    }
+
+    // MARK: Processes that outlive the child
+
+    /// A child that starts a helper (Perl, test code), runs `child` and exits. The helper leaves the
+    /// child's process group (setsid), so the group kill misses it, and keeps the inherited stdout
+    /// and stderr open; `writes` is its loop.
+    func straggler(_ writes: String, then child: String = "echo main-done", in dir: URL,
+                   timeout: TimeInterval? = nil) throws -> (ChildProcessConfiguration, URL) {
+        let helper = dir.appendingPathComponent("straggler.pl")
+        try Data("""
+        use POSIX qw(setsid); setsid() or die "setsid: $!"; select(STDERR); $| = 1;
+        open(my $f, '>', "$ARGV[0].tmp") or die; print $f "$$\\n"; close($f); rename("$ARGV[0].tmp", $ARGV[0]);
+        \(writes)
+        """.utf8).write(to: helper)
+        let pidFile = dir.appendingPathComponent("straggler.pid")
+        let exe = try script("/usr/bin/perl \"$1\" \"$2\" &\nwhile [ ! -s \"$2\" ]; do sleep 0.01; done\n\(child)\nexit 0", in: dir)
+        return (config(exe, [helper.path, pidFile.path], dir: dir, timeout: timeout), pidFile)
+    }
+
+    /// One stderr line a second for 20 s.
+    static let chatty = #"for my $i (1..20) { sleep 1; print STDERR "tick $i\n"; }"#
+
+    func killStraggler(_ pidFile: URL) {
+        guard let text = try? String(contentsOf: pidFile, encoding: .utf8),
+              let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 else { return }
+        kill(pid, SIGKILL)
+    }
+
+    @Test("A process outside the group that keeps writing can't hold run() after the child exits; the timeout still ends it")
+    func chattyStragglerStopsAtTimeout() async throws {
+        try await TestPaths.withTempDirectory(prefix: "nxcp") { dir in
+            let (cfg, pidFile) = try straggler(Self.chatty, in: dir, timeout: 3)
+            defer { killStraggler(pidFile) }
+            let out = LockedLines()
+            let started = Date()
+            let result = try await ChildProcess.run(cfg, onStdoutLine: { out.append($0) })
+            let elapsed = Date().timeIntervalSince(started)
+            #expect(result.exitCode == 0)
+            // The child itself finished in time and all of its output was read.
+            #expect(!result.timedOut)
+            #expect(out.values == ["main-done"])
+            #expect(elapsed < 8, "run() returned after \(elapsed) s")   // before the fix: ~20 s
+        }
+    }
+
+    @Test("Cancelling after the child exited ends run() within seconds while a process outside the group keeps writing")
+    func cancelAfterExitWithChattyStraggler() async throws {
+        try await TestPaths.withTempDirectory(prefix: "nxcp") { dir in
+            let (cfg, pidFile) = try straggler(Self.chatty, in: dir)
+            defer { killStraggler(pidFile) }
+            let out = LockedLines()
+            let task = Task { try await ChildProcess.run(cfg, onStdoutLine: { out.append($0) }) }
+            #expect(await eventually { out.values == ["main-done"] })
+            try await Task.sleep(nanoseconds: 1_000_000_000)   // the child has exited and been reaped
+            let cancelled = Date()
+            task.cancel()
+            let outcome = await task.result
+            let elapsed = Date().timeIntervalSince(cancelled)
+            #expect(elapsed < 3, "run() returned \(elapsed) s after the cancel")   // before the fix: ~19 s
+            #expect(throws: CancellationError.self) { _ = try outcome.get() }
+        }
+    }
+
+    @Test("A process outside the group that writes nonstop can't hold run() for long after the child exits")
+    func nonstopStragglerIsBounded() async throws {
+        try await TestPaths.withTempDirectory(prefix: "nxcp") { dir in
+            // 64,000-byte blocks for 25 s: the pipe never stays empty, so the reader never waits in poll().
+            let flood = #"my $b = (("x" x 99) . "\n") x 640; my $end = time + 25; while (time < $end) { syswrite(STDERR, $b) or exit 0; }"#
+            let (cfg, pidFile) = try straggler(flood, in: dir)
+            defer { killStraggler(pidFile) }
+            let out = LockedLines()
+            let started = Date()
+            let result = try await ChildProcess.run(cfg, onStdoutLine: { out.append($0) })
+            let elapsed = Date().timeIntervalSince(started)
+            #expect(result.exitCode == 0)
+            #expect(out.values == ["main-done"])
+            #expect(elapsed < 14, "run() returned after \(elapsed) s")   // before the fix: ~25 s
+        }
+    }
+
+    @Test("A slow callback still gets every line the child wrote when a process outside the group holds the pipes past the limit")
+    func slowCallbackKeepsChildOutputPastTheLimit() async throws {
+        try await TestPaths.withTempDirectory(prefix: "nxcp") { dir in
+            // The first line holds the callback for 11 s, past the 10 s wait for stragglers, while
+            // the child's other lines are still in the pipe.
+            let lines = "i=1; while [ $i -le 2000 ]; do echo \"line $i\"; i=$((i+1)); done"
+            let (cfg, pidFile) = try straggler(Self.chatty, then: lines, in: dir)
+            defer { killStraggler(pidFile) }
+            let out = LockedLines()
+            let started = Date()
+            let result = try await ChildProcess.run(cfg, onStdoutLine: { line in
+                if line == "line 1" { Thread.sleep(forTimeInterval: 11) }
+                out.append(line)
+            })
+            let elapsed = Date().timeIntervalSince(started)
+            #expect(result.exitCode == 0)
+            #expect(out.values.count == 2000)
+            #expect(out.values.last == "line 2000")
+            #expect(elapsed < 16, "run() returned after \(elapsed) s")   // before the fix: ~20 s
+        }
+    }
+
+    @Test("The last line, without a newline, reaches the callback before run() returns")
+    func lastLineBeforeReturn() async throws {
+        try await TestPaths.withTempDirectory(prefix: "nxcp") { dir in
+            // stdout closes 0.5 s before the child exits, so the exit is handled while the callback
+            // still holds the last line.
+            let exe = try script("printf 'first\\nlast'\nexec 1>&-\nsleep 0.5\nexit 0", in: dir)
+            let collected = LockedLines()
+            let result = try await ChildProcess.run(config(exe, dir: dir), onStdoutLine: { line in
+                if line == "last" { Thread.sleep(forTimeInterval: 1.5) }
+                collected.append(line)
+            })
+            #expect(result.exitCode == 0)
+            #expect(collected.values == ["first", "last"])
+        }
+    }
+
+    @Test("A process forked in the child's group while the child exits is killed too")
+    func groupKillCatchesForkInProgress() async throws {
+        try await TestPaths.withTempDirectory(prefix: "nxcp") { dir in
+            // A loop in the child's group forks all the time, so the kill at the child's exit lands
+            // during a fork. A single kill misses the new process, which then holds the pipes.
+            let exe = try script("echo $$\n(while :; do /bin/sleep 30 & kill $! 2>/dev/null; done) &\n/bin/sleep 0.1\necho main\nexit 4", in: dir)
+            var survivors: [String] = []
+            for attempt in 0..<20 {
+                let lines = LockedLines()
+                let started = Date()
+                let result = try await ChildProcess.run(config(exe, dir: dir), onStdoutLine: { lines.append($0) })
+                let elapsed = Date().timeIntervalSince(started)
+                #expect(result.exitCode == 4)
+                guard let pgid = lines.values.first.flatMap({ pid_t($0) }), pgid > 1 else { continue }
+                // The group id stays reserved while any member is alive, so this can only reach our group.
+                if kill(-pgid, 0) == 0 {
+                    kill(-pgid, SIGKILL)
+                    survivors.append("run \(attempt): a member of the group was alive after run() (\(String(format: "%.1f", elapsed)) s)")
+                    break   // each survivor costs pipeGrace before the fix
+                }
+            }
+            #expect(survivors.isEmpty, "\(survivors)")
+        }
+    }
 }
 
 final class LockedLines: @unchecked Sendable {
