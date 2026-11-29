@@ -14,8 +14,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides whether the change touches code. Documentation-only changes (Markdown, docs/, QA/,
+  # LICENSE, issue and pull-request templates, CODEOWNERS) skip the build and test jobs below.
+  # The workflow itself still runs, so the two required checks report: a job skipped by its `if`
+  # counts as passed, and a documentation-only pull request can merge. Anything else, including
+  # this file, runs everything; so does any case where the change list can't be worked out.
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) range="$PR_BASE...$PR_HEAD" ;;
+            push) range="$PUSH_BEFORE..$PUSH_AFTER" ;;
+            *) range="" ;;
+          esac
+          if [ -z "$range" ] || ! files="$(git diff --name-only "$range" 2>/dev/null)" || [ -z "$files" ]; then
+            echo "Change list unavailable ($EVENT): running everything"
+            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "Changed files:"; printf '  %s\n' $files
+          code=false
+          while IFS= read -r f; do
+            case "$f" in
+              *.md|docs/*|QA/*|LICENSE|.github/ISSUE_TEMPLATE/*|.github/PULL_REQUEST_TEMPLATE.md|.github/CODEOWNERS) ;;
+              *) code=true; echo "Code change: $f"; break ;;
+            esac
+          done <<< "$files"
+          [ "$code" = true ] || echo "Documentation only: build and tests are skipped"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   extensions-and-scripts:
     name: Browser extensions and scripts
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +77,8 @@ jobs:
 
   swift:
     name: Swift build and tests (macOS, Apple silicon)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
