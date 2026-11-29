@@ -142,6 +142,38 @@ struct URLValidatorTests {
         _ = try URLValidator.validateDownloadURL(s)
     }
 
+    @Test("A turned-down address names its problem for the form; the thrown errors stay the same")
+    func addressProblems() {
+        func problem(_ s: String) -> URLValidator.AddressProblem? {
+            do {
+                _ = try URLValidator.validateDownloadURL(s)
+                return nil
+            } catch {
+                return URLValidator.addressProblem(for: error)
+            }
+        }
+        #expect(problem("https://example.com/file.zip") == nil)
+        #expect(problem("not a web address") == .notAnAddress)
+        for s in ["asdf", "word/with/path", "https://", "https:///path", "https://example..com/x", "https://exa mple.com\n/x",
+                  "ht!tp://example.com", "https:example.com", "://example.com"] {
+            #expect(problem(s) == .notAnAddress, "\(s)")
+        }
+        #expect(problem("   ") == .empty)
+        #expect(problem(String(repeating: "a", count: 40_000)) == .tooLong)
+        #expect(problem("magnet:?xt=urn:btih:abc") == .magnetLink)
+        #expect(problem("file:///etc/passwd") == .otherLinkType("file"))
+        #expect(problem("javascript:alert(1)") == .otherLinkType("javascript"))
+        #expect(problem("https://example.com:99999/a.zip") == .badPort)
+        #expect(problem("https://example.com:0/a.zip") == .badPort)
+        #expect(URLValidator.addressProblem(for: CancellationError()) == .notAnAddress)
+        // What is thrown, and so what logs and the engine see, is unchanged.
+        #expect(throws: NexusError.invalidURL("invalid host")) { _ = try URLValidator.validateDownloadURL("not a web address") }
+        #expect(throws: NexusError.invalidURL("empty")) { _ = try URLValidator.validateDownloadURL("   ") }
+        #expect(throws: NexusError.invalidURL("URL too long")) { _ = try URLValidator.validateDownloadURL(String(repeating: "a", count: 40_000)) }
+        #expect(throws: NexusError.invalidURL("invalid port")) { _ = try URLValidator.validateDownloadURL("https://example.com:99999/a.zip") }
+        #expect(throws: NexusError.unsupportedScheme("magnet")) { _ = try URLValidator.validateDownloadURL("magnet:?xt=urn:btih:abc") }
+    }
+
     @Test("Redirect validation blocks HTTPS downgrade and non-HTTP schemes")
     func redirects() throws {
         let https = try #require(URL(string: "https://a.com/x"))

@@ -36,6 +36,9 @@ First public release. Version 1.0.0 was first built internally on 2026-11-19. Th
   - A video address typed without `https://` (`youtu.be/…`) now opens the quality picker instead of downloading the page's HTML.
   - A channel, profile or playlist address on a supported site gets a plain message.
   - A single word is no longer accepted as a web address.
+  - A playlist or channel address gets the same form as a video page: *Probe* is off, each video names its own file, and *Connections* is hidden.
+  - A link to a file (`Setup.dmg`, `tool.zip`) no longer offers *Find Videos on This Page*.
+  - An address Nexus can't use gets a plain message, such as "That doesn't look like a web address", instead of "Invalid URL: invalid host".
 - **Site downloads:**
   - Folder, category, queue, priority, speed limit and *Start now* chosen in ⌘N now apply to the site download.
   - Probe and the options that don't apply to a site video are disabled or hidden.

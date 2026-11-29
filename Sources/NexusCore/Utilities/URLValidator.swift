@@ -8,8 +8,8 @@ public enum URLValidator {
     /// but looks like a host name. Rejects non-network schemes (file, javascript, data, …).
     public static func validateDownloadURL(_ input: String) throws -> URL {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw NexusError.invalidURL("empty") }
-        guard trimmed.count <= 32 * 1024 else { throw NexusError.invalidURL("URL too long") }
+        guard !trimmed.isEmpty else { throw NexusError.invalidURL(Reason.empty) }
+        guard trimmed.count <= 32 * 1024 else { throw NexusError.invalidURL(Reason.tooLong) }
         guard !trimmed.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
             throw NexusError.invalidURL("control characters in URL")
         }
@@ -49,7 +49,47 @@ public enum URLValidator {
         guard let host = url.host, !host.isEmpty else { throw NexusError.invalidURL("missing host") }
         guard host.count <= 253 else { throw NexusError.invalidURL("host too long") }
         guard isValidHost(host) else { throw NexusError.invalidURL("invalid host") }
-        if let port = url.port, !(1...65535).contains(port) { throw NexusError.invalidURL("invalid port") }
+        if let port = url.port, !(1...65535).contains(port) { throw NexusError.invalidURL(Reason.invalidPort) }
+    }
+
+    // MARK: - Problems in plain words
+
+    /// Why ``validateDownloadURL(_:)`` turned down what someone typed or pasted, so a form can say it
+    /// in plain words. The thrown ``NexusError`` stays as it is: logs and the engine's own errors use it.
+    public enum AddressProblem: Sendable, Hashable {
+        /// Nothing but spaces.
+        case empty
+        /// Longer than any address Nexus accepts.
+        case tooLong
+        /// A `magnet:` link, which is for torrents.
+        case magnetLink
+        /// Another kind of link (`file:`, `mailto:`, `javascript:`…), named by its scheme in lower case.
+        case otherLinkType(String)
+        /// A port number outside 1–65535.
+        case badPort
+        /// Anything else: a word, a name with spaces, a missing "//", no or a malformed host name.
+        case notAnAddress
+    }
+
+    /// The ``AddressProblem`` behind an error thrown by ``validateDownloadURL(_:)``.
+    public static func addressProblem(for error: any Error) -> AddressProblem {
+        switch error as? NexusError {
+        case .invalidURL(Reason.empty)?: return .empty
+        case .invalidURL(Reason.tooLong)?: return .tooLong
+        case .invalidURL(Reason.invalidPort)?: return .badPort
+        case .unsupportedScheme("magnet")?: return .magnetLink
+        // "https:example.com" (no "//") and "://example.com" name no other kind of link.
+        case .unsupportedScheme(let scheme)? where !scheme.isEmpty && !downloadSchemes.contains(scheme):
+            return .otherLinkType(scheme)
+        default: return .notAnAddress
+        }
+    }
+
+    /// Reasons of ``NexusError/invalidURL(_:)`` that ``addressProblem(for:)`` tells apart.
+    private enum Reason {
+        static let empty = "empty"
+        static let tooLong = "URL too long"
+        static let invalidPort = "invalid port"
     }
 
     /// Host names may contain letters (including IDN), digits, '-', '.', '_' ; IPv6 literals

@@ -89,7 +89,7 @@ final class AddDownloadViewModel {
                 problems.append(Self.notASingleVideoMessage(site))
             }
         } catch {
-            problems.append(NexusError.wrap(error).errorDescription ?? "Invalid URL")
+            problems.append(Self.addressMessage(URLValidator.addressProblem(for: error)))
         }
         // A site video is saved as the site engine delivers it, so a checksum doesn't apply.
         let sha = expectedSHA256.trimmingCharacters(in: .whitespaces)
@@ -105,6 +105,25 @@ final class AddDownloadViewModel {
 
     nonisolated static func isValidSHA256(_ value: String) -> Bool {
         value.count == 64 && value.allSatisfy(\.isHexDigit)
+    }
+
+    /// What the form says about an address the validator turned down: what is wrong, in plain words,
+    /// and what to do instead.
+    nonisolated static func addressMessage(_ problem: URLValidator.AddressProblem) -> String {
+        switch problem {
+        case .empty:
+            return "Type or paste a web address, like https://example.com/file.zip."
+        case .tooLong:
+            return "That address is too long. Check that you pasted only one address."
+        case .magnetLink:
+            return "That's a magnet link. Use File → Add Magnet Link instead."
+        case .otherLinkType(let scheme):
+            return "Nexus can't download “\(scheme):” links. Use an address that starts with https://, http:// or ftp://."
+        case .badPort:
+            return "The port in this address must be a number from 1 to 65535."
+        case .notAnAddress:
+            return "That doesn't look like a web address. Check it, or paste one like https://example.com/file.zip."
+        }
     }
 
     /// Shown for a supported site's page that isn't one video (channel, profile, playlist, home).
@@ -176,9 +195,41 @@ final class AddDownloadViewModel {
         sitePlaylist != nil && (sitePage == nil || wholePlaylist)
     }
 
-    /// A page on any other site: "Find Videos on This Page" lets the site engine read it.
+    /// Download opens the quality picker (a video page) or the playlist chooser (a playlist or
+    /// channel address). The site engine reads the page and names the files, so Probe, the file
+    /// name, connections, a checksum and credentials don't apply.
+    var opensSitePicker: Bool {
+        sitePage != nil || sitePlaylist != nil
+    }
+
+    /// The File name row's text when the site names the files; nil when the user can type a name.
+    var fileNameNote: String? {
+        if opensPlaylist { return "Named after each video" }
+        return sitePage != nil ? "Named after the video" : nil
+    }
+
+    /// The Category picker's automatic choice. Site videos go to Videos, or Music for audio.
+    var automaticCategoryLabel: String {
+        opensSitePicker ? "Automatic (Videos or Music)" : "Automatic (\(automaticCategory?.name ?? "Others"))"
+    }
+
+    /// Probe asks the server about a file; a video page or playlist would only return its HTML.
+    var canProbe: Bool {
+        parsedURL != nil && !isProbing && !opensSitePicker
+    }
+
+    /// Probe's tooltip: what it does, or why it is off.
+    var probeHelp: String {
+        if opensPlaylist { return "Playlists are read by the site engine: Download lists their videos" }
+        if sitePage != nil { return "Video pages are read by the site engine: Download shows the qualities and sizes" }
+        return "Ask the server for the size, file name and resume support"
+    }
+
+    /// A page on any other site: "Find Videos on This Page" lets the site engine read it. Not a link
+    /// to a file (Setup.dmg, tool.zip, movie.mp4), which Download saves as it is.
     var webPage: SitePageMatch? {
-        parsedURL.flatMap { SitePageClassifier.webPage($0) }
+        guard let url = parsedURL, !PageLinkExtractor.isFileLink(url) else { return nil }
+        return SitePageClassifier.webPage(url)
     }
 
     /// "Find Videos on This Page": closes this form; the picker reads the page with the site engine.
@@ -200,10 +251,10 @@ final class AddDownloadViewModel {
             startImmediately: startNow)
     }
 
-    /// HEAD/GET probe for size, name and resumability (not for video site pages, which are read by
-    /// the site engine).
+    /// HEAD/GET probe for size, name and resumability (not for video pages or playlists, which are
+    /// read by the site engine).
     func probe() async {
-        guard let url = parsedURL, sitePage == nil else { return }
+        guard let url = parsedURL, !opensSitePicker else { return }
         let clean = URLValidator.extractCredentials(url).0
         probeState = .probing
         do {
@@ -262,7 +313,7 @@ final class AddDownloadViewModel {
     /// The pre-download safety check (programs and archives from new sites, http, IP addresses,
     /// disguised names). Video site pages and playlists are media, not checked here.
     var safety: SafetyAssessment {
-        guard let url = parsedURL, sitePage == nil, sitePlaylist == nil else { return .clear }
+        guard let url = parsedURL, !opensSitePicker else { return .clear }
         let name = fileName.trimmingCharacters(in: .whitespacesAndNewlines)
         return model.safetyAssessment(for: url, fileName: name.isEmpty ? nil : name)
     }
